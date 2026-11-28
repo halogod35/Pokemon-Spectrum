@@ -376,6 +376,25 @@ static u8 PickWildMonNature(void)
     return Random() % NUM_NATURES;
 }
 
+// PS-102 (BUG-020): a wild battle with no usable Pokémon in the party divided by a max HP of 0 in the HP bar
+// (MoveBattleBar <- UpdateHealthboxAttribute <- BattleInitAllSprites): gBattlerPartyIndexes[0] stays 0 and
+// gPlayerParty[0] is empty. Vanilla never gets here (no leaving Littleroot without a Pokémon; an all-fainted
+// party whites out before the next step), the debug warp to Kanto with a pre-Birch save did. Every wild
+// encounter entry refuses when no non-egg party member has HP left.
+bool8 PartyHasUsableMon(void)
+{
+    u32 i;
+
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        if (GetMonData(&gPlayerParty[i], MON_DATA_SPECIES) != SPECIES_NONE
+         && !GetMonData(&gPlayerParty[i], MON_DATA_IS_EGG)
+         && GetMonData(&gPlayerParty[i], MON_DATA_HP) != 0)
+            return TRUE;
+    }
+    return FALSE;
+}
+
 static void CreateWildMon(u16 species, u8 level)
 {
     bool32 checkCuteCharm;
@@ -556,6 +575,8 @@ bool8 StandardWildEncounter(u16 curMetatileBehavior, u16 prevMetatileBehavior)
 
     if (sWildEncountersDisabled == TRUE)
         return FALSE;
+    if (!PartyHasUsableMon()) // PS-102 (BUG-020): no wild battle without a Pokémon that can fight
+        return FALSE;
 
     headerId = GetCurrentMapWildMonHeaderId();
     if (headerId == HEADER_NONE)
@@ -669,7 +690,11 @@ void RockSmashWildEncounter(void)
 {
     u16 headerId = GetCurrentMapWildMonHeaderId();
 
-    if (headerId != HEADER_NONE)
+    if (!PartyHasUsableMon()) // PS-102 (BUG-020): the script sees "no encounter" and ends the smash normally
+    {
+        gSpecialVar_Result = FALSE;
+    }
+    else if (headerId != HEADER_NONE)
     {
         const struct WildPokemonInfo *wildPokemonInfo = gWildMonHeaders[headerId].rockSmashMonsInfo;
 
@@ -699,6 +724,8 @@ bool8 SweetScentWildEncounter(void)
     s16 x, y;
     u16 headerId;
 
+    if (!PartyHasUsableMon()) // PS-102 (BUG-020)
+        return FALSE;
     PlayerGetDestCoords(&x, &y);
     headerId = GetCurrentMapWildMonHeaderId();
     if (headerId == HEADER_NONE)
@@ -781,6 +808,8 @@ void FishingWildEncounter(u8 rod)
 {
     u16 species;
 
+    if (!PartyHasUsableMon()) // PS-102 (BUG-020): the line comes back empty-handed instead of a battle no Pokémon could fight
+        return;
     if (CheckFeebas() == TRUE)
     {
         u8 level = ChooseWildMonLevel(&sWildFeebas);
