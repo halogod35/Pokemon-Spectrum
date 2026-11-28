@@ -32,3 +32,4 @@
     [OBJ_EVENT_GFX_KANTO_WOMAN_3]                 = &gObjectEventGraphicsInfo_KantoWoman3,
     [OBJ_EVENT_GFX_KANTO_WORKER_F]                = &gObjectEventGraphicsInfo_KantoWorkerF,
     [OBJ_EVENT_GFX_KANTO_YOUNGSTER]               = &gObjectEventGraphicsInfo_KantoYoungster,
+    [OBJ_EVENT_GFX_KANTO_SAILOR]                  = &gObjectEventGraphicsInfo_KantoSailor,

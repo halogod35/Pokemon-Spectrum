@@ -143,6 +143,13 @@ u8 GetCurrentRegion(void)
     return GetRegionOfMap(gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum);
 }
 
+// PS-102: script special: STR_VAR_1 = the name of the region the player is in (the Pokémon Center wall map,
+// EventScript_RegionMap: "took a closer look at the KANTO region map").
+void BufferCurrentRegionName(void)
+{
+    StringCopy(gStringVar1, GetRegionInfo(GetCurrentRegion())->name);
+}
+
 bool8 IsRegionBadgeSet(u8 region, u8 badge)
 {
     if (badge >= REGION_BADGE_COUNT)

@@ -545,6 +545,7 @@ gSpecials::
 	def_special GetRegionTransitSelection
 	def_special RegionTransit_CountDestinations
 	def_special RegionTransit_Warp, waitstate=1
+	def_special BufferCurrentRegionName @ PS-102: STR_VAR_1 = the current region's name (the wall map text)
 	@ PS-100: the Kanto story import (src/kanto_specials.c; tools/kanto_import/specials.tsv maps pokefirered's specials to these)
 	def_special KantoStub_Nop
 	def_special KantoStub_True

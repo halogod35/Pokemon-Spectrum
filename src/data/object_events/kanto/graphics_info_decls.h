@@ -32,3 +32,4 @@ extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_KantoWoman2
 extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_KantoWoman3;
 extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_KantoWorkerF;
 extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_KantoYoungster;
+extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_KantoSailor;

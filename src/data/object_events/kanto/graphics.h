@@ -41,3 +41,4 @@ const u32 gObjectEventPic_KantoWoman2[] = INCGFX_U32("graphics/object_events/pic
 const u32 gObjectEventPic_KantoWoman3[] = INCGFX_U32("graphics/object_events/pics/kanto/people/woman_3.png", ".4bpp", "-mwidth 2 -mheight 4");
 const u32 gObjectEventPic_KantoWorkerF[] = INCGFX_U32("graphics/object_events/pics/kanto/people/worker_f.png", ".4bpp", "-mwidth 2 -mheight 4");
 const u32 gObjectEventPic_KantoYoungster[] = INCGFX_U32("graphics/object_events/pics/kanto/people/youngster.png", ".4bpp", "-mwidth 2 -mheight 4");
+const u32 gObjectEventPic_KantoSailor[] = INCGFX_U32("graphics/object_events/pics/kanto/people/sailor.png", ".4bpp", "-mwidth 2 -mheight 4");

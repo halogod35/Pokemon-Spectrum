@@ -990,6 +990,7 @@ Common_EventScript_OutOfCenterPartyHeal::
 
 EventScript_RegionMap::
 	lockall
+	special BufferCurrentRegionName @ PS-102: the region's name into STR_VAR_1 (Hoenn / Kanto)
 	msgbox Common_Text_LookCloserAtMap, MSGBOX_DEFAULT
 	fadescreen FADE_TO_BLACK
 	special FieldShowRegionMap
