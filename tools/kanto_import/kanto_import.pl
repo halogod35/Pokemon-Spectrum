@@ -1099,6 +1099,14 @@ for my $m (@mapOrder)
             {
                 for my $k (qw(graphics_id x y elevation movement_type script flag)) { err("extras: $m.objects.json: an object event lacks \"$k\"") unless defined $o->{$k} }
                 err("extras: $m.objects.json: script $o->{script} is not defined in $m.scripts.inc") if defined $o->{script} && $o->{script} ne '0x0' && ($extras{$m}{'scripts.inc'} // '') !~ /^\Q$o->{script}\E::/m;
+                # PS-102: an extras object may wear a pokefirered sprite (OBJ_EVENT_GFX_KANTO_<X>): the event import copies
+                # pokefirered's OBJ_EVENT_GFX_<X> for it (the Vermilion sailor: Emerald's sailor is drawn for Emerald's NPC
+                # palettes, which a Kanto map does not load). Needs --events.
+                if (($o->{graphics_id} // '') =~ /^OBJ_EVENT_GFX_${UPREFIX}_(\w+)$/)
+                {
+                    if (@eventMaps) { my $got = KantoEvents::translate_gfx("OBJ_EVENT_GFX_$1", "extras: $m.objects.json"); err("extras: $m.objects.json: $o->{graphics_id} is not what pokefirered's OBJ_EVENT_GFX_$1 translates to ($got)") if $got ne $o->{graphics_id} }
+                    else { err("extras: $m.objects.json: $o->{graphics_id} is a pokefirered sprite, which only --events imports") }
+                }
             }
             $text =~ s/^\s+|\s+$//g;
             push @objectEntries, map { "    $_" } json_array_elements(substr($text, 1, length($text) - 2)); # the elements of the extras array, as written there

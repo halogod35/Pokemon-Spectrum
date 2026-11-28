@@ -47,6 +47,8 @@ sub jstr { my $s = shift; $s =~ s/(["\\])/\\$1/g; return "\"$s\"" }
 # ---------------------------------------------------------------------------------------------
 my ($specialsTable, $sharedIds, $trainersTable, $scriptConsts, $textTable, $constTable, $sharedLabels);
 my %extraRoots;                     # FRLG map => [labels] (extra_roots.tsv: scripts pokefirered's C code starts)
+my %linePatches;                    # FRLG label => [ [from line, to line, note] ] (line_patches.tsv)
+my %linePatched;                    # label => { from line => times applied }
 my (%idAlloc, @idAllocOrder);       # FLAG_KANTO_* / VAR_KANTO_* -> offset (kanto_ids.tsv)
 my (%spriteAlloc, @spriteAllocOrder); # OBJ_EVENT_GFX_KANTO_* -> index (kanto_sprites.tsv)
 my %fr;   # pokefirered definitions
@@ -89,6 +91,7 @@ sub init
     ($textTable)     = read_tsv("$toolDir/text.tsv");
     ($constTable)    = read_tsv("$toolDir/constants.tsv");
     for (split /\n/, slurp("$toolDir/extra_roots.tsv")) { next if /^\s*(#|$)/; my ($m, $l) = split /\t/; push @{$extraRoots{$m}}, $l }
+    for (split /\n/, slurp("$toolDir/line_patches.tsv")) { next if /^\s*(#|$)/; my ($l, $from, $to, $why) = split /\t/; push @{$linePatches{$l}}, [$from, $to, $why // ''] } # PS-102
     {
         my ($t, $o) = read_tsv("$toolDir/kanto_ids.tsv");
         for (@$o) { $idAlloc{$_} = hex($t->{$_}{to}); push @idAllocOrder, $_ }
@@ -355,6 +358,13 @@ sub translate_music_placeholder
 sub translate_line
 {
     my ($line, $where, $opt) = @_;
+    if ($opt && $opt->{label} && $linePatches{$opt->{label}})
+    {
+        for my $p (@{$linePatches{$opt->{label}}})
+        {
+            if ($line =~ /^(\s*)\Q$p->[0]\E\s*$/) { $linePatched{$opt->{label}}{$p->[0]}++; $line = $1 . $p->[1] . " @ line_patches.tsv (PS-102): " . $p->[2]; last }
+        }
+    }
     return $line if $line !~ /\S/ || $line =~ /^\s*@/;
     if ($line =~ /^(\s*\.string\s+)"(.*)"(\s*(?:@.*)?)$/) { return $1 . '"' . translate_string($2, $where) . '"' . $3 }
     if ($line =~ /^(\w+)(::?)(\s*(?:@.*)?)$/) { return kanto_label($1) . $2 . $3 }
@@ -541,7 +551,9 @@ sub emit_labels
         push @out, "", kanto_label($l) . "::";
         my @body = @{$label{$l}{lines}};
         pop @body while @body && $body[-1] !~ /\S/;
+        $opt->{label} = $l;
         push @out, map { translate_line($_, "$where ($l)", $opt) } @body;
+        delete $opt->{label};
     }
     return join("\n", @out) . "\n";
 }
@@ -577,6 +589,8 @@ sub finish
     for my $mac (grep { $MACRO_DEPS{$_} } keys %macrosShimmed) { for my $dep (@{$MACRO_DEPS{$mac}}) { err("macro $mac needs $dep but it was not imported") unless $needed{$dep} } }
     # local ids referenced by scripts must be defined by an imported map's objects
     for my $l (sort keys %localIdsUsed) { err("$localIdsUsed{$l}: $l is not an object of any imported map (mapjson defines the LOCALID_ names from map.json)") unless $localIdsDefined{$l} }
+    # line_patches.tsv: a row whose label was imported but whose line was not found is a stale patch (pokefirered changed)
+    for my $l (sort keys %linePatches) { next unless $needed{$l}; for my $p (@{$linePatches{$l}}) { err("line_patches.tsv: label $l has no line '$p->[0]' any more") unless $linePatched{$l}{$p->[0]} } }
     for my $m (sort keys %idAlloc) { }
     allocate_ids();
     # kanto_ids.tsv / kanto_sprites.tsv (stable allocations)

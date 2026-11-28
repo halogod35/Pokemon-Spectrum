@@ -1098,7 +1098,7 @@ KantoPalletTown_ProfessorOaksLab_EventScript_ChoseStarter::
 	end
 
 KantoEventScript_GiveNicknameToStarter::
-	setvar VAR_0x8004, 0
+	call Common_EventScript_GetGiftMonPartySlot @ line_patches.tsv (PS-102): FRLG assumes the starter is party slot 0 (empty party at a new game); here a Hoenn player already has Pokémon, so the nickname goes to the Pokémon just given (party count - 1, Emerald's own gift-mon script)
 	call KantoEventScript_ChangePokemonNickname
 	goto KantoPalletTown_ProfessorOaksLab_EventScript_RivalPicksStarter
 	end

@@ -1,0 +1,4 @@
+# PS-102: single pokefirered script lines that are replaced inside one label before translation (the rest of the
+# label is imported as it is). The last resort for a pokefirered assumption this engine cannot share; every row
+# says why. Columns: FRLG label, FRLG line (exact, without indentation), replacement line, reason.
+EventScript_GiveNicknameToStarter	setvar VAR_0x8004, 0	call Common_EventScript_GetGiftMonPartySlot	FRLG assumes the starter is party slot 0 (empty party at a new game); here a Hoenn player already has Pokémon, so the nickname goes to the Pokémon just given (party count - 1, Emerald's own gift-mon script)

@@ -254,7 +254,12 @@ scripts' `.ifdef FIRERED`). `shared_labels.tsv` lists the pokefirered labels tha
 because Emerald's script of the same meaning is used (the Pokémon Center 2F link-room attendants and
 map scripts, the identical `Common_Movement_*`). `extra_roots.tsv` names scripts that pokefirered's C
 code starts (the bedroom PC shutdown script), so they are imported with their map. Only referenced
-labels are imported; pokefirered's unused scripts and text stay out.
+labels are imported; pokefirered's unused scripts and text stay out. `line_patches.tsv`
+(PS-102) replaces single pokefirered lines inside one label when this engine cannot share an FRLG
+assumption (the starter nickname went to party slot 0; here the Pokémon just given); a stale row fails
+the run. An `extras/` object may wear a pokefirered sprite as `OBJ_EVENT_GFX_KANTO_<X>` (PS-102: the
+Vermilion sailor, since Emerald's sprites are drawn for Emerald's NPC palettes, which Kanto maps do
+not load); the event import copies it like any other.
 
 FRLG-only script macros have shims in `asm/macros/event.inc` (`// PS-100`): `famechecker` and
 `goto_if_questlog` are no-ops; `set_gym_trainers`, `giveitem_msg`, `msgreceiveditem` and
