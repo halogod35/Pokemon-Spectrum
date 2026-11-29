@@ -41,7 +41,9 @@
 #include "constants/mauville_old_man.h"
 #include "constants/metatile_labels.h"
 #include "constants/moves.h"
-#include "constants/mystery_gift.h" // PS-105: NEWS_REWARD_* for the imported Kanto questionnaire scripts (Emerald's Wonder News scripts are C-embedded)
+@ PS-105: NEWS_REWARD_* for the imported Kanto questionnaire scripts (Emerald's own Wonder News scripts are C-embedded). No trailing comment
+@ on an #include: tools/preproc strips only @ and /* */ comments and treats a quote or apostrophe outside them as a string start.
+#include "constants/mystery_gift.h"
 #include "constants/party_menu.h"
 #include "constants/pokemon.h"
 #include "constants/pokemon_size_record.h"
