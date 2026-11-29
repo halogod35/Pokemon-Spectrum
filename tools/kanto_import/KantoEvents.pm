@@ -647,7 +647,10 @@ sub finish_trainers
     my ($hdr) = @_;
     my (@consts, @entries, @parties, %partyDone);
     my $base = $C{trainerKantoBase};
-    my $rivalName = $trainersTable->{rival_name}{to} // 'GREEN';
+    # PS-104 (BUG-024): the rival's entries get an EMPTY name: battle_message.c announces a TRAINER_CLASS_RIVAL trainer whose
+    # table name is empty by the {RIVAL} placeholder (the name chosen in Oak's speech, through the region table). A name in
+    # trainers.tsv's rival_name row would be announced instead of the chosen one.
+    my $rivalName = $trainersTable->{rival_name}{to} // '';
     for my $t (sort { $fr{trainers}{$a} <=> $fr{trainers}{$b} } keys %trainersUsed)
     {
         my $id = $fr{trainers}{$t};

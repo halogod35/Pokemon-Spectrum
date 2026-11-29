@@ -2259,6 +2259,17 @@ u32 BattleStringExpandPlaceholdersToDisplayedString(const u8 *src)
     return BattleStringExpandPlaceholders(src, gDisplayedStringBattle);
 }
 
+// PS-104 (BUG-024): the name a gTrainers[] opponent is announced with. The imported Kanto rival entries (TRAINER_CLASS_RIVAL,
+// tools/kanto_import --events) carry an empty name: the rival is called by the name the player chose in Oak's speech, i.e.
+// the {RIVAL} placeholder, which resolves through the region table (pokefirered's battle_message.c does the same for its
+// rival classes). Every named entry, Hoenn's May / Brendan / Wally / Steven included, keeps its table name.
+static const u8 *GetTrainerTableName(u16 trainerId)
+{
+    if (gTrainers[trainerId].trainerClass == TRAINER_CLASS_RIVAL && gTrainers[trainerId].trainerName[0] == EOS)
+        return GetExpandedPlaceholder(PLACEHOLDER_ID_RIVAL);
+    return gTrainers[trainerId].trainerName;
+}
+
 static const u8 *TryGetStatusString(u8 *src)
 {
     u32 i;
@@ -2579,7 +2590,7 @@ u32 BattleStringExpandPlaceholders(const u8 *src, u8 *dst)
                 }
                 else
                 {
-                    toCpy = gTrainers[gTrainerBattleOpponent_A].trainerName;
+                    toCpy = GetTrainerTableName(gTrainerBattleOpponent_A); // PS-104 (BUG-024): the rival's chosen name
                 }
                 break;
             case B_TXT_LINK_PLAYER_NAME: // link player name
@@ -2697,7 +2708,7 @@ u32 BattleStringExpandPlaceholders(const u8 *src, u8 *dst)
                 }
                 else
                 {
-                    toCpy = gTrainers[gTrainerBattleOpponent_B].trainerName;
+                    toCpy = GetTrainerTableName(gTrainerBattleOpponent_B); // PS-104 (BUG-024)
                 }
                 break;
             case B_TXT_TRAINER2_LOSE_TEXT:

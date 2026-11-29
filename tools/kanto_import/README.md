@@ -274,7 +274,9 @@ FRLG-only script macros have shims in `asm/macros/event.inc` (`// PS-100`): `fam
 `goto_if_questlog` are no-ops; `set_gym_trainers`, `giveitem_msg`, `msgreceiveditem` and
 `putitemaway` call the imported `KantoEventScript_SetGymTrainers` / `KantoStd_ReceivedItem` /
 `KantoStd_PutItemAway`; `trainerbattle_earlyrival` is a plain no-intro battle (losing blacks out as
-usual; the rival controller is PS-102/PS-103 work). Clone objects (a neighbour map's tree drawn across
+usual; the rival controller is PS-102/PS-103 work). The rival's trainer entries carry an empty name (PS-104, BUG-024,
+`trainers.tsv rival_name`): `src/battle_message.c` announces a `TRAINER_CLASS_RIVAL` trainer with an empty table name by
+the `{RIVAL}` placeholder, the name chosen in Oak's speech. Clone objects (a neighbour map's tree drawn across
 the border) are dropped with a note; a hidden item's `quantity` and `underfoot` are not in Emerald's
 bg event (noted, one item is given).
 
