@@ -219,7 +219,7 @@ KantoViridianCity_EventScript_DoTutorialBattle::
 	closemessage
 	goto_if_questlog EventScript_ReleaseEnd
 	special KantoStub_Nop
-	special KantoStub_Nop
+	special KantoStub_Resume
 	waitstate
 	lock
 	faceplayer

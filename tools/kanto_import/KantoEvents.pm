@@ -189,6 +189,7 @@ sub init
 # Id allocation (stable across runs: kanto_ids.tsv / kanto_sprites.tsv)
 # ---------------------------------------------------------------------------------------------
 my (%sharedIdUsed, %flagsUsed, %varsUsed, %trainersUsed, %spritesUsed, %metatilesUsed, %localIdsDefined, %localIdsUsed, %specialsUsed, %stubsUsed, %macrosShimmed, %sharedUsed);
+my %stubKind; # our stub / port name => 'stub' (a plain no-op), 'stubwait' (re-enables the script next frame, for a pokefirered special that is followed by waitstate; PS-104 BUG-025), 'port'
 my %pendingNewIds; # name => kind, allocated at the end (sorted, so a run is deterministic)
 sub kanto_flag { my $n = shift; $flagsUsed{$n} = 1; $pendingNewIds{$n} = 'flag' unless exists $idAlloc{$n}; return $n }
 sub kanto_var  { my $n = shift; $varsUsed{$n} = 1; $pendingNewIds{$n} = 'var' unless exists $idAlloc{$n}; return $n }
@@ -284,9 +285,9 @@ sub translate_special
     {
         my $to = $row->{to};
         if ($to eq 'same') { err("specials.tsv: $s is marked 'same' but is not in data/specials.inc") unless $ourSpecials{$s}; return $s }
-        if ($to =~ /^(stub|port):(\w+)$/) { $stubsUsed{$2}{$s}++; err("specials.tsv: $s -> $2 is not registered in data/specials.inc (src/kanto_specials.c)") unless $ourSpecials{$2}; return $2 }
+        if ($to =~ /^(stub|stubwait|port):(\w+)$/) { $stubsUsed{$2}{$s}++; $stubKind{$2} = $1; err("specials.tsv: $s -> $2 is not registered in data/specials.inc (src/kanto_specials.c)") unless $ourSpecials{$2}; return $2 }
         if ($to =~ /^=(\w+)$/) { err("specials.tsv: $s -> $1 is not in data/specials.inc") unless $ourSpecials{$1}; return $1 }
-        err("specials.tsv: $s has an unknown action '$to' (same / =Name / stub:KantoName / port:KantoName)");
+        err("specials.tsv: $s has an unknown action '$to' (same / =Name / stub:KantoName / stubwait:KantoName / port:KantoName)");
         return $s;
     }
     return $s if $ourSpecials{$s}; # the same name here: treated as the same meaning (reported)
@@ -556,10 +557,30 @@ sub emit_labels
         my @body = @{$label{$l}{lines}};
         pop @body while @body && $body[-1] !~ /\S/;
         $opt->{label} = $l;
-        push @out, map { translate_line($_, "$where ($l)", $opt) } @body;
+        my @translated = map { translate_line($_, "$where ($l)", $opt) } @body;
+        check_stub_waitstate(\@translated, "$where ($l)");
+        push @out, @translated;
         delete $opt->{label};
     }
     return join("\n", @out) . "\n";
+}
+
+# PS-104 (BUG-025): a pokefirered special that starts something and is followed by `waitstate` (the old man's tutorial
+# battle) must not be stubbed as a plain no-op: the waitstate would wait for a ScriptContext_Enable that never comes and
+# freeze the game. Such a special takes a `stubwait:` row (KantoStub_Resume re-enables the script on the next frame).
+sub check_stub_waitstate
+{
+    my ($lines, $where) = @_;
+    for my $i (0 .. $#$lines)
+    {
+        next unless $lines->[$i] =~ /^\s*special\s+(\w+)/;
+        my $special = $1;
+        my $kind = $stubKind{$special} or next;
+        my $next = $i + 1 <= $#$lines ? $lines->[$i + 1] : '';
+        my $followedByWait = $next =~ /^\s*waitstate\b/ ? 1 : 0;
+        err("$where: 'special $special' (a plain stub) is followed by waitstate, which would never be released: give the pokefirered special a stubwait: row in specials.tsv (KantoStub_Resume)") if $kind eq 'stub' && $followedByWait;
+        note("$where: 'special $special' (a stubwait: stub) is not followed by waitstate; a plain stub: row would do") if $kind eq 'stubwait' && !$followedByWait;
+    }
 }
 
 sub map_scripts

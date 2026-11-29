@@ -11,6 +11,7 @@
 #include "kanto_specials.h"
 #include "pokedex.h"
 #include "pokemon.h"
+#include "script.h" // PS-104: ScriptContext_Enable (KantoStub_Resume)
 #include "task.h"
 #include "constants/metatile_labels.h"
 #include "constants/vars.h"
@@ -30,6 +31,23 @@ u16 KantoStub_True(void)
 u16 KantoStub_False(void)
 {
     return FALSE;
+}
+
+// PS-104 (BUG-025): for a pokefirered special that starts something and is followed by waitstate (StartOldManTutorialBattle,
+// the old man's Weedle catch demo, which needs pokefirered's BATTLE_TYPE_OLD_MAN_TUTORIAL controller: PS-107). A plain no-op
+// would leave the waitstate waiting for a ScriptContext_Enable that never comes (the Viridian City soft-lock). This stub
+// re-enables the script on the next frame, so the waitstate is released and the script goes on ("That was educational").
+// specials.tsv marks such specials stubwait:KantoStub_Resume; the converter rejects a plain stub followed by waitstate.
+static void Task_KantoStubResume(u8 taskId)
+{
+    ScriptContext_Enable();
+    DestroyTask(taskId);
+}
+
+u16 KantoStub_Resume(void)
+{
+    CreateTask(Task_KantoStubResume, 0);
+    return 0;
 }
 
 // --- ports ---------------------------------------------------------------------------------------------

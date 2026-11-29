@@ -550,6 +550,7 @@ gSpecials::
 	def_special KantoStub_Nop
 	def_special KantoStub_True
 	def_special KantoStub_False
+	def_special KantoStub_Resume @ PS-104 (BUG-025): a stubbed special that pokefirered follows with waitstate
 	def_special KantoAnimatePcTurnOn
 	def_special KantoAnimatePcTurnOff
 	def_special KantoGetPokedexCount
