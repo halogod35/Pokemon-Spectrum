@@ -637,7 +637,13 @@ sub emit_labels
         {
             (my $rel = $f) =~ s/^\Q$frlg\E\///;
             push @out, "", "@ --- from pokefirered $rel ---";
-            for my $e (@{$fileEqus{$f} || []}) { push @out, "\t.equ $e->[0], " . translate_code_tokens($e->[1], "$where ($rel .equ $e->[0])", $opt) }
+            for my $e (@{$fileEqus{$f} || []})
+            {
+                # PS-105: an alias that is already a constant here (pokefirered's event_scripts.s `.set TRUE, 1`) must not be
+                # re-defined: cpp expands the name first and GAS / preproc would see ".equ 1, 1"
+                if ($ourConstants{$e->[0]}) { note("$where ($rel .equ $e->[0]): already a constant here, not emitted"); next }
+                push @out, "\t.equ $e->[0], " . translate_code_tokens($e->[1], "$where ($rel .equ $e->[0])", $opt);
+            }
             $lastFile = $f;
         }
         if ($label{$l}{macro})
