@@ -1,3 +1,5 @@
+| NPC sprites, rival, bedroom PC (PS-100) | `RegionInfo.objectPaletteSet`, `getRivalName`, `bedroomPcOffScript` | The NPC palette set the region's sprites were drawn for; the name `{RIVAL}` expands to (NULL: May / Brendan by gender; Kanto: `Kanto_GetRivalName`, the name entered in Oak's speech, `gSaveBlock2Ptr->rivalName`); the script the bedroom PC runs when turned off. |
+| New game (PS-104) | `RegionInfo.newGameDescription`, `startNewGameIntro`, `newGameScript`, `newGameFieldCallback`, `newGameMap/X/Y` | NEW GAME opens a region chooser (`src/main_menu.c`): one entry per region with a `startNewGameIntro` (Hoenn: `MainMenu_StartBirchSpeech`, Kanto: `Kanto_StartNewGameOakSpeech` in `src/kanto_oak_speech.c`), with the description as second line. The choice is saved as `gSaveBlock2Ptr->startRegion` (save format 5). `NewGameInitData()` warps to the start region's `newGameMap` and runs **every** region's `newGameScript` (Hoenn's `EventScript_ResetAllMapFlags`, Kanto's generated `KantoEventScript_ResetAllMapFlags`), so a player who sails to another region later finds its hide flags and scene vars at new-game defaults; `CB2_NewGame` uses the start region's field callback (Hoenn: the truck; NULL: a plain fade from black). |
 # Regions (PS-071)
 
 Pokémon Spectrum can hold several regions next to Hoenn. Hoenn is region 0 and keeps every
@@ -65,7 +67,10 @@ hold a section id above 0xFF. Rule (`GetMetLocationForMapSec`, `region.c`):
 8. **Table entry.** `src/region.c` `sRegions[REGION_<NAME>]`: name (up to 10 characters fit
    the Fly window line), `mapSecStart`/`mapSecEnd`, `metLocation` (next free alias:
    `METLOC_REGION_START + n`), layout, graphics, Fly spots, `hasPokenavMap`, `popupTheme`,
-   `firstBadgeFlag`.
+   `firstBadgeFlag`, `objectPaletteSet`, `getRivalName`, `bedroomPcOffScript`; to start a game there (PS-104):
+   `newGameDescription`, `startNewGameIntro` (the professor's speech, ending in `CB2_NewGame`), `newGameScript`
+   (its new-game flags / vars, run for every region on every new game), `newGameFieldCallback`, `newGameMap/X/Y`;
+   a third startable region also needs a third window in `src/main_menu.c` (`REGION_MENU_MAX_ENTRIES`).
 9. **Transit.** Add the region's hub(s) to `sRegionTransitDestinations[]` and give a ferry/train
    NPC the script from `data/scripts/region_transit.inc` (example in the file).
 10. **Multiplayer.** `src/mp/mp_presence.c`: append `MP_GROUP_SIZE(<last map of the group>)` and
@@ -89,7 +94,7 @@ rocks and cut trees (as Emerald's rock / tree objects with Emerald's field-move 
 The imported story lives in its own namespace (`FLAG_KANTO_*`, `VAR_KANTO_*`, `TRAINER_KANTO_*`,
 `OBJ_EVENT_GFX_KANTO_*`, `Kanto*` labels and specials; the Kanto badges are `FLAG_BADGE09..16_GET`),
 with pokefirered's sprites and NPC palettes (u16 graphics ids, `RegionInfo.objectPaletteSet`), its
-rival name `{RIVAL}` = GREEN (`RegionInfo.rivalName`) and FRLG-only systems stubbed
+rival name `{RIVAL}` = the name chosen in Oak's speech, GREEN until then (`RegionInfo.getRivalName`, PS-104) and FRLG-only systems stubbed
 (`tools/kanto_import/specials.tsv`, `src/kanto_specials.c`). Wild Pokémon are FireRed's (PS-097:
 `tools/kanto_import/kanto_encounters.pl` writes FireRed's 66 Kanto tables, grass, caves, water,
 fishing and rock smash, into `src/data/wild_encounters.json`; LeafGreen's tables are not used). The

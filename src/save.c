@@ -92,7 +92,8 @@ STATIC_ASSERT(offsetof(struct Berry, description1) == 0x10 && offsetof(struct Be
 STATIC_ASSERT(sizeof(struct EnigmaBerry) == 0x40, EnigmaBerrySize);
 STATIC_ASSERT(offsetof(struct SaveBlock1, enigmaBerry) == 0x46D0, EnigmaBerryOffset);
 STATIC_ASSERT(sizeof(struct SaveBlock1) == 0x5270, SaveBlock1Size);
-STATIC_ASSERT(sizeof(struct SaveBlock2) == 0xF2C, SaveBlock2Size);
+STATIC_ASSERT(sizeof(struct SaveBlock2) == 0xF38, SaveBlock2Size); // PS-104: startRegion + rivalName + 3 pad bytes appended (save format 5)
+STATIC_ASSERT(offsetof(struct SaveBlock2, startRegion) == 0xF2C && offsetof(struct SaveBlock2, rivalName) == 0xF2D, SaveBlock2NewGameFields);
 STATIC_ASSERT(sizeof(struct PokemonStorage) == 0x83D0, PokemonStorageSize);
 // PS-070: the slot ids, the special sectors and the PC flash must agree.
 STATIC_ASSERT(SECTOR_ID_PKMN_STORAGE_END + 1 == NUM_SECTORS_PER_SLOT, SlotSectorCount);

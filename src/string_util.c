@@ -456,10 +456,10 @@ static const u8 *ExpandPlaceholder_KunChan(void)
 
 static const u8 *ExpandPlaceholder_RivalName(void)
 {
-    const u8 *regionRival = GetRegionInfo(GetCurrentRegion())->rivalName; // PS-100: a region with its own rival (Kanto: GREEN)
+    const u8 *(*getRegionRival)(void) = GetRegionInfo(GetCurrentRegion())->getRivalName; // PS-100/PS-104: a region with its own rival (Kanto: the name chosen in Oak's speech)
 
-    if (regionRival != NULL)
-        return regionRival;
+    if (getRegionRival != NULL)
+        return getRegionRival();
     if (gSaveBlock2Ptr->playerGender == MALE)
         return gText_ExpandedPlaceholder_May;
     else
