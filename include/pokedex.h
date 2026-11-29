@@ -40,6 +40,7 @@ u8 DisplayCaughtMonDexPage(u16 dexNum, u32 otId, u32 personality);
 s8 GetSetPokedexFlag(u16 nationalDexNo, u8 caseID);
 u16 CreateMonSpriteFromNationalDexNumber(u16 nationalNum, s16 x, s16 y, u16 paletteSlot);
 bool16 HasAllHoennMons(void);
+bool8 HasAllKantoMons(void); // PS-105: the Kanto diploma (pokedex.c had it undeclared and unused; KantoHasAllKantoMons wraps it as u16)
 void ResetPokedexScrollPositions(void);
 bool16 HasAllMons(void);
 void CB2_OpenPokedex(void);
