@@ -12,6 +12,7 @@
 #include "hall_of_fame.h" // PS-105
 #include "international_string_util.h" // PS-105
 #include "kanto_specials.h"
+#include "load_save.h" // PS-105: SetContinueGameWarpStatus (KantoEnterHallOfFame)
 #include "menu.h" // PS-105: the elevator floor window
 #include "overworld.h" // PS-105: music, the continue warp
 #include "palette.h" // PS-105: the Pokémon League lighting

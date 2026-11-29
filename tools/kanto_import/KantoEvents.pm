@@ -991,7 +991,7 @@ sub finish_oak_speech_graphics
 # MULTI_KANTO_X constants after Emerald's lists (MULTI_KANTO_FIRST, constants/script_menu.h).
 sub finish_multichoice
 {
-    my (@consts, @texts, @lists, @table, %textDone);
+    my (@consts, @texts, @lists, @table, %textDone, %listDone); # a list several MULTICHOICE_* ids share (pokefirered's sMultichoiceList_Exit) is emitted once
     my $n = 0;
     for my $mc (sort keys %multichoiceUsed)
     {
@@ -1009,7 +1009,7 @@ sub finish_multichoice
             push @texts, "static const u8 ${ourText}[] = _(\"" . translate_string($text, "multichoice $mc ($sym)") . "\"); // pokefirered $sym" unless $textDone{$sym}++;
             push @entries, "    {$ourText},";
         }
-        push @lists, "static const struct MenuAction ${ourList}[] = // pokefirered $listSym ($mc)\n{\n" . join("\n", @entries) . "\n};";
+        push @lists, "static const struct MenuAction ${ourList}[] = // pokefirered $listSym ($mc)\n{\n" . join("\n", @entries) . "\n};" unless $listDone{$ourList}++;
         push @table, sprintf("    [%-46s = MULTICHOICE(%s),", "MULTI_${UPFX}_$rest]", $ourList);
     }
     push @consts, sprintf("#define %-46s %d", "MULTI_${UPFX}_COUNT", $n);
