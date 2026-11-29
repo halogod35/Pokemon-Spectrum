@@ -572,11 +572,11 @@ gSpecials::
 	def_special KantoInitElevatorFloorSelectMenuPos
 	def_special KantoDrawElevatorCurrentFloorWindow
 	def_special KantoCloseElevatorCurrentFloorWindow
-	def_special KantoAnimateElevator, waitstate=1
+	def_special KantoAnimateElevator
 	def_special KantoAnimateTeleporterHousing
 	def_special KantoAnimateTeleporterCable
 	def_special KantoDoPokemonLeagueLightingEffect
-	def_special KantoEnterHallOfFame, waitstate=1
+	def_special KantoEnterHallOfFame
 	def_special KantoCompareMagikarpSize @ src/pokemon_size_record.c
 	def_special KantoGetMagikarpSizeRecordInfo @ src/pokemon_size_record.c
-	def_special KantoStartMarowakBattle, waitstate=1 @ src/battle_setup.c
+	def_special KantoStartMarowakBattle @ src/battle_setup.c

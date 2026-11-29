@@ -10,7 +10,7 @@ KantoRocketHideout_B1F_MapScripts::
 	.byte 0
 
 KantoRocketHideout_B1F_OnLoad::
-	call_if_not_defeated TRAINER_KANTO_TEAM_ROCKET_GRUNT_12 KantoRocketHideout_B1F_EventScript_SetBarrier
+	call_if_not_defeated TRAINER_KANTO_TEAM_ROCKET_GRUNT_12, KantoRocketHideout_B1F_EventScript_SetBarrier
 	end
 
 KantoRocketHideout_B1F_OnTransition::

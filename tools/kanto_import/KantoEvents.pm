@@ -56,7 +56,7 @@ my (%spriteAlloc, @spriteAllocOrder); # OBJ_EVENT_GFX_KANTO_* -> index (kanto_sp
 my %fr;   # pokefirered definitions
 my %our;  # this repository's definitions
 my (%frTrainer, %frParty, %frInfo, %frPicTable, %frPicPath, %frGfxInfo, %frPngOpts, %frMetatile);
-my %frSpecials; my %ourSpecials; my %ourMacros; my %ourMovementMacros; my %ourLabels; my %ourConstants; my %ourCharmapNames; my %ourCharmapChars;
+my %frSpecials; my %ourSpecials; my %ourMacros; my %ourMovementMacros; my %ourLabels; my %ourConstants; my %ourJsonConstants; my %ourCharmapNames; my %ourCharmapChars;
 # PS-105: pokefirered's multichoice lists (src/script_menu.c) and C strings (src/strings.c: gText_X = _("...")), its in-game
 # trades (src/data/ingame_trades.h, the FIRERED branches) and their mail, and the ids the engine's C code needs (engine_ids.tsv)
 my (%frMultiList, %frMultiItems, %frCString, %frTrade, @frTradeOrder, @frTradeMail, @engineIds);
@@ -144,9 +144,20 @@ sub init
         next if $f =~ /kanto_shared\.inc$/ || $f =~ m{/data/maps/Kanto};
         for (split /\n/, slurp($f)) { $ourLabels{$1} = 1 if /^(\w+)::?\s*(\/\*.*|@.*)?$/ }
     }
-    for my $f (glob("$repo/include/constants/*.h"), glob("$repo/include/constants/*/*.h"), "$repo/asm/macros/event.inc", "$repo/asm/macros/movement.inc", "$repo/asm/macros.inc")
+    # PS-105: only the constants the assembled scripts can see count: the headers data/event_scripts.s #includes (and what
+    # those include), not every header under include/constants (NEWS_REWARD_* lives in mystery_gift.h, which the .s did not
+    # include: GAS then treated it as an undefined symbol, "non-constant expression in .if"); plus the asm macro files
+    my (@constFiles, %seenInc);
+    my $walk; $walk = sub { my $f = shift; return if $seenInc{$f}++ || !-f $f; push @constFiles, $f; for (split /\n/, slurp($f)) { $walk->("$repo/include/$1") if /^\s*#\s*include\s+"((?:constants|config)[^"]*\.h|[^"\/]*\.h)"/ } };
+    for (split /\n/, slurp("$repo/data/event_scripts.s")) { $walk->("$repo/include/$1") if /^\s*#\s*include\s+"([^"]+\.h)"/ }
+    for my $f (@constFiles, "$repo/asm/macros/event.inc", "$repo/asm/macros/movement.inc", "$repo/asm/macros.inc")
     {
         for (split /\n/, slurp($f)) { $ourConstants{$1} = 1 if /^\s*#define\s+([A-Za-z_]\w*)/ || /^\s*([A-Z][A-Z0-9_]*)\s*=/ || /^\s*\.set\s+([A-Z][A-Z0-9_]*)/ || /^\s+([A-Z][A-Z0-9_]+),?\s*(\/\/.*)?$/ }
+    }
+    # the map.json fields (trainer_type, player_facing_dir) are resolved by mapjson against every header, as before
+    for my $f (glob("$repo/include/constants/*.h"), glob("$repo/include/constants/*/*.h"))
+    {
+        for (split /\n/, slurp($f)) { $ourJsonConstants{$1} = 1 if /^\s*#define\s+([A-Za-z_]\w*)/ || /^\s+([A-Z][A-Z0-9_]+),?\s*(\/\/.*)?$/ }
     }
     for (split /\n/, slurp("$repo/charmap.txt"))
     {
@@ -376,6 +387,7 @@ sub translate_string
     my ($text, $where) = @_;
     for my $from (sort { length($b) <=> length($a) } keys %$textTable) { my $to = $textTable->{$from}{to}; $text =~ s/\Q$from\E/$to/g }
     $text =~ s/\{((?:MUS|SE)_[A-Z0-9_]+)\}/'{' . (translate_music_placeholder($1, $where)) . '}'/ge;
+    $text =~ s/\{(PLAY_BGM\s+)((?:MUS|SE)_[A-Z0-9_]+)\}/'{' . $1 . (translate_music_placeholder($2, $where)) . '}'/ge; # PS-105: {PLAY_BGM MUS_X} (the gym leaders' intro text)
     my $check = $text;
     utf8::decode($check); # per-character check on code points (the files are UTF-8 bytes, written back as they are)
     $check =~ s/\\[nlp"]//g;
@@ -384,6 +396,29 @@ sub translate_string
     $check =~ s/\$$//;
     for my $ch (split //, $check) { next if $ourCharmapChars{$ch} || $ch eq '$'; my $bytes = $ch; utf8::encode($bytes); err("$where: character '$bytes' (U+" . sprintf("%04X", ord $ch) . ") is not in our charmap (text.tsv)"); $text =~ s/\Q$bytes\E/?/g }
     return $text;
+}
+# PS-105: pokefirered's scripts were assembled by devkitARM's GAS, which splits macro arguments on whitespace too; ours
+# (x86 binutils) splits on commas only. Two pokefirered habits therefore need normalising: an expression with spaces as
+# one argument ("goto_if_ge VAR_TEMP_1, (MAX_COINS + 1) - 500, Label": our GAS saw five arguments) loses its spaces,
+# and two arguments separated by a space alone ("call_if_not_defeated TRAINER_X Label", "case 1 Label") get their comma.
+# Only arguments with whitespace that is not alignment after a comma are touched, so the rest of the output stays as it was.
+my %argsNormalized;
+sub normalize_macro_args
+{
+    my ($args, $where) = @_;
+    return $args unless $args =~ /[^,\s]\s+[^,\s]/;
+    my @out;
+    for my $p (split /,/, $args, -1)
+    {
+        (my $t = $p) =~ s/^\s+|\s+$//g;
+        if ($t =~ /\s/)
+        {
+            if ($t =~ /[-+*\/|&<>()]/) { $t =~ s/\s+//g; $argsNormalized{expression}++ }
+            else { my @parts = split /\s+/, $t; $argsNormalized{comma}++; note("$where: pokefirered separates macro arguments with a space here (" . join(" ", @parts) . "); a comma is written"); push @out, @parts; next }
+        }
+        push @out, $t;
+    }
+    return " " . join(", ", @out);
 }
 sub translate_music_placeholder
 {
@@ -442,7 +477,7 @@ sub translate_line
         if ($mac eq 'setworldmapflag' && $args =~ /^\s+(FLAG_\w+)\s*$/) { return "${ind}setflag " . translate_flag($1, $where) . $comment }
         if ($mac eq 'special' && $args =~ /^(\s+)(\w+)\s*$/) { return "${ind}special$1" . translate_special($2, $where) . $comment }
         if ($mac eq 'specialvar' && $args =~ /^(\s+)(\w+)(\s*,\s*)(\w+)\s*$/) { return "${ind}specialvar$1" . translate_code_tokens($2, $where, $opt) . $3 . translate_special($4, $where) . $comment }
-        return $ind . $mac . translate_code_tokens($args, $where, $opt) . $comment;
+        return $ind . $mac . translate_code_tokens(normalize_macro_args($args, $where), $where, $opt) . $comment;
     }
     return translate_code_tokens($code, $where, $opt) . $comment;
 }
@@ -516,7 +551,7 @@ sub map_events
             $tt = translate_flag($tt, $w);
             note("$w: a Strength boulder whose trainer_type is the reveal flag $tt of the boulder below (cleared when this one falls through a hole)");
         }
-        else { err("$w: trainer type $tt does not exist here") unless $ourConstants{$tt} }
+        else { err("$w: trainer type $tt does not exist here") unless $ourJsonConstants{$tt} }
         my $sight = translate_code_tokens($o->{trainer_sight_or_berry_tree_id} // '0', $w);
         my @lines = ("    {");
         if (defined $o->{local_id}) { my $lid = translate_token($o->{local_id}, $w); err("$w: local id $lid is defined twice") if $localIdsDefined{$lid}; $localIdsDefined{$lid} = $m; push @lines, "      \"local_id\": \"$lid\"," }
@@ -558,7 +593,7 @@ sub map_events
         {
             my $script = $b->{script} // '0x0';
             if ($script ne '0x0') { push @roots, $script; $script = kanto_label($script) }
-            err("$w: facing $b->{player_facing_dir} does not exist here") unless $ourConstants{$b->{player_facing_dir} // ''};
+            err("$w: facing $b->{player_facing_dir} does not exist here") unless $ourJsonConstants{$b->{player_facing_dir} // ''};
             $counts{sign}++;
             push @bgs, join("\n", "    {", "      \"type\": \"sign\",", "      \"x\": $b->{x},", "      \"y\": $b->{y},", "      \"elevation\": " . ($b->{elevation} // 0) . ",",
                             "      \"player_facing_dir\": \"$b->{player_facing_dir}\",", "      \"script\": \"$script\"", "    }");
@@ -713,6 +748,7 @@ sub finish
     # summary
     my @sum;
     push @sum, "events: multichoice lists: " . scalar(keys %multichoiceUsed) . " MULTI_KANTO_* generated (src/data/kanto_multichoice.h); in-game trades: " . scalar(keys %tradesUsed) . " INGAME_TRADE_KANTO_* (src/data/kanto_ingame_trades.h); script_constants.tsv rows used: " . join(", ", sort keys %scriptConstsUsed);
+    push @sum, "events: macro arguments normalised for our GAS: " . ($argsNormalized{expression} // 0) . " expressions lost their spaces, " . ($argsNormalized{comma} // 0) . " space-separated argument pairs got a comma";
     push @sum, "events: movement macros through constants.tsv: " . (join(", ", map { "$_->$macroAliased{$_}" } sort keys %macroAliased) || 'none') . "; map-local macros renamed: " . (join(", ", map { "$_->$localMacroRenamed{$_}" } sort keys %localMacroRenamed) || 'none');
     push @sum, "events: shared roots (shared_roots.tsv): " . scalar(@sharedRoots) . " labels imported without a map, e.g. " . join(", ", map { kanto_label($_) } grep { exists $label{$_} } @sharedRoots[0 .. ($#sharedRoots < 2 ? $#sharedRoots : 2)]);
     my %tot;

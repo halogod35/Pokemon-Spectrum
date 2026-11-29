@@ -1501,10 +1501,10 @@ KantoEventScript_PkmnCenterNurse::
 	goto_if_questlog EventScript_ReleaseEnd
 	message KantoText_WelcomeWantToHealPkmn
 	waitmessage
-	multichoice 19, 8, MULTI_KANTO_YES_NO, FALSE | (TRUE << 1)
+	multichoice 19, 8, MULTI_KANTO_YES_NO, FALSE|(TRUE<<1)
 	switch VAR_RESULT
 	case 0, KantoEventScript_PkmnCenterNurse_HealPkmn
-	case 1 KantoEventScript_PkmnCenterNurse_Goodbye
+	case 1, KantoEventScript_PkmnCenterNurse_Goodbye
 	case MULTI_B_PRESSED, KantoEventScript_PkmnCenterNurse_Goodbye
 	end
 

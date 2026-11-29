@@ -105,7 +105,7 @@ KantoCeladonCity_Gym_Text_ErikaIntro::
     .string "GRASS type.\p"
     .string "…Oh, I'm sorry, I had no idea that\n"
     .string "you wished to challenge me.\p"
-    .string "Very well, but I shall not lose.{PLAY_BGM MUS_ENCOUNTER_GYM_LEADER}$"
+    .string "Very well, but I shall not lose.{PLAY_BGM MUS_RG_ENCOUNTER_GYM_LEADER}$"
 
 KantoCeladonCity_Gym_Text_ErikaDefeat::
     .string "Oh!\n"
