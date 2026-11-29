@@ -1,3 +1,4 @@
+| global data labels `gOakSpeech_Text_X`, `gNameChoice_Red` | `gKantoOakSpeech_Text_X`, `gKantoNameChoice_Red` | prefix after the g (PS-104) |
 # tools/kanto_import — Kanto map data from pret/pokefirered (PS-093 / PS-094 / PS-095)
 
 `kanto_import.pl` turns map data of a [pret/pokefirered](https://github.com/pret/pokefirered)
@@ -253,7 +254,15 @@ included first in the `KANTO_IMPORT` block of `data/event_scripts.s` (it sets `F
 scripts' `.ifdef FIRERED`). `shared_labels.tsv` lists the pokefirered labels that are **not** copied
 because Emerald's script of the same meaning is used (the Pokémon Center 2F link-room attendants and
 map scripts, the identical `Common_Movement_*`). `extra_roots.tsv` names scripts that pokefirered's C
-code starts (the bedroom PC shutdown script), so they are imported with their map. Only referenced
+code starts (the bedroom PC shutdown script), so they are imported with their map. `shared_roots.tsv`
+(PS-104) names shared labels imported without any map because this engine's C code uses them:
+pokefirered's `EventScript_ResetAllMapFlags` (the Kanto new-game hide flags and vars, run by `NewGameInitData`
+through `RegionInfo.newGameScript`) and the text of its Oak speech (`data/text/new_game_intro.inc`: the
+speech, the three "world intro" pages, the name presets, for `src/kanto_oak_speech.c`); a global data label
+`gX` becomes `gKantoX` (`gKantoOakSpeech_Text_LetsGo`). The same run copies pokefirered's `graphics/oak_speech`
+pictures to `graphics/kanto_oak_speech/` (`@OAK_SPEECH_FILES` in `KantoEvents.pm`: Oak, the rival, the
+platform, the backgrounds, the Pikachu; not Red / Leaf, the player is Emerald's Brendan / May, and not the
+controls guide tilemaps). Only referenced
 labels are imported; pokefirered's unused scripts and text stay out. `line_patches.tsv`
 (PS-102) replaces single pokefirered lines inside one label when this engine cannot share an FRLG
 assumption (the starter nickname went to party slot 0; here the Pokémon just given); a stale row fails
@@ -278,7 +287,7 @@ Engine side (PS-100): graphics ids are u16 (`struct ObjectEvent` / `ObjectEventT
 Outputs owned by the run (regenerated, never edited by hand): the event arrays and `scripts.inc` of
 the maps in the list, `data/scripts/kanto_shared.inc`, `src/data/object_events/kanto/*.h`,
 `graphics/object_events/pics/kanto/`, `graphics/object_events/palettes/kanto_*.pal`,
-`src/data/kanto_trainers.h`, `src/data/kanto_trainer_parties.h`, the `KANTO_EVENTS` marker blocks of
+`src/data/kanto_trainers.h`, `src/data/kanto_trainer_parties.h`, `graphics/kanto_oak_speech/`, the `KANTO_EVENTS` marker blocks of
 `include/constants/{flags,vars,opponents,event_objects,metatile_labels}.h`, and the allocation tables
 `kanto_ids.tsv` / `kanto_sprites.tsv` (committed: a re-run never renumbers an id a save may hold).
 

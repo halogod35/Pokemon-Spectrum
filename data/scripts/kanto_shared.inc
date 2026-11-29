@@ -354,6 +354,219 @@ KantoPokemonJournal_Text_SpecialFeatureProfOak::
 	.string "PROF. OAK reportedly lives with his\n"
 	.string "grandchildren DAISY and {RIVAL}.$"
 
+@ --- from pokefirered data/text/new_game_intro.inc ---
+
+gKantoOtherText_NewName::
+    .string "NEW NAME$"
+
+gKantoNameChoice_Green::
+    .string "GREEN$"
+
+gKantoNameChoice_Red::
+    .string "RED$"
+
+gKantoNameChoice_Fire::
+    .string "FIRE$"
+
+gKantoNameChoice_Gary::
+    .string "GARY$"
+
+gKantoNameChoice_Kaz::
+    .string "KAZ$"
+
+gKantoNameChoice_Toru::
+    .string "TORU$"
+
+gKantoNameChoice_Ash::
+    .string "ASH$"
+
+gKantoNameChoice_Kene::
+    .string "KENE$"
+
+gKantoNameChoice_Geki::
+    .string "GEKI$"
+
+gKantoNameChoice_Jak::
+    .string "JAK$"
+
+gKantoNameChoice_Janne::
+    .string "JANNE$"
+
+gKantoNameChoice_Jonn::
+    .string "JONN$"
+
+gKantoNameChoice_Kamon::
+    .string "KAMON$"
+
+gKantoNameChoice_Karl::
+    .string "KARL$"
+
+gKantoNameChoice_Taylor::
+    .string "TAYLOR$"
+
+gKantoNameChoice_Oscar::
+    .string "OSCAR$"
+
+gKantoNameChoice_Hiro::
+    .string "HIRO$"
+
+gKantoNameChoice_Max::
+    .string "MAX$"
+
+gKantoNameChoice_Jon::
+    .string "JON$"
+
+gKantoNameChoice_Ralph::
+    .string "RALPH$"
+
+gKantoNameChoice_Kay::
+    .string "KAY$"
+
+gKantoNameChoice_Tosh::
+    .string "TOSH$"
+
+gKantoNameChoice_Roak::
+    .string "ROAK$"
+
+gKantoNameChoice_Omi::
+    .string "OMI$"
+
+gKantoNameChoice_Jodi::
+    .string "JODI$"
+
+gKantoNameChoice_Amanda::
+    .string "AMANDA$"
+
+gKantoNameChoice_Hillary::
+    .string "HILLARY$"
+
+gKantoNameChoice_Makey::
+    .string "MAKEY$"
+
+gKantoNameChoice_Michi::
+    .string "MICHI$"
+
+gKantoNameChoice_Paula::
+    .string "PAULA$"
+
+gKantoNameChoice_June::
+    .string "JUNE$"
+
+gKantoNameChoice_Cassie::
+    .string "CASSIE$"
+
+gKantoNameChoice_Rey::
+    .string "REY$"
+
+gKantoNameChoice_Seda::
+    .string "SEDA$"
+
+gKantoNameChoice_Kiko::
+    .string "KIKO$"
+
+gKantoNameChoice_Mina::
+    .string "MINA$"
+
+gKantoNameChoice_Norie::
+    .string "NORIE$"
+
+gKantoNameChoice_Sai::
+    .string "SAI$"
+
+gKantoNameChoice_Momo::
+    .string "MOMO$"
+
+gKantoNameChoice_Suzi::
+    .string "SUZI$"
+
+gKantoOakSpeech_Text_AskPlayerGender::
+    .string "Now tell me. Are you a boy?\n"
+    .string "Or are you a girl?$"
+
+gKantoPikachuIntro_Text_Page1::
+    .string "In the world which you are about to\n"
+    .string "enter, you will embark on a grand\n"
+    .string "adventure with you as the hero.\n"
+    .string "\n"
+    .string "Speak to people and check things\n"
+    .string "wherever you go, be it towns, roads,\n"
+    .string "or caves. Gather information and\n"
+    .string "hints from every source.$"
+
+gKantoPikachuIntro_Text_Page2::
+    .string "New paths will open to you by helping\n"
+    .string "people in need, overcoming challenges,\n"
+    .string "and solving mysteries.\n"
+    .string "\n"
+    .string "At times, you will be challenged by\n"
+    .string "others and attacked by wild creatures.\n"
+    .string "Be brave and keep pushing on.$"
+
+gKantoPikachuIntro_Text_Page3::
+    .string "Through your adventure, we hope\n"
+    .string "that you will interact with all sorts\n"
+    .string "of people and achieve personal growth.\n"
+    .string "That is our biggest objective.\n"
+    .string "\n"
+    .string "Press the A Button, and let your\n"
+    .string "adventure begin!$"
+
+gKantoOakSpeech_Text_WelcomeToTheWorld::
+    .string "Hello, there!\n"
+    .string "Glad to meet you!\p"
+    .string "Welcome to the world of POKéMON!\p"
+    .string "My name is OAK.\p"
+    .string "People affectionately refer to me\n"
+    .string "as the POKéMON PROFESSOR.\p$"
+
+gKantoOakSpeech_Text_ThisWorld::
+    .string "This world…$"
+
+gKantoOakSpeech_Text_IsInhabitedFarAndWide::
+    .string "…is inhabited far and wide by\n"
+    .string "creatures called POKéMON.\p$"
+
+gKantoOakSpeech_Text_IStudyPokemon::
+    .string "For some people, POKéMON are pets.\n"
+    .string "Others use them for battling.\p"
+    .string "As for myself…\p"
+    .string "I study POKéMON as a profession.\p$"
+
+gKantoOakSpeech_Text_TellMeALittleAboutYourself::
+    .string "But first, tell me a little about\n"
+    .string "yourself.\p$"
+
+gKantoOakSpeech_Text_YourNameWhatIsIt::
+    .string "Let's begin with your name.\n"
+    .string "What is it?\p$"
+
+gKantoOakSpeech_Text_SoYourNameIsPlayer::
+    .string "Right…\n"
+    .string "So your name is {PLAYER}.$"
+
+gKantoOakSpeech_Text_WhatWasHisName::
+    .string "This is my grandson.\p"
+    .string "He's been your rival since you both\n"
+    .string "were babies.\p"
+    .string "…Erm, what was his name now?$"
+
+gKantoOakSpeech_Text_YourRivalsNameWhatWasIt::
+    .string "Your rival's name, what was it now?$"
+
+gKantoOakSpeech_Text_ConfirmRivalName::
+    .string "…Er, was it {RIVAL}?$"
+
+gKantoOakSpeech_Text_RememberRivalsName::
+    .string "That's right! I remember now!\n"
+    .string "His name is {RIVAL}!\p$"
+
+gKantoOakSpeech_Text_LetsGo::
+    .string "{PLAYER}!\p"
+    .string "Your very own POKéMON legend is\n"
+    .string "about to unfold!\p"
+    .string "A world of dreams and adventures\n"
+    .string "with POKéMON awaits! Let's go!$"
+
 @ --- from pokefirered data/text/obtain_item.inc ---
 
 KantoText_ObtainedTheX::
@@ -492,6 +705,59 @@ KantoText_GiveNicknameToThisMon::
 KantoText_MoveCanOnlyBeLearnedOnce::
 	.string "This move can be learned only\n"
 	.string "once. Is that okay?$"
+
+KantoEventScript_ResetAllMapFlags::
+	setflag FLAG_KANTO_HIDE_OAK_IN_HIS_LAB
+	setflag FLAG_KANTO_HIDE_OAK_IN_PALLET_TOWN
+	setflag FLAG_KANTO_HIDE_BILL_HUMAN_SEA_COTTAGE
+	setflag FLAG_KANTO_HIDE_PEWTER_CITY_RUNNING_SHOES_GUY
+	setflag FLAG_KANTO_HIDE_POKEHOUSE_FUJI
+	setflag FLAG_KANTO_HIDE_LIFT_KEY
+	setflag FLAG_KANTO_HIDE_SILPH_SCOPE
+	setflag FLAG_KANTO_HIDE_CERULEAN_RIVAL
+	setflag FLAG_KANTO_HIDE_SS_ANNE_RIVAL
+	setflag FLAG_KANTO_HIDE_VERMILION_CITY_OAKS_AIDE
+	setflag FLAG_KANTO_HIDE_SAFFRON_CIVILIANS
+	setflag FLAG_KANTO_HIDE_ROUTE_22_RIVAL
+	setflag FLAG_KANTO_HIDE_OAK_IN_CHAMP_ROOM
+	setflag FLAG_KANTO_HIDE_CREDITS_RIVAL
+	setflag FLAG_KANTO_HIDE_CREDITS_OAK
+	setflag FLAG_KANTO_HIDE_CINNABAR_BILL
+	setflag FLAG_KANTO_HIDE_CINNABAR_SEAGALLOP
+	setflag FLAG_KANTO_HIDE_CINNABAR_POKECENTER_BILL
+	setflag FLAG_KANTO_HIDE_LORELEI_IN_HER_HOUSE
+	setflag FLAG_KANTO_HIDE_SAFFRON_FAN_CLUB_BLACK_BELT
+	setflag FLAG_KANTO_HIDE_SAFFRON_FAN_CLUB_ROCKER
+	setflag FLAG_KANTO_HIDE_SAFFRON_FAN_CLUB_WOMAN
+	setflag FLAG_KANTO_HIDE_SAFFRON_FAN_CLUB_BEAUTY
+	setflag FLAG_KANTO_HIDE_TWO_ISLAND_GAME_CORNER_LOSTELLE
+	setflag FLAG_KANTO_HIDE_TWO_ISLAND_GAME_CORNER_BIKER
+	setflag FLAG_KANTO_HIDE_TWO_ISLAND_WOMAN
+	setflag FLAG_KANTO_HIDE_TWO_ISLAND_BEAUTY
+	setflag FLAG_KANTO_HIDE_TWO_ISLAND_POKE_MANIAC
+	setflag FLAG_KANTO_HIDE_LOSTELLE_IN_HER_HOME
+	setflag FLAG_KANTO_HIDE_THREE_ISLAND_LONE_BIKER
+	setflag FLAG_KANTO_HIDE_FOUR_ISLAND_RIVAL
+	setflag FLAG_KANTO_HIDE_DOTTED_HOLE_SCIENTIST
+	setflag FLAG_KANTO_HIDE_RESORT_GORGEOUS_SELPHY
+	setflag FLAG_KANTO_HIDE_RESORT_GORGEOUS_INSIDE_SELPHY
+	setflag FLAG_KANTO_HIDE_SELPHYS_BUTLER
+	setflag FLAG_KANTO_HIDE_DEOXYS
+	setflag FLAG_KANTO_HIDE_LORELEI_HOUSE_MEOWTH_DOLL
+	setflag FLAG_KANTO_HIDE_LORELEI_HOUSE_CHANSEY_DOLL
+	setflag FLAG_KANTO_HIDE_LORELEIS_HOUSE_NIDORAN_F_DOLL
+	setflag FLAG_KANTO_HIDE_LORELEI_HOUSE_JIGGLYPUFF_DOLL
+	setflag FLAG_KANTO_HIDE_LORELEIS_HOUSE_NIDORAN_M_DOLL
+	setflag FLAG_KANTO_HIDE_LORELEIS_HOUSE_FEAROW_DOLL
+	setflag FLAG_KANTO_HIDE_LORELEIS_HOUSE_PIDGEOT_DOLL
+	setflag FLAG_KANTO_HIDE_LORELEIS_HOUSE_LAPRAS_DOLL
+	setflag FLAG_KANTO_HIDE_POSTGAME_GOSSIPERS
+	setflag FLAG_KANTO_HIDE_FAME_CHECKER_ERIKA_JOURNALS
+	setflag FLAG_KANTO_HIDE_FAME_CHECKER_KOGA_JOURNAL
+	setflag FLAG_KANTO_HIDE_FAME_CHECKER_LT_SURGE_JOURNAL
+	setflag FLAG_KANTO_HIDE_SAFFRON_CITY_POKECENTER_SABRINA_JOURNALS
+	setvar VAR_KANTO_MASSAGE_COOLDOWN_STEP_COUNTER, 500
+	end
 
 KantoEventScript_OutOfCenterPartyHeal::
 	fadescreen FADE_TO_BLACK

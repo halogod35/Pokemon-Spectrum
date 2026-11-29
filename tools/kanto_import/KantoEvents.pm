@@ -47,6 +47,7 @@ sub jstr { my $s = shift; $s =~ s/(["\\])/\\$1/g; return "\"$s\"" }
 # ---------------------------------------------------------------------------------------------
 my ($specialsTable, $sharedIds, $trainersTable, $scriptConsts, $textTable, $constTable, $sharedLabels);
 my %extraRoots;                     # FRLG map => [labels] (extra_roots.tsv: scripts pokefirered's C code starts)
+my @sharedRoots;                    # labels imported without a map (shared_roots.tsv, PS-104: the new-game script, Oak's speech text)
 my %linePatches;                    # FRLG label => [ [from line, to line, note] ] (line_patches.tsv)
 my %linePatched;                    # label => { from line => times applied }
 my (%idAlloc, @idAllocOrder);       # FLAG_KANTO_* / VAR_KANTO_* -> offset (kanto_ids.tsv)
@@ -91,6 +92,7 @@ sub init
     ($textTable)     = read_tsv("$toolDir/text.tsv");
     ($constTable)    = read_tsv("$toolDir/constants.tsv");
     for (split /\n/, slurp("$toolDir/extra_roots.tsv")) { next if /^\s*(#|$)/; my ($m, $l) = split /\t/; push @{$extraRoots{$m}}, $l }
+    for (split /\n/, slurp("$toolDir/shared_roots.tsv")) { next if /^\s*(#|$)/; my ($l) = split /\t/; push @sharedRoots, $l } # PS-104
     for (split /\n/, slurp("$toolDir/line_patches.tsv")) { next if /^\s*(#|$)/; my ($l, $from, $to, $why) = split /\t/; push @{$linePatches{$l}}, [$from, $to, $why // ''] } # PS-102
     {
         my ($t, $o) = read_tsv("$toolDir/kanto_ids.tsv");
@@ -180,6 +182,7 @@ sub init
     for my $k (sort keys %$trainersTable) { my $to = $trainersTable->{$k}{to}; next if $k eq 'rival_name'; err("trainers.tsv: $k -> $to is not a TRAINER_CLASS_ / TRAINER_PIC_ here") unless $our{classes}{$to} || $our{pics}{$to} }
     for my $k (sort keys %$sharedIds) { my $to = $sharedIds->{$k}{to}; err("shared_ids.tsv: $k -> $to is neither an Emerald flag / var nor a KANTO name") unless $our{flags}{$to} || $our{vars}{$to} || $to =~ /^(FLAG|VAR)_${UPFX}_/ }
     for my $k (sort keys %$sharedLabels) { my $to = $sharedLabels->{$k}{to}; err("shared_labels.tsv: $k -> $to is not a script label here") unless $ourLabels{$to}; err("shared_labels.tsv: $k is not a pokefirered label") unless exists $label{$k} }
+    for my $l (@sharedRoots) { err("shared_roots.tsv: $l is not a pokefirered label") unless exists $label{$l}; err("shared_roots.tsv: $l is a map's label, not a shared one (use extra_roots.tsv)") if exists $label{$l} && $label{$l}{scope} ne 'shared' } # PS-104
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -222,8 +225,9 @@ my %MACRO_DEPS = (giveitem_msg => ['Std_ReceivedItem'], msgreceiveditem => ['Std
 my %SHIM_MACROS = map { $_ => 1 } qw(famechecker goto_if_questlog set_gym_trainers giveitem_msg msgreceiveditem putitemaway trainerbattle_earlyrival checkmonmodernfatefulencounter setmonmodernfatefulencounter);
 my %NOP_MACRO_ARGS = map { $_ => 1 } qw(famechecker goto_if_questlog); # their arguments are not emitted: FAMECHECKER_* etc. need no definition here
 
-# a pokefirered label gets the Kanto prefix, unless shared_labels.tsv says Emerald's own script of the same meaning is used
-sub kanto_label { my $l = shift; return $sharedLabels->{$l}{to} if exists $sharedLabels->{$l}; return $PFX . $l }
+# a pokefirered label gets the Kanto prefix, unless shared_labels.tsv says Emerald's own script of the same meaning is used;
+# a global data label (gOakSpeech_Text_X, gNameChoice_Red) keeps its g in front: gKantoOakSpeech_Text_X (PS-104)
+sub kanto_label { my $l = shift; return $sharedLabels->{$l}{to} if exists $sharedLabels->{$l}; return "g$PFX" . substr($l, 1) if $l =~ /^g[A-Z]/; return $PFX . $l }
 
 sub translate_music
 {
@@ -576,6 +580,8 @@ sub finish
 {
     my ($eventMaps) = @_;
     my %isEventMap = map { $_ => 1 } @$eventMaps;
+    # PS-104: labels this engine's C code needs whatever the map list (the new-game script, Oak's speech text)
+    closure_from(\@sharedRoots, 'shared roots (shared_roots.tsv)');
     # shared labels: scope 'shared' or a map that is not an event map
     my @shared = grep { my $s = $label{$_}{scope}; $s eq 'shared' || ($s =~ /^map:(\w+)$/ && !$isEventMap{$1}) } keys %needed;
     my @otherMaps = grep { $label{$_}{scope} =~ /^map:(\w+)$/ && !$isEventMap{$1} } @shared;
@@ -614,8 +620,11 @@ sub finish
     }
     # sprites
     finish_sprites();
+    # PS-104: Oak's speech graphics
+    finish_oak_speech_graphics();
     # summary
     my @sum;
+    push @sum, "events: shared roots (shared_roots.tsv): " . scalar(@sharedRoots) . " labels imported without a map, e.g. " . join(", ", map { kanto_label($_) } grep { exists $label{$_} } @sharedRoots[0 .. ($#sharedRoots < 2 ? $#sharedRoots : 2)]);
     my %tot;
     for my $m (@$eventMaps) { my $c = $perMap{$m}{counts}; $tot{$_} += $c->{$_} for keys %$c }
     push @sum, sprintf("events: %d maps: %d NPCs, %d trainers, %d item balls, %d invisible objects, %d clones dropped; %d signs, %d hidden items, %d triggers; field objects kept as Emerald's: %s",
@@ -802,6 +811,36 @@ sub finish_sprites
     $C{queue_write}->("$repo/src/data/object_events/kanto/graphics_info.h", $gen . join("\n\n", @infos) . "\n");
     $C{queue_write}->("$repo/src/data/object_events/kanto/graphics_info_pointers.h", $gen . "// Entries of gObjectEventGraphicsInfoPointers[] (src/data/object_events/object_event_graphics_info_pointers.h includes this inside the array)\n" . join("\n", @pointers) . "\n");
     $C{queue_write}->("$repo/src/data/object_events/kanto/graphics_info_decls.h", $gen . "// Declarations for the pointer table (the infos themselves are defined after it, like Emerald's)\n" . join("\n", @infoDecls) . "\n");
+}
+
+# PS-104: pokefirered's graphics/oak_speech pictures for src/kanto_oak_speech.c (the Kanto new-game intro), copied byte for
+# byte into graphics/kanto_oak_speech/ (the build converts them like any other picture: INCGFX in the C file). Red's and
+# Leaf's pictures are not copied: the player is drawn with Emerald's Brendan / May trainer pic (card PS-104). The controls
+# guide tilemaps are not copied either (the GBA button pages are dropped).
+my @OAK_SPEECH_FILES = (
+    [ 'oak/pic.png',                 'oak.png' ],           # Oak, 64x96 8bpp (BG2)
+    [ 'oak/pal.pal',                 'oak.pal' ],           # 32 colours, BG palettes 6-7
+    [ 'rival/pic.png',               'rival.png' ],         # the rival, 64x96 8bpp
+    [ 'rival/pal.pal',               'rival.pal' ],
+    [ 'platform.png',                'platform.png' ],      # the three 32x32 platform sprites
+    [ 'platform.pal',                'platform.pal' ],
+    [ 'oak_speech_bg.png',           'bg.png' ],            # the speech's 10 background tiles ...
+    [ 'oak_speech_bg.bin',           'bg.bin' ],            # ... and its 32x20 tilemap
+    [ 'bg_tiles.png',                'intro_tiles.png' ],   # the "world intro" pages' tiles (4 palettes)
+    [ 'pikachu_intro/tilemap.bin',   'intro_tilemap.bin' ], # their 30x18 tilemap
+    [ 'pikachu_intro/body.png',      'pikachu_body.png' ],  # the Pikachu of those pages
+    [ 'pikachu_intro/ears.png',      'pikachu_ears.png' ],
+    [ 'pikachu_intro/eyes.png',      'pikachu_eyes.png' ],
+    [ 'pikachu_intro/pikachu.pal',   'pikachu.pal' ],
+);
+sub finish_oak_speech_graphics
+{
+    for my $f (@OAK_SPEECH_FILES)
+    {
+        my $src = "$frlg/graphics/oak_speech/$f->[0]";
+        unless (-f $src) { err("pokefirered graphics/oak_speech/$f->[0] is missing"); next }
+        $C{queue_write}->("$repo/graphics/kanto_oak_speech/$f->[1]", slurp_raw($src));
+    }
 }
 
 1;
