@@ -89,7 +89,6 @@ const u32 gObjectEventPic_KantoNidorino[] = INCGFX_U32("graphics/object_events/p
 const u32 gObjectEventPic_KantoOldAmber[] = INCGFX_U32("graphics/object_events/pics/kanto/misc/old_amber.png", ".4bpp");
 const u32 gObjectEventPic_KantoOldMan2[] = INCGFX_U32("graphics/object_events/pics/kanto/people/old_man_2.png", ".4bpp", "-mwidth 2 -mheight 4");
 const u32 gObjectEventPic_KantoOldWoman[] = INCGFX_U32("graphics/object_events/pics/kanto/people/old_woman.png", ".4bpp", "-mwidth 2 -mheight 4");
-const u32 gObjectEventPic_KantoOldWoman[] = INCGFX_U32("graphics/object_events/pics/kanto/people/old_woman.png", ".4bpp", "-mwidth 2 -mheight 4");
 const u32 gObjectEventPic_KantoOmanyte[] = INCGFX_U32("graphics/object_events/pics/kanto/pokemon/omanyte.png", ".4bpp", "-mwidth 2 -mheight 2");
 const u32 gObjectEventPic_KantoPicnicker[] = INCGFX_U32("graphics/object_events/pics/kanto/people/picnicker.png", ".4bpp", "-mwidth 2 -mheight 4");
 const u32 gObjectEventPic_KantoPidgeot[] = INCGFX_U32("graphics/object_events/pics/kanto/pokemon/pidgeot.png", ".4bpp", "-mwidth 2 -mheight 2");

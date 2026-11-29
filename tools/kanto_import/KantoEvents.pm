@@ -866,7 +866,7 @@ sub finish_sprites
         my $sym = 'gObjectEventPal_' . $PFX . join('', map { ucfirst } split /_/, $p);
         push @picDecls, "const u16 ${sym}[] = INCGFX_U16(\"graphics/object_events/palettes/kanto_$p.pal\", \".gbapal\");";
     }
-    my %infoDone;
+    my (%infoDone, %picDeclared, %picTableDone); # PS-105: two graphics infos may share a picture or a pic table (pokefirered's OldWoman sheet): each is emitted once
     for my $ours (sort { $spriteAlloc{$a} <=> $spriteAlloc{$b} } grep { $spritesUsed{$_} } keys %spriteAlloc)
     {
         my $frg = $spritesUsed{$ours};
@@ -917,9 +917,9 @@ sub finish_sprites
                 $opts = "-mwidth $pics{$pic}[0] -mheight $pics{$pic}[1]" if $pw % ($pics{$pic}[0] * 8) == 0 && $ph % ($pics{$pic}[1] * 8) == 0;
             }
             (my $ourPic = $pic) =~ s/^gObjectEventPic_/gObjectEventPic_$PFX/;
-            push @picDecls, "const u32 ${ourPic}[] = INCGFX_U32(\"$dst\", \".4bpp\"" . (defined $opts ? ", \"$opts\"" : "") . ");";
+            push @picDecls, "const u32 ${ourPic}[] = INCGFX_U32(\"$dst\", \".4bpp\"" . (defined $opts ? ", \"$opts\"" : "") . ");" unless $picDeclared{$ourPic}++;
         }
-        push @picTables, "static const struct SpriteFrameImage ${ourPicTable}[] = {\n" . join("\n", @entries) . "\n};";
+        push @picTables, "static const struct SpriteFrameImage ${ourPicTable}[] = {\n" . join("\n", @entries) . "\n};" unless $picTableDone{$ourPicTable}++;
         my $palTag = $PAL_TAG{$info->{paletteTag} // ''} or err("$where: palette tag $info->{paletteTag} has no Kanto palette here (player palettes are not imported)");
         my $reflTag = $PAL_TAG{$info->{reflectionPaletteTag} // ''} or err("$where: reflection palette tag $info->{reflectionPaletteTag} unknown");
         my $anims = $info->{anims} // ''; my $ourAnims = $ANIMS{$anims}; $ourAnims = $anims if defined $ourAnims && $ourAnims eq '1';
