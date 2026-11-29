@@ -40,6 +40,8 @@
 #include "mp/mp.h" // MP: MULTIPLAYER main menu entry (PS-020)
 #include "main_menu.h" // MP: CB2_ReinitMainMenuMultiplayer (PS-021)
 #include "mp_menu.h"   // MP: Join Game IP entry screen (PS-021)
+#include "new_game.h"  // PS-104: NewGame_SetStartRegion
+#include "region.h"    // PS-104: NEW GAME region chooser (RegionInfo.startNewGameIntro)
 
 /*
  * Main menu state machine
@@ -408,6 +410,27 @@ static const struct WindowTemplate sWindowTemplates_MainMenu[] =
         .paletteNum = 15,
         .baseBlock = 0x16D
     },
+    // PS-104: windows 9 and 10, the two entries of the NEW GAME region chooser (region name + a description line, so
+    // 4 rows each), shown while every other item window is cleared; their tiles overlap the save layouts' windows 2-4,
+    // which are redrawn when the chooser closes.
+    {
+        .bg = 0,
+        .tilemapLeft = MENU_LEFT,
+        .tilemapTop = 1,
+        .width = MENU_WIDTH,
+        .height = 4,
+        .paletteNum = 15,
+        .baseBlock = 1
+    },
+    {
+        .bg = 0,
+        .tilemapLeft = MENU_LEFT,
+        .tilemapTop = 7,
+        .width = MENU_WIDTH,
+        .height = 4,
+        .paletteNum = 15,
+        .baseBlock = 0x69
+    },
     DUMMY_WIN_TEMPLATE
 };
 
@@ -593,6 +616,21 @@ enum
 
 static const u8 sMpSubmenuWindowIds[MP_SUBMENU_COUNT] = {0, 1, 3};
 static const u8 *const sMpSubmenuTexts[MP_SUBMENU_COUNT] = {gText_MpHostGame, gText_MpJoinGame, gText_Cancel};
+
+// PS-104: NEW GAME opens a region chooser before any professor appears: one entry per region whose table entry has a
+// startNewGameIntro (HOENN: Birch, KANTO: Oak), drawn in windows 9 and 10 (REGION_MENU_MAX_ENTRIES: a third startable
+// region needs a third window). B returns to the main menu; A records the start region (NewGame_SetStartRegion) and
+// hands the task to the region's intro.
+#define REGION_MENU_MAX_ENTRIES 2
+static const u8 sRegionMenuWindowIds[REGION_MENU_MAX_ENTRIES] = {9, 10};
+#define tRegionMenuItem data[3] // PS-104: selected row of the region chooser
+static void RegionMenu_Show(u8 taskId);
+static void RegionMenu_Clear(void);
+static u8 RegionMenu_GetRegion(u8 item);
+static u8 RegionMenu_CountEntries(void);
+static void Task_RegionMenu_HandleInput(u8 taskId);
+static void Task_RegionMenu_Close(u8 taskId);
+static void Task_RegionMenu_APressed(u8 taskId);
 
 #define MAIN_MENU_BORDER_TILE   0x1D5
 #define BIRCH_DLG_BASE_TILE_NUM 0xFC
@@ -1188,10 +1226,13 @@ static void Task_HandleMainMenuAPressed(u8 taskId)
         {
             case ACTION_NEW_GAME:
             default:
-                gPlttBufferUnfaded[0] = RGB_BLACK;
-                gPlttBufferFaded[0] = RGB_BLACK;
-                gTasks[taskId].func = Task_NewGameBirchSpeech_Init;
-                break;
+                // PS-104: the region chooser first (HOENN / KANTO); Task_RegionMenu_APressed then starts the region's
+                // intro (Hoenn: Task_NewGameBirchSpeech_Init as before). The windows stay allocated, like MULTIPLAYER.
+                gTasks[taskId].tIsScrolled = 0;
+                sMpMainMenuScrollOffset = 0;
+                RegionMenu_Show(taskId);
+                BeginNormalPaletteFade(PALETTES_ALL, 0, 16, 0, RGB_BLACK);
+                return;
             case ACTION_CONTINUE:
                 gPlttBufferUnfaded[0] = RGB_BLACK;
                 gPlttBufferFaded[0] = RGB_BLACK;
@@ -1457,6 +1498,150 @@ static void Task_MpMainMenu_WaitForFadeIn(u8 taskId)
 {
     if (!gPaletteFade.active)
         gTasks[taskId].func = Task_HighlightSelectedMainMenuItem;
+}
+
+// PS-104: ---------------------------------------------------------------------------------
+// NEW GAME region chooser (card PS-104). Region-table driven: every region with a
+// RegionInfo.startNewGameIntro is an entry, in region id order.
+
+// Hoenn's entry in the region table: Birch's speech continues on the main menu task exactly as it did
+// when NEW GAME led there directly.
+void MainMenu_StartBirchSpeech(u8 taskId)
+{
+    gTasks[taskId].func = Task_NewGameBirchSpeech_Init;
+}
+
+static u8 RegionMenu_CountEntries(void)
+{
+    u8 region;
+    u8 count = 0;
+
+    for (region = 0; region < REGIONS_COUNT; region++)
+    {
+        if (GetRegionInfo(region)->startNewGameIntro != NULL && count < REGION_MENU_MAX_ENTRIES)
+            count++;
+    }
+    return count;
+}
+
+// the region shown on row `item`
+static u8 RegionMenu_GetRegion(u8 item)
+{
+    u8 region;
+    u8 count = 0;
+
+    for (region = 0; region < REGIONS_COUNT; region++)
+    {
+        if (GetRegionInfo(region)->startNewGameIntro != NULL)
+        {
+            if (count == item)
+                return region;
+            count++;
+        }
+    }
+    return REGION_HOENN;
+}
+
+static void RegionMenu_Show(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+    u8 count = RegionMenu_CountEntries();
+    u8 i;
+
+    for (i = 0; i < count; i++)
+    {
+        const struct RegionInfo *info = GetRegionInfo(RegionMenu_GetRegion(i));
+        u8 windowId = sRegionMenuWindowIds[i];
+
+        FillWindowPixelBuffer(windowId, PIXEL_FILL(0xA));
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 0, 1, sTextColor_Headers, TEXT_SKIP_DRAW, info->name);
+        if (info->newGameDescription != NULL)
+            AddTextPrinterParameterized3(windowId, FONT_NORMAL, 0, 17, sTextColor_MenuInfo, TEXT_SKIP_DRAW, info->newGameDescription);
+        PutWindowTilemap(windowId);
+        CopyWindowToVram(windowId, COPYWIN_GFX);
+        DrawMainMenuWindowBorder(&sWindowTemplates_MainMenu[windowId], MAIN_MENU_BORDER_TILE);
+    }
+    tRegionMenuItem = 0;
+    SetGpuReg(REG_OFFSET_WIN0H, MENU_WIN_HCOORDS);
+    SetGpuReg(REG_OFFSET_WIN0V, MpMainMenu_GetWindowVCoords(sRegionMenuWindowIds[0], 0));
+    gTasks[taskId].func = Task_RegionMenu_HandleInput;
+}
+
+static void RegionMenu_Clear(void)
+{
+    u8 i;
+
+    for (i = 0; i < REGION_MENU_MAX_ENTRIES; i++)
+        ClearStdWindowAndFrame(sRegionMenuWindowIds[i], TRUE);
+}
+
+static void Task_RegionMenu_HandleInput(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+    u8 count = RegionMenu_CountEntries();
+
+    if (gPaletteFade.active)
+        return;
+
+    if (JOY_NEW(A_BUTTON))
+    {
+        PlaySE(SE_SELECT);
+        BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 0x10, RGB_BLACK);
+        gTasks[taskId].func = Task_RegionMenu_APressed;
+    }
+    else if (JOY_NEW(B_BUTTON))
+    {
+        PlaySE(SE_SELECT);
+        BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 0x10, RGB_BLACK);
+        gTasks[taskId].func = Task_RegionMenu_Close;
+    }
+    else if (JOY_NEW(DPAD_UP) && tRegionMenuItem > 0)
+    {
+        tRegionMenuItem--;
+        SetGpuReg(REG_OFFSET_WIN0V, MpMainMenu_GetWindowVCoords(sRegionMenuWindowIds[tRegionMenuItem], 0));
+    }
+    else if (JOY_NEW(DPAD_DOWN) && tRegionMenuItem + 1 < count)
+    {
+        tRegionMenuItem++;
+        SetGpuReg(REG_OFFSET_WIN0V, MpMainMenu_GetWindowVCoords(sRegionMenuWindowIds[tRegionMenuItem], 0));
+    }
+}
+
+// B: back to the main menu with the cursor still on NEW GAME (tCurrItem is untouched by the chooser).
+static void Task_RegionMenu_Close(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+
+    if (!gPaletteFade.active)
+    {
+        RegionMenu_Clear();
+        sCurrItemAndOptionMenuCheck = tCurrItem;
+        tIsScrolled = 0;
+        sMpMainMenuScrollOffset = 0;
+        Task_DisplayMainMenu(taskId);
+        BeginNormalPaletteFade(PALETTES_ALL, 0, 16, 0, RGB_BLACK);
+        gTasks[taskId].func = Task_MpMainMenu_WaitForFadeIn;
+    }
+}
+
+// A: the region is recorded in the save (startRegion, an empty rival name) and its intro takes the task
+// over, with the windows freed, as the decomp did for NEW GAME.
+static void Task_RegionMenu_APressed(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+    u8 region;
+
+    if (!gPaletteFade.active)
+    {
+        region = RegionMenu_GetRegion(tRegionMenuItem);
+        RegionMenu_Clear();
+        FreeAllWindowBuffers();
+        sCurrItemAndOptionMenuCheck = 0;
+        gPlttBufferUnfaded[0] = RGB_BLACK;
+        gPlttBufferFaded[0] = RGB_BLACK;
+        NewGame_SetStartRegion(region);
+        GetRegionInfo(region)->startNewGameIntro(taskId);
+    }
 }
 
 // HOST GAME / JOIN GAME after the fade to black.

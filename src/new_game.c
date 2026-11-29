@@ -152,10 +152,11 @@ static void WarpToNewGameMap(const struct RegionInfo *region)
 // SaveBlock1 and does the real warp afterwards. The rival name starts empty; Oak's speech fills it for a Kanto start.
 void NewGame_SetStartRegion(u8 region)
 {
-    const struct RegionInfo *info = GetRegionInfo(region);
+    const struct RegionInfo *info;
 
-    if (region >= REGIONS_COUNT || info->startNewGameIntro == NULL)
+    if (region >= REGIONS_COUNT || GetRegionInfo(region)->startNewGameIntro == NULL)
         region = REGION_HOENN;
+    info = GetRegionInfo(region);
     gSaveBlock2Ptr->startRegion = region;
     gSaveBlock2Ptr->rivalName[0] = EOS;
     gSaveBlock1Ptr->location.mapGroup = MAP_GROUP(info->newGameMap);
