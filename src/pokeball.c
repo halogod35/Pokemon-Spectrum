@@ -1171,7 +1171,7 @@ static void SpriteCB_TradePokeball(struct Sprite *sprite)
         // sDelay re-used to store task id but never read
         sprite->sDelay = LaunchBallFadeMonTaskForPokeball(TRUE, monPalNum, selectedPalettes);
         sprite->callback = SpriteCB_TradePokeballSendOff;
-#ifdef BUGFIX
+#if defined(BUGFIX) || defined(UBFIX) // PS-104 (BUG-023): out-of-bounds read of a two-entry affine table on the PC build; pret's BUGFIX pair (ResetSpriteAfterAnim + this paused flag)
         // FIX: If this is used on a sprite that has previously had an affine animation, it will not
         // play the shrink anim properly due to being paused. Works together with the fix to ResetSpriteAfterAnim.
         gSprites[monSpriteId].affineAnimPaused = FALSE;

@@ -1060,7 +1060,7 @@ static void ResetSpriteAfterAnim(struct Sprite *sprite)
         sprite->oam.matrixNum |= (sprite->hFlip << 3);
         sprite->oam.affineMode = ST_OAM_AFFINE_OFF;
     }
-#ifdef BUGFIX
+#if defined(BUGFIX) || defined(UBFIX) // PS-104 (BUG-023): out-of-bounds read of a two-entry affine table on the PC build; pret's BUGFIX pair (with SpriteCB_TradePokeball's affineAnimPaused = FALSE)
     else
     {
         // FIX: Reset these back to normal after they were changed so Poké Ball catch/release
