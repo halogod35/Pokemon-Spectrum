@@ -19,17 +19,34 @@
       "x": 2,
       "y": 5,
       "elevation": 3,
-      "dest_map": "MAP_KANTO_CELADON_CITY_DEPARTMENT_STORE_1F",
-      "dest_warp_id": "6"
+      "dest_map": "MAP_DYNAMIC",
+      "dest_warp_id": "WARP_ID_DYNAMIC"
     },
     {
       "x": 2,
       "y": 6,
       "elevation": 0,
-      "dest_map": "MAP_KANTO_CELADON_CITY_DEPARTMENT_STORE_1F",
-      "dest_warp_id": "6"
+      "dest_map": "MAP_DYNAMIC",
+      "dest_warp_id": "WARP_ID_DYNAMIC"
     }
   ],
   "coord_events": [],
-  "bg_events": []
+  "bg_events": [
+    {
+      "type": "sign",
+      "x": 0,
+      "y": 2,
+      "elevation": 0,
+      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
+      "script": "KantoCeladonCity_DepartmentStore_Elevator_EventScript_FloorSelect"
+    },
+    {
+      "type": "sign",
+      "x": 4,
+      "y": 1,
+      "elevation": 0,
+      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
+      "script": "KantoCeladonCity_DepartmentStore_Elevator_EventScript_FloorSelect"
+    }
+  ]
 }

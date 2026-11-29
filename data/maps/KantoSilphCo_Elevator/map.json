@@ -19,10 +19,19 @@
       "x": 2,
       "y": 5,
       "elevation": 3,
-      "dest_map": "MAP_KANTO_SILPH_CO_1F",
-      "dest_warp_id": "4"
+      "dest_map": "MAP_DYNAMIC",
+      "dest_warp_id": "WARP_ID_DYNAMIC"
     }
   ],
   "coord_events": [],
-  "bg_events": []
+  "bg_events": [
+    {
+      "type": "sign",
+      "x": 0,
+      "y": 2,
+      "elevation": 3,
+      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
+      "script": "KantoSilphCo_Elevator_EventScript_FloorSelect"
+    }
+  ]
 }

@@ -13,7 +13,35 @@
   "show_map_name": true,
   "battle_scene": "MAP_BATTLE_SCENE_NORMAL",
   "connections": null,
-  "object_events": [],
+  "object_events": [
+    {
+      "local_id": "LOCALID_KANTO_SS_ANNE_RIVAL",
+      "graphics_id": "OBJ_EVENT_GFX_KANTO_BLUE",
+      "x": 30,
+      "y": 2,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_FACE_LEFT",
+      "movement_range_x": 1,
+      "movement_range_y": 1,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "0x0",
+      "flag": "FLAG_KANTO_HIDE_SS_ANNE_RIVAL"
+    },
+    {
+      "graphics_id": "OBJ_EVENT_GFX_KANTO_SAILOR",
+      "x": 2,
+      "y": 7,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_WANDER_UP_AND_DOWN",
+      "movement_range_x": 1,
+      "movement_range_y": 2,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "KantoSSAnne_2F_Corridor_EventScript_Sailor",
+      "flag": "0"
+    }
+  ],
   "warp_events": [
     {
       "x": 2,
@@ -79,6 +107,34 @@
       "dest_warp_id": "0"
     }
   ],
-  "coord_events": [],
+  "coord_events": [
+    {
+      "type": "trigger",
+      "x": 30,
+      "y": 6,
+      "elevation": 3,
+      "var": "VAR_KANTO_MAP_SCENE_S_S_ANNE_2F_CORRIDOR",
+      "var_value": "0",
+      "script": "KantoSSAnne_2F_Corridor_EventScript_RivalTriggerLeft"
+    },
+    {
+      "type": "trigger",
+      "x": 31,
+      "y": 6,
+      "elevation": 3,
+      "var": "VAR_KANTO_MAP_SCENE_S_S_ANNE_2F_CORRIDOR",
+      "var_value": "0",
+      "script": "KantoSSAnne_2F_Corridor_EventScript_RivalTriggerMid"
+    },
+    {
+      "type": "trigger",
+      "x": 32,
+      "y": 6,
+      "elevation": 3,
+      "var": "VAR_KANTO_MAP_SCENE_S_S_ANNE_2F_CORRIDOR",
+      "var_value": "0",
+      "script": "KantoSSAnne_2F_Corridor_EventScript_RivalTriggerRight"
+    }
+  ],
   "bg_events": []
 }
