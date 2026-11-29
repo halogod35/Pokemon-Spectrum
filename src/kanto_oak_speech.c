@@ -15,7 +15,10 @@
 // graphics/kanto_oak_speech/ by the same run.
 #include "global.h"
 #include "kanto_oak_speech.h"
+#include "battle.h"              // gMonSpritesGfxPtr: the Nidoran♀ is a battle-style mon sprite (see CreateNidoranFSprite)
+#include "battle_gfx_sfx_util.h" // AllocateMonSpritesGfx / FreeMonSpritesGfx
 #include "bg.h"
+#include "data.h"
 #include "decompress.h"
 #include "event_data.h"
 #include "field_effect.h"
@@ -163,6 +166,7 @@ static void Task_OakSpeech_FadePlayerPicWhite(u8);
 static void Task_OakSpeech_FreeResources(u8);
 static void CB2_ReturnFromNamingScreen(void);
 static void CreateNidoranFSprite(u8);
+static void DestroyNidoranFSprite(u8);
 static void CreatePikachuSprites(u8);
 static void DestroyPikachuSprites(u8);
 static void CreatePlatformSprites(u8);
@@ -1058,10 +1062,7 @@ static void Task_OakSpeech_TellMeALittleAboutYourself(u8 taskId)
     else
     {
         if (tTimer == 48)
-        {
-            FreeAndDestroyMonPicSprite(tNidoranFSpriteId);
-            DestroySprite(&gSprites[tPokeBallSpriteId]);
-        }
+            DestroyNidoranFSprite(taskId);
         if (tTimer != 0)
         {
             tTimer--;
@@ -1616,15 +1617,36 @@ static void CB2_ReturnFromNamingScreen(void)
 // Sprites and pictures
 // ---------------------------------------------------------------------------------------------------------------------
 
-// the Nidoran♀ Oak shows (a mon pic sprite with the battle affine anims the Poké Ball release / return use)
+// The Nidoran♀ Oak shows. BUG-023: it must be the battle-style mon sprite (the decompressed picture in gMonSpritesGfxPtr's
+// buffer, gMultiuseSpriteTemplate for an opponent position: front anims, gAffineAnims_BattleSpriteOpponentSide, the
+// battler data layout), which is what pokeball.c's release / return callbacks and DoMonFrontSpriteAnimation are written
+// for and what the trade scene gives them (trade.c LoadTradeMonPic); pokefirered's oak_speech builds its Nidoran the same
+// way (MonSpritesGfxManager + gMultiuseSpriteTemplate). The first build used CreateMonPicSprite_Affine (Birch's Lotad), a
+// pic sprite with heap frame images and its own data layout, and the fly-out's front animation crashed on it.
 static void CreateNidoranFSprite(u8 taskId)
 {
-    u8 spriteId = CreateMonPicSprite_Affine(INTRO_SPECIES, SHINY_ODDS, 0, MON_PIC_AFFINE_FRONT, 96, 96, 14, TAG_NONE);
+    u8 spriteId;
 
+    AllocateMonSpritesGfx();
+    HandleLoadSpecialPokePic_2(&gMonFrontPicTable[INTRO_SPECIES], gMonSpritesGfxPtr->sprites.ptr[B_POSITION_OPPONENT_LEFT], INTRO_SPECIES, 0);
+    LoadCompressedSpritePalette(&gMonPaletteTable[INTRO_SPECIES]);
+    SetMultiuseSpriteTemplateToPokemon(INTRO_SPECIES, B_POSITION_OPPONENT_LEFT);
+    spriteId = CreateSprite(&gMultiuseSpriteTemplate, 96, 96, 1);
     gSprites[spriteId].callback = SpriteCallbackDummy;
     gSprites[spriteId].oam.priority = 1;
     gSprites[spriteId].invisible = TRUE;
     gTasks[taskId].tNidoranFSpriteId = spriteId;
+}
+
+// the Nidoran♀ and its ball are gone: free the sprite buffers of CreateNidoranFSprite
+static void DestroyNidoranFSprite(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+
+    DestroySprite(&gSprites[tNidoranFSpriteId]);
+    DestroySprite(&gSprites[tPokeBallSpriteId]);
+    FreeSpritePaletteByTag(INTRO_SPECIES);
+    FreeMonSpritesGfx();
 }
 
 #define sBodySpriteId data[0]
