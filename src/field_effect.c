@@ -3938,3 +3938,22 @@ static void Task_MoveDeoxysRock(u8 taskId)
 #undef tVelocityY
 #undef tMoveSteps
 #undef tObjEventId
+
+// PS-105: pokefirered's FldEff_PhotoFlash / Task_PhotoFlash (field_effect.c): the Celadon Game Corner photo booth's white
+// flash, the screen blended white and faded back; the effect ends with the fade.
+static void Task_KantoPhotoFlash(u8 taskId)
+{
+    if (!gPaletteFade.active)
+    {
+        FieldEffectActiveListRemove(FLDEFF_PHOTO_FLASH);
+        DestroyTask(taskId);
+    }
+}
+
+u32 FldEff_KantoPhotoFlash(void)
+{
+    BlendPalettes(PALETTES_ALL, 16, RGB_WHITE);
+    BeginNormalPaletteFade(PALETTES_ALL, -1, 15, 0, RGB_WHITE);
+    CreateTask(Task_KantoPhotoFlash, 90);
+    return 0;
+}

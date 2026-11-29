@@ -748,6 +748,14 @@ extern const u8 gText_B3F[];
 extern const u8 gText_B4F[];
 extern const u8 gText_Rooftop[];
 extern const u8 gText_ElevatorNowOn[];
+extern const u8 gText_KantoBoulderBadge[]; // PS-105: the Kanto badge names
+extern const u8 gText_KantoCascadeBadge[];
+extern const u8 gText_KantoThunderBadge[];
+extern const u8 gText_KantoRainbowBadge[];
+extern const u8 gText_KantoSoulBadge[];
+extern const u8 gText_KantoMarshBadge[];
+extern const u8 gText_KantoVolcanoBadge[];
+extern const u8 gText_KantoEarthBadge[];
 
 extern const u8 gText_BlueFlute[];
 extern const u8 gText_YellowFlute[];

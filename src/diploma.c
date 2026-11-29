@@ -14,6 +14,7 @@
 #include "overworld.h"
 #include "menu.h"
 #include "pokedex.h"
+#include "region.h" // PS-105
 #include "constants/rgb.h"
 
 extern const u8 gText_DexNational[];
@@ -135,7 +136,7 @@ static void DisplayDiplomaText(void)
     else
     {
         SetGpuReg(REG_OFFSET_BG1HOFS, 0);
-        StringCopy(gStringVar1, gText_DexHoenn);
+        StringCopy(gStringVar1, GetRegionInfo(GetCurrentRegion())->name); // PS-105: the region the diploma is read in (HOENN as before; KANTO for pokefirered's Celadon diploma)
     }
     StringExpandPlaceholders(gStringVar4, gText_PokedexDiploma);
     PrintDiplomaText(gStringVar4, 0, 1);

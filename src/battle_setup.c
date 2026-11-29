@@ -548,6 +548,15 @@ void BattleSetup_StartLegendaryBattle(void)
     case SPECIES_MEW:
         CreateBattleStartTask(B_TRANSITION_GRID_SQUARES, MUS_VS_MEW);
         break;
+    // PS-105: pokefirered's StartLegendaryBattle cases for the Kanto legendaries (Seafoam Islands, Power Plant, Victory Road, Cerulean Cave)
+    case SPECIES_ARTICUNO:
+    case SPECIES_ZAPDOS:
+    case SPECIES_MOLTRES:
+        CreateBattleStartTask(B_TRANSITION_BLUR, MUS_RG_VS_LEGEND);
+        break;
+    case SPECIES_MEWTWO:
+        CreateBattleStartTask(B_TRANSITION_BLUR, MUS_RG_VS_MEWTWO);
+        break;
     }
 
     IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
@@ -638,6 +647,36 @@ static void CB2_EndScriptedWildBattle(void)
     {
         SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
     }
+}
+
+// PS-105: pokefirered's StartMarowakBattle / CB2_EndMarowakBattle (battle_setup.c), the Pokémon Tower ghost: a scripted wild
+// battle against the Marowak the script set with setwildbattle (Lv30), whose outcome the script reads from VAR_RESULT
+// (FALSE: defeated or caught, the stairs open; TRUE: fled, the player is forced back). The ghost presentation of
+// pokefirered (BATTLE_TYPE_GHOST, the "GHOST" name, the Silph Scope unveiling) is PS-107: here it is a plain Marowak.
+static void CB2_EndKantoMarowakBattle(void)
+{
+    CpuFill16(0, (void *)(BG_PLTT), BG_PLTT_SIZE);
+    ResetOamRange(0, 128);
+    if (IsPlayerDefeated(gBattleOutcome) == TRUE)
+    {
+        SetMainCallback2(CB2_WhiteOut);
+    }
+    else
+    {
+        gSpecialVar_Result = (gBattleOutcome == B_OUTCOME_WON || gBattleOutcome == B_OUTCOME_CAUGHT) ? FALSE : TRUE;
+        SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
+    }
+}
+
+void KantoStartMarowakBattle(void)
+{
+    LockPlayerFieldControls();
+    gMain.savedCallback = CB2_EndKantoMarowakBattle;
+    gBattleTypeFlags = 0;
+    CreateBattleStartTask(GetWildBattleTransition(), 0);
+    IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
+    IncrementGameStat(GAME_STAT_WILD_BATTLES);
+    IncrementDailyWildBattles();
 }
 
 u8 BattleSetup_GetEnvironmentId(void)

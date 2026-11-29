@@ -62,6 +62,9 @@ EWRAM_DATA u8 gApproachingTrainerId = 0;
 static const u8 sEmotion_ExclamationMarkGfx[] = INCGFX_U8("graphics/field_effects/pics/emotion_exclamation.png", ".4bpp");
 static const u8 sEmotion_QuestionMarkGfx[] = INCGFX_U8("graphics/field_effects/pics/emotion_question.png", ".4bpp");
 static const u8 sEmotion_HeartGfx[] = INCGFX_U8("graphics/field_effects/pics/emotion_heart.png", ".4bpp");
+// PS-105: pokefirered's emoticon sheet (graphics/misc/emoticons.png, copied by tools/kanto_import --events): fifteen 16x16 frames,
+// 9..11 the smiley face (its sAnimCmd_SmileyFace); the other emotes keep Emerald's own pictures above
+static const u32 sKantoEmoticonsGfx[] = INCGFX_U32("graphics/field_effects/pics/kanto_emoticons.png", ".4bpp", "-mwidth 2 -mheight 2");
 
 static u8 (*const sDirectionalApproachDistanceFuncs[])(struct ObjectEvent *trainerObj, s16 range, s16 x, s16 y) =
 {
@@ -183,6 +186,38 @@ static const struct SpriteTemplate sSpriteTemplate_HeartIcon =
     .oam = &sOamData_Icons,
     .anims = sSpriteAnimTable_Icons,
     .images = sSpriteImageTable_HeartIcon,
+    .affineAnims = gDummySpriteAffineAnimTable,
+    .callback = SpriteCB_TrainerIcons
+};
+
+// PS-105: pokefirered's sSpriteImages_Emoticons / sAnimCmd_SmileyFace / sSpriteTemplate_Emoticons (trainer_see.c), the smiley only
+static const struct SpriteFrameImage sSpriteImageTable_KantoSmileyFaceIcon[] =
+{
+    overworld_frame(sKantoEmoticonsGfx, 2, 2, 9),
+    overworld_frame(sKantoEmoticonsGfx, 2, 2, 10),
+    overworld_frame(sKantoEmoticonsGfx, 2, 2, 11),
+};
+
+static const union AnimCmd sSpriteAnim_KantoSmileyFace[] =
+{
+    ANIMCMD_FRAME(0, 4),
+    ANIMCMD_FRAME(1, 4),
+    ANIMCMD_FRAME(2, 52),
+    ANIMCMD_END
+};
+
+static const union AnimCmd *const sSpriteAnimTable_KantoSmileyFace[] =
+{
+    sSpriteAnim_KantoSmileyFace
+};
+
+static const struct SpriteTemplate sSpriteTemplate_KantoSmileyFaceIcon =
+{
+    .tileTag = TAG_NONE,
+    .paletteTag = TAG_NONE,
+    .oam = &sOamData_Icons,
+    .anims = sSpriteAnimTable_KantoSmileyFace,
+    .images = sSpriteImageTable_KantoSmileyFaceIcon,
     .affineAnims = gDummySpriteAffineAnimTable,
     .callback = SpriteCB_TrainerIcons
 };
@@ -725,6 +760,17 @@ u8 FldEff_HeartIcon(void)
         sprite->oam.paletteNum = 2;
     }
 
+    return 0;
+}
+
+// PS-105: pokefirered's FldEff_SmileyFaceIcon (trainer_see.c): the icon over the object event of gFieldEffectArguments[0..2],
+// drawn with the NPC palette slot 0 like the exclamation mark (a Kanto map loads pokefirered's palettes there)
+u32 FldEff_KantoSmileyFaceIcon(void) // u32: called through a wider pointer (PS-090)
+{
+    u8 spriteId = CreateSpriteAtEnd(&sSpriteTemplate_KantoSmileyFaceIcon, 0, 0, 0x52);
+
+    if (spriteId != MAX_SPRITES)
+        SetIconSpriteData(&gSprites[spriteId], FLDEFF_SMILEY_FACE_ICON, 0);
     return 0;
 }
 

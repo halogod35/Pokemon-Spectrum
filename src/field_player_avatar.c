@@ -1672,6 +1672,8 @@ static bool8 PushBoulder_End(struct Task *task, struct ObjectEvent *player, stru
     {
         ObjectEventClearHeldMovementIfFinished(player);
         ObjectEventClearHeldMovementIfFinished(boulder);
+        HandleBoulderFallThroughHole(boulder); // PS-105: pokefirered's Seafoam Islands holes
+        HandleBoulderActivateVictoryRoadSwitch(boulder->currentCoords.x, boulder->currentCoords.y); // PS-105: its Victory Road switches
         gPlayerAvatar.preventStep = FALSE;
         UnlockPlayerFieldControls();
         DestroyTask(FindTaskIdByFunc(Task_PushBoulder));
@@ -1786,6 +1788,12 @@ static bool8 PlayerAvatar_SecretBaseMatSpinStep3(struct Task *task, struct Objec
         DestroyTask(FindTaskIdByFunc(PlayerAvatar_DoSecretBaseMatSpin));
     }
     return FALSE;
+}
+
+// PS-105: a script ends the player's surfing facing a direction (pokefirered's SeafoamIslandsB4F_CurrentDumpsPlayerOnLand)
+void StopSurfingFromScript(u8 direction)
+{
+    CreateStopSurfingTask(direction);
 }
 
 static void CreateStopSurfingTask(u8 direction)

@@ -2463,6 +2463,17 @@ static u16 GetObjectEventFlagIdByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGrou
     return obj->flagId;
 }
 
+// PS-105: pokefirered's GetBoulderRevealFlagByLocalIdAndMap: a Strength boulder keeps the hide flag of the boulder on the
+// floor below in its trainer type (HandleBoulderFallThroughHole clears it when this one falls through a hole)
+u16 GetBoulderRevealFlagByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup)
+{
+    const struct ObjectEventTemplate *obj = GetObjectEventTemplateByLocalIdAndMap(localId, mapNum, mapGroup);
+
+    if (obj == NULL)
+        return 0;
+    return obj->trainerType;
+}
+
 static u16 GetObjectEventFlagIdByObjectEventId(u8 objectEventId)
 {
     return GetObjectEventFlagIdByLocalIdAndMap(gObjectEvents[objectEventId].localId, gObjectEvents[objectEventId].mapNum, gObjectEvents[objectEventId].mapGroup);

@@ -207,6 +207,7 @@ void NewGameInitData(void)
     ClearPlayerLinkBattleRecords();
     InitSeedotSizeRecord();
     InitLotadSizeRecord();
+    InitMagikarpSizeRecord(); // PS-105: Kanto's Route 12 fishing guru (pokefirered's NewGameInitData does the same)
     gPlayerPartyCount = 0;
     ZeroPlayerPartyMons();
     ResetPokemonStorageSystem();

@@ -24,6 +24,7 @@
 #include "script.h"
 #include "secret_base.h"
 #include "sound.h"
+#include "constants/metatile_behaviors.h" // PS-105: MB_STRENGTH_BUTTON / MB_CRACKED_FLOOR_HOLE (the boulder handlers)
 #include "start_menu.h"
 #include "trainer_see.h"
 #include "trainer_hill.h"
@@ -1050,4 +1051,40 @@ int SetCableClubWarp(void)
     MapGridGetMetatileBehaviorAt(position.x, position.y);  //unnecessary
     SetupWarp(&gMapHeader, GetWarpEventAtMapPosition(&gMapHeader, &position), &position);
     return 0;
+}
+
+// PS-105: pokefirered's HandleBoulderFallThroughHole (field_control_avatar.c), called when a Strength push ends
+// (field_player_avatar.c PushBoulder_End): a boulder pushed onto a hole (MB_CRACKED_FLOOR_HOLE here, MB_FALL_WARP
+// there) falls through, and the boulder on the floor below appears: its hide flag is kept in this boulder's
+// trainer_type (tools/kanto_import translates the Seafoam Islands / Victory Road objects that way).
+void HandleBoulderFallThroughHole(struct ObjectEvent *object)
+{
+    if (MapGridGetMetatileBehaviorAt(object->currentCoords.x, object->currentCoords.y) == MB_CRACKED_FLOOR_HOLE)
+    {
+        PlaySE(SE_FALL);
+        RemoveObjectEventByLocalIdAndMap(object->localId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup);
+        FlagClear(GetBoulderRevealFlagByLocalIdAndMap(object->localId, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup));
+    }
+}
+
+// PS-105: pokefirered's HandleBoulderActivateVictoryRoadSwitch: a boulder pushed onto a switch (MB_STRENGTH_BUTTON)
+// runs the coord event script at that spot whatever its var says (the player cannot trigger it: Victory Road's
+// switches wait for VAR_MAP_SCENE_* == 99, a value they never hold).
+void HandleBoulderActivateVictoryRoadSwitch(u16 x, u16 y)
+{
+    s32 i;
+    const struct CoordEvent *events = gMapHeader.events->coordEvents;
+    s32 count = gMapHeader.events->coordEventCount;
+
+    if (MapGridGetMetatileBehaviorAt(x, y) == MB_STRENGTH_BUTTON)
+    {
+        for (i = 0; i < count; i++)
+        {
+            if (events[i].x + MAP_OFFSET == x && events[i].y + MAP_OFFSET == y)
+            {
+                ScriptContext_SetupScript(events[i].script);
+                LockPlayerFieldControls();
+            }
+        }
+    }
 }

@@ -192,3 +192,25 @@ void CompareLotadSize(void)
 
     gSpecialVar_Result = CompareMonSize(SPECIES_LOTAD, sizeRecord);
 }
+
+// PS-105: pokefirered's InitMagikarpSizeRecord / GetMagikarpSizeRecordInfo / CompareMagikarpSize (pokemon_size_record.c):
+// the Route 12 fishing guru's biggest-Magikarp record, kept in VAR_KANTO_MAGIKARP_SIZE_RECORD (tools/kanto_import
+// engine_ids.tsv) like Seedot's and Lotad's above; initialised at a new game (new_game.c).
+void InitMagikarpSizeRecord(void)
+{
+    VarSet(VAR_KANTO_MAGIKARP_SIZE_RECORD, DEFAULT_MAX_SIZE);
+}
+
+void KantoGetMagikarpSizeRecordInfo(void)
+{
+    u16 *sizeRecord = GetVarPointer(VAR_KANTO_MAGIKARP_SIZE_RECORD);
+
+    GetMonSizeRecordInfo(SPECIES_MAGIKARP, sizeRecord);
+}
+
+void KantoCompareMagikarpSize(void)
+{
+    u16 *sizeRecord = GetVarPointer(VAR_KANTO_MAGIKARP_SIZE_RECORD);
+
+    gSpecialVar_Result = CompareMonSize(SPECIES_MAGIKARP, sizeRecord);
+}

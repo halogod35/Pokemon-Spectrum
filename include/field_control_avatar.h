@@ -34,5 +34,7 @@ const u8 *GetInteractedLinkPlayerScript(struct MapPosition *position, u8 metatil
 const u8 *GetCoordEventScriptAtMapPosition(struct MapPosition *position);
 void ClearPoisonStepCounter(void);
 bool8 IsDirectionalStairWarpMetatileBehavior(u16 metatileBehavior, u8 playerDirection); // PS-098
+void HandleBoulderFallThroughHole(struct ObjectEvent *object); // PS-105: pokefirered's Strength boulder holes
+void HandleBoulderActivateVictoryRoadSwitch(u16 x, u16 y); // PS-105: pokefirered's Strength boulder switches
 
 #endif // GUARD_FIELDCONTROLAVATAR_H

@@ -58,6 +58,7 @@
 #include "constants/map_types.h"
 #include "constants/mystery_gift.h"
 #include "constants/slot_machine.h"
+#include "kanto_specials.h" // PS-105: KantoElevator_GetFloorSelectPos
 #include "constants/songs.h"
 #include "constants/moves.h"
 #include "constants/party_menu.h"
@@ -2384,6 +2385,27 @@ void ShowScrollableMultichoice(void)
         task->tKeepOpenAfterSelect = FALSE;
         task->tTaskId = taskId;
         break;
+    case SCROLL_MULTI_KANTO_BADGES: // PS-105: pokefirered's LISTMENU_BADGES, kept open between the badge descriptions (its ListMenu / ReturnToListMenu)
+        task->tMaxItemsOnScreen = MAX_SCROLL_MULTI_ON_SCREEN;
+        task->tNumItems = 9;
+        task->tLeft = 1;
+        task->tTop = 1;
+        task->tWidth = 12;
+        task->tHeight = 12;
+        task->tKeepOpenAfterSelect = TRUE;
+        task->tTaskId = taskId;
+        break;
+    case SCROLL_MULTI_KANTO_SILPHCO_FLOORS: // PS-105: pokefirered's LISTMENU_SILPHCO_FLOORS, opened on the floor the elevator was entered from
+        task->tMaxItemsOnScreen = MAX_SCROLL_MULTI_ON_SCREEN;
+        task->tNumItems = 12;
+        task->tLeft = 1;
+        task->tTop = 1;
+        task->tWidth = 8;
+        task->tHeight = 12;
+        task->tKeepOpenAfterSelect = FALSE;
+        task->tTaskId = taskId;
+        KantoElevator_GetFloorSelectPos(&task->tScrollOffset, &task->tSelectedRow);
+        break;
     default:
         gSpecialVar_Result = MULTI_B_PRESSED;
         DestroyTask(taskId);
@@ -2543,6 +2565,34 @@ static const u8 *const sScrollableMultichoiceOptions[][MAX_SCROLL_MULTI_LENGTH] 
         gText_PokemonMoves,
         gText_Underpowered,
         gText_WhenInDanger,
+        gText_Exit
+    }
+,
+    [SCROLL_MULTI_KANTO_BADGES] = // PS-105: pokefirered's LISTMENU_BADGES
+    {
+        gText_KantoBoulderBadge,
+        gText_KantoCascadeBadge,
+        gText_KantoThunderBadge,
+        gText_KantoRainbowBadge,
+        gText_KantoSoulBadge,
+        gText_KantoMarshBadge,
+        gText_KantoVolcanoBadge,
+        gText_KantoEarthBadge,
+        gText_Exit
+    },
+    [SCROLL_MULTI_KANTO_SILPHCO_FLOORS] = // PS-105: pokefirered's LISTMENU_SILPHCO_FLOORS
+    {
+        gText_11F,
+        gText_10F,
+        gText_9F,
+        gText_8F,
+        gText_7F,
+        gText_6F,
+        gText_5F,
+        gText_4F,
+        gText_3F,
+        gText_2F,
+        gText_1F,
         gText_Exit
     }
 };

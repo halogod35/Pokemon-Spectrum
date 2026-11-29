@@ -72,6 +72,8 @@ gFieldEffectScriptPointers::
 	ptrvalue gFieldEffectScript_RayquazaSpotlight         /* FLDEFF_RAYQUAZA_SPOTLIGHT*/
 	ptrvalue gFieldEffectScript_DestroyDeoxysRock         /* FLDEFF_DESTROY_DEOXYS_ROCK*/
 	ptrvalue gFieldEffectScript_MoveDeoxysRock            /* FLDEFF_MOVE_DEOXYS_ROCK*/
+	ptrvalue gFieldEffectScript_KantoSmileyFaceIcon       /* FLDEFF_SMILEY_FACE_ICON (PS-105) */
+	ptrvalue gFieldEffectScript_KantoPhotoFlash           /* FLDEFF_PHOTO_FLASH (PS-105) */
 
 gFieldEffectScript_ExclamationMarkIcon1::
 	field_eff_callnative FldEff_ExclamationMarkIcon
@@ -342,4 +344,14 @@ gFieldEffectScript_DestroyDeoxysRock::
 
 gFieldEffectScript_MoveDeoxysRock::
 	field_eff_callnative FldEff_MoveDeoxysRock
+	field_eff_end
+
+@ PS-105: pokefirered's gFldEffScript_SmileyFaceIcon (the player's smiley at a Game Corner slot machine), src/trainer_see.c
+gFieldEffectScript_KantoSmileyFaceIcon::
+	field_eff_callnative FldEff_KantoSmileyFaceIcon
+	field_eff_end
+
+@ PS-105: pokefirered's gFldEffScript_PhotoFlash (the Celadon Game Corner photo booth), src/field_effect.c
+gFieldEffectScript_KantoPhotoFlash::
+	field_eff_callnative FldEff_KantoPhotoFlash
 	field_eff_end
