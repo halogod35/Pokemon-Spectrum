@@ -291,6 +291,27 @@ KantoCinnabarIsland_PokemonLab_ExperimentRoom_EventScript_CheckRevivedDome::
 
 @ --- from pokefirered data/maps/CinnabarIsland_PokemonLab_ExperimentRoom/text.inc ---
 
+KantoText_MetronomeTeach::
+    .string "Tch-tch-tch!\n"
+    .string "I'll teach you a nifty move.\p"
+    .string "Teach it to a POKéMON, and watch\n"
+    .string "the fun unfold!\p"
+    .string "It's a move called METRONOME.\n"
+    .string "Does it strike your fancy?$"
+
+KantoText_MetronomeDeclined::
+    .string "I tell you, it's a lot of fun!$"
+
+KantoText_MetronomeWhichMon::
+    .string "Okay!\n"
+    .string "Which POKéMON should I teach?$"
+
+KantoText_MetronomeTaught::
+    .string "Tch-tch-tch!\n"
+    .string "That's the sound of a METRONOME.\p"
+    .string "It tweaks your POKéMON's brain into\n"
+    .string "using moves it doesn't even know.$"
+
 KantoCinnabarIsland_PokemonLab_ExperimentRoom_Text_HaveYouAFossilForMe::
     .string "Hiya!\p"
     .string "I am important doctor.\n"

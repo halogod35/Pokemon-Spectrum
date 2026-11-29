@@ -37,6 +37,29 @@ KantoPewterCity_Museum_2F_EventScript_MoonStone::
 
 @ --- from pokefirered data/maps/PewterCity_Museum_2F/text.inc ---
 
+KantoText_SeismicTossTeach::
+    .string "The secrets of space…\n"
+    .string "The mysteries of earth…\p"
+    .string "There are so many things about\n"
+    .string "which we know so little.\p"
+    .string "But that should spur us to study\n"
+    .string "harder, not toss in the towel.\p"
+    .string "The only thing you should toss…\p"
+    .string "Well, how about SEISMIC TOSS?\n"
+    .string "Should I teach that to a POKéMON?$"
+
+KantoText_SeismicTossDeclined::
+    .string "Is that so?\n"
+    .string "I'm sure you'll be back for it.$"
+
+KantoText_SeismicTossWhichMon::
+    .string "Which POKéMON wants to learn\n"
+    .string "SEISMIC TOSS?$"
+
+KantoText_SeismicTossTaught::
+    .string "I hope you won't toss in the towel.\n"
+    .string "Keep it up.$"
+
 KantoPewterCity_Museum_1F_Text_WhatsSpecialAboutMoonStone::
     .string "MOON STONE, huh?\p"
     .string "What's so special about it?\n"

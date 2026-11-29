@@ -38,6 +38,12 @@ KantoCinnabarIsland_PokemonLab_Entrance_EventScript_TestingRoomSign::
 
 @ --- from pokefirered data/maps/CinnabarIsland_PokemonLab_Entrance/text.inc ---
 
+KantoCinnabarIsland_Gym_Text_PhotoOfBlaineAndFuji::
+    .string "It's a photo of BLAINE and\n"
+    .string "MR. FUJI.\p"
+    .string "They're standing shoulder to\n"
+    .string "shoulder with big grins.$"
+
 KantoCinnabarIsland_PokemonLab_Entrance_Text_StudyMonsExtensively::
     .string "We study POKéMON extensively\n"
     .string "every day.\p"

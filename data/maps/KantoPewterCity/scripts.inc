@@ -691,6 +691,28 @@ KantoPewterCity_Movement_AideExit3::
 
 @ --- from pokefirered data/maps/PewterCity/text.inc ---
 
+KantoText_DreamEaterTeach::
+    .string "Yawn!\n"
+    .string "I must have dozed off in the sun.\p"
+    .string "I had this weird dream about\n"
+    .string "a DROWZEE eating my dream.\p"
+    .string "And…\n"
+    .string "I learned how to eat dreams…\p"
+    .string "Oogh, this is too spooky!\p"
+    .string "Let me teach it to a POKéMON so\n"
+    .string "I can forget about it!$"
+
+KantoText_DreamEaterDeclined::
+    .string "…Snore…$"
+
+KantoText_DreamEaterWhichMon::
+    .string "Which POKéMON wants to learn\n"
+    .string "DREAM EATER?$"
+
+KantoText_DreamEaterTaught::
+    .string "…ZZZ…\n"
+    .string "I…can't eat…anymore…$"
+
 KantoPewterCity_Text_ClefairyCameFromMoon::
     .string "CLEFAIRY came from the moon.\n"
     .string "That's what the rumor is.\p"

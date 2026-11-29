@@ -941,6 +941,9 @@ if (defined $eventsFile)
         err => \&err, note => \&note, info => \&info, queue_write => \&queue_write, replace_marked_block => \&replace_marked_block,
     });
     exit_if_errors('loading the event tables');
+    # PS-105: every event map's closure before any scripts.inc is emitted: a label one map's file defines and another map (or a
+    # shared script) references is emitted with its defining map, which may come later in the list
+    KantoEvents::map_events($_) for @eventMaps;
 }
 for my $m (@mapOrder)
 {

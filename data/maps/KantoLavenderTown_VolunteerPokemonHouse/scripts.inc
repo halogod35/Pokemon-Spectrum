@@ -88,6 +88,11 @@ KantoLavenderTown_VolunteerPokemonHouse_EventScript_Bookshelf::
 
 @ --- from pokefirered data/maps/LavenderTown_VolunteerPokemonHouse/text.inc ---
 
+KantoLavenderTown_PokemonCenter_1F_Text_HearMrFujiNotFromAroundHere::
+    .string "I recently moved to this town.\p"
+    .string "I hear that MR. FUJI's not from\n"
+    .string "these parts originally, either.$"
+
 KantoLavenderTown_VolunteerPokemonHouse_Text_WhereDidMrFujiGo::
     .string "That's odd, MR. FUJI isn't here.\n"
     .string "Where'd he go?$"

@@ -21,6 +21,14 @@ KantoSafariZone_West_RestHouse_EventScript_CooltrainerF::
 
 @ --- from pokefirered data/maps/SafariZone_West_RestHouse/text.inc ---
 
+KantoSafariZone_West_Text_KogaPatrolsSafariEverySoOften::
+    .string "The SAFARI ZONE's huge, wouldn't\n"
+    .string "you say?\p"
+    .string "FUCHSIA's GYM LEADER, KOGA, \n"
+    .string "patrols the grounds every so often.\p"
+    .string "Thanks to him, we can play here\n"
+    .string "knowing that we're safe.$"
+
 KantoSafariZone_West_Text_RocksMakeMonRunButEasierCatch::
     .string "Tossing ROCKS at POKéMON might\n"
     .string "make them run, but they'll be\l"

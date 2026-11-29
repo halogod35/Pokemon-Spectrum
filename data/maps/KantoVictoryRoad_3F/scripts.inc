@@ -67,6 +67,29 @@ KantoVictoryRoad_3F_EventScript_Tyra::
 
 @ --- from pokefirered data/maps/VictoryRoad_3F/text.inc ---
 
+KantoText_DoubleEdgeTeach::
+    .string "You should be proud of yourself,\n"
+    .string "having battled your way through\l"
+    .string "VICTORY ROAD so courageously.\p"
+    .string "In recognition of your feat,\n"
+    .string "I'll teach you DOUBLE-EDGE.\p"
+    .string "Would you like me to teach that\n"
+    .string "technique?$"
+
+KantoText_DoubleEdgeDeclined::
+    .string "I'll teach you the technique\n"
+    .string "anytime.$"
+
+KantoText_DoubleEdgeWhichMon::
+    .string "Which POKéMON should I teach\n"
+    .string "DOUBLE-EDGE?$"
+
+KantoText_DoubleEdgeTaught::
+    .string "Keep that drive going for the\n"
+    .string "POKéMON LEAGUE!\p"
+    .string "Take a run at them and knock 'em\n"
+    .string "out!$"
+
 KantoVictoryRoad_3F_Text_GeorgeIntro::
     .string "I heard rumors of a child prodigy.$"
 

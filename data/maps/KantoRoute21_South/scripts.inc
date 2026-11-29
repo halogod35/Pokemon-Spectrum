@@ -62,3 +62,37 @@ KantoRoute21_South_Text_NolanDefeat::
 KantoRoute21_South_Text_NolanPostBattle::
 	.string "Oh wait!\n"
 	.string "I got a bite! Yeah!$"
+
+KantoRoute21_North_Text_LilIntro::
+	.string "LIL: Huh? A battle?\n"
+	.string "IAN, can't you do it alone?$"
+
+KantoRoute21_North_Text_LilDefeat::
+	.string "LIL: Oh, see?\n"
+	.string "We lost. Happy now?$"
+
+KantoRoute21_North_Text_LilPostBattle::
+	.string "LIL: I'm tired.\n"
+	.string "Can't we go home already?$"
+
+KantoRoute21_North_Text_LilNotEnoughMons::
+	.string "LIL: Huh? A battle?\n"
+	.string "I can't be bothered to do it alone.\l"
+	.string "Bring two POKéMON, won't you?$"
+
+KantoRoute21_North_Text_IanIntro::
+	.string "IAN: My sis doesn't get enough\n"
+	.string "exercise, so I made her come.$"
+
+KantoRoute21_North_Text_IanDefeat::
+	.string "IAN: Awww, Sis!\n"
+	.string "Get it together!$"
+
+KantoRoute21_North_Text_IanPostBattle::
+	.string "IAN: Come on, Sis!\p"
+	.string "You're not going to lose weight\n"
+	.string "like this!$"
+
+KantoRoute21_North_Text_IanNotEnoughMons::
+	.string "IAN: We want a two-on-two battle.\n"
+	.string "So can you bring two POKéMON?$"
