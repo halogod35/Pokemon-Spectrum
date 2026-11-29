@@ -41,6 +41,7 @@ sub read_tsv
     return (\%t, \@order);
 }
 sub jstr { my $s = shift; $s =~ s/(["\\])/\\$1/g; return "\"$s\"" }
+sub png_size { my $d = slurp_raw(shift); return unpack("NN", substr($d, 16, 8)) } # PS-105: width and height of a PNG (its IHDR)
 
 # ---------------------------------------------------------------------------------------------
 # Tables and definitions
@@ -865,7 +866,14 @@ sub finish_sprites
             my $dst = "graphics/object_events/pics/kanto/$rel.png";
             $C{queue_write}->("$repo/$dst", slurp_raw($src));
             my $opts = $frPngOpts{"$path"};
-            if (!defined $opts && $pics{$pic} && @$frames > 1) { $opts = "-mwidth $pics{$pic}[0] -mheight $pics{$pic}[1]" }
+            if (!defined $opts && $pics{$pic} && @$frames > 1)
+            {
+                # PS-105: a sheet without a gbagfx rule in pokefirered is converted plainly there; the frame size of its pic
+                # table only names a grid when the picture is a whole number of such frames (the Seagallop ferry's table
+                # addresses its 64x64 picture as one "4x16-tile frame": -mwidth 4 would make gbagfx reject the 8-tile-wide sheet)
+                my ($pw, $ph) = png_size($src);
+                $opts = "-mwidth $pics{$pic}[0] -mheight $pics{$pic}[1]" if $pw % ($pics{$pic}[0] * 8) == 0 && $ph % ($pics{$pic}[1] * 8) == 0;
+            }
             (my $ourPic = $pic) =~ s/^gObjectEventPic_/gObjectEventPic_$PFX/;
             push @picDecls, "const u32 ${ourPic}[] = INCGFX_U32(\"$dst\", \".4bpp\"" . (defined $opts ? ", \"$opts\"" : "") . ");";
         }
