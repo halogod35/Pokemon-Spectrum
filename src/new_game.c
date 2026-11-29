@@ -1,8 +1,3 @@
-    const struct RegionInfo *info;
-
-    if (region >= REGIONS_COUNT || GetRegionInfo(region)->startNewGameIntro == NULL)
-        region = REGION_HOENN;
-    info = GetRegionInfo(region);
 #include "global.h"
 #include "new_game.h"
 #include "random.h"
