@@ -62,6 +62,8 @@ sub macros { my %m; for (split /\n/, slurp(shift)) { $m{$1} = 1 if /^\s*\.macro\
 my $frMacros = macros("$frlg/asm/macros/event.inc");
 my $ourMacros = macros("$repo/asm/macros/event.inc");
 my %ourMovementMacros = (%{macros("$repo/asm/macros/movement.inc")}, %{macros("$repo/asm/macros/map.inc")}, %{macros("$repo/asm/macros.inc")});
+# PS-105: pokefirered map scripts define a few macros of their own (walk_to_lab, walk_to_gym, ...); the converter imports them, so they are not "missing here"
+my %frLocalMacros; for my $f (glob("$frlg/data/maps/*/scripts.inc")) { for (split /\n/, slurp($f)) { $frLocalMacros{$1} = 1 if /^\s*\.macro\s+(\w+)/ } }
 # every CAPS identifier this repository defines anywhere in include/constants (for the "unknown constant" check)
 my %ourConstants;
 for my $f (glob("$repo/include/constants/*.h"), glob("$repo/include/constants/*/*.h"), "$repo/asm/macros/event.inc", "$repo/asm/macros/movement.inc")

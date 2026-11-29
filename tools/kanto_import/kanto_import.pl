@@ -847,10 +847,12 @@ for my $i (0 .. $#sectionIds)
 }
 # heal locations: every imported map that has one in pokefirered (towns' spots and the Route 4 / Route 10
 # Pokémon Centers); Fly spots use the towns' ones
+my %healIdsWritten;
 for my $h (@{$frHeal->{heal_locations}})
 {
     my $m = $frIdToName{$h->{map}} or next;
     my $id = our_heal_id($h->{id});
+    $healIdsWritten{$id} = 1;
     push @healEntries, join("\n", "{",
         "      \"id\": \"$id\",",
         "      \"map\": \"" . our_map_id($h->{map}) . "\",",
@@ -930,7 +932,9 @@ if (defined $eventsFile)
     KantoEvents::init({
         frlg => $frlg, repo => $repo, toolDir => $toolDir, maps => \%map, frIdToName => \%frIdToName,
         our_map_id => \&our_map_id, visitedFlags => { map { $_ => 1 } grep { /^FLAG_/ } values %flagOf },
-        healIds => { map { $healOf{$_}{ourId} => 1 } grep { $healOf{$_} && $healOf{$_}{ourId} } keys %healOf },
+        # PS-105: pokefirered's FLAG_WORLD_MAP_<MAP> -> the visited flag of that map's section (FLAG_WORLD_MAP_INDIGO_PLATEAU_EXTERIOR -> FLAG_VISITED_KANTO_INDIGO_PLATEAU)
+        worldMapFlags => { map { my $sec = our_section_id($map{$_}{fr}{region_map_section}); $flagOf{$sec} ? ('FLAG_WORLD_MAP_' . substr($map{$_}{fr}{id}, 4) => $flagOf{$sec}) : () } @mapOrder },
+        healIds => \%healIdsWritten, # PS-105: every heal location written (the Route 4 / Route 10 ones belong to route maps, not to a town section)
         layoutIds => { map { $_->{ourId} => 1 } values %layoutUsed },
         eventFlagsExtCount => $flagsExtCount =~ /^0x/ ? hex($flagsExtCount) : $flagsExtCount, varsExtCount => hex($varsEnd) - hex($varsExtStart) + 1,
         trainerKantoBase => $kantoBase, specialTrainerIds => \%specialTrainerIds, maxTrainersTotal => $maxTotal,
@@ -989,12 +993,12 @@ for my $m (@mapOrder)
             $fieldObjectTotals{$k->{what}}++;
         }
         $otherObjectsDropped += $dropped;
-        note("map $m: $dropped object_events dropped (scripts, NPCs, signs and items are not imported)" . (@keptObjects ? ", " . scalar(@keptObjects) . " kept (Rock Smash rocks / cut trees)" : "")) if $dropped;
+        note("map $m: $dropped object_events dropped (scripts, NPCs, signs and items are not imported)" . (@keptObjects ? ", " . scalar(@keptObjects) . " kept (Rock Smash rocks / cut trees)" : "")) if $dropped && !$isEventMap{$m}; # PS-105: an event map keeps them all
     }
     for my $cat (qw(coord_events bg_events))
     {
         my $n = scalar(@{$fr->{$cat} || []});
-        note("map $m: $n $cat dropped (scripts, NPCs, signs and items are not imported)") if $n;
+        note("map $m: $n $cat dropped (scripts, NPCs, signs and items are not imported)") if $n && !$isEventMap{$m};
     }
 
     my @conns;
@@ -1052,6 +1056,15 @@ for my $m (@mapOrder)
                 err("map $m: warp $wi goes to $destName warp $destId but that map has only $warpCount{$destName} warps");
             }
             else { $auditWarps{inside}++ }
+        }
+        elsif ($destMap eq 'MAP_DYNAMIC' && $isEventMap{$m})
+        {
+            # PS-105: with the scripts imported the elevators work as in pokefirered: the floor script's setdynamicwarp
+            # chooses the floor, and the engine stores the floor the elevator was entered from (SetDynamicWarp in
+            # field_control_avatar.c SetupWarp, the same as Emerald's Lilycove elevator), so the warp stays MAP_DYNAMIC
+            $auditWarps{dynamic}++;
+            $dynamicWarpTargets{"$m -> MAP_DYNAMIC (the floor the scripts choose)"}++;
+            $destId = 'WARP_ID_DYNAMIC';
         }
         elsif ($destMap eq 'MAP_DYNAMIC' && $firstEntrance{$m})
         {
@@ -1142,7 +1155,13 @@ for my $m (@mapOrder)
     if (defined $eventScripts) # PS-100: pokefirered's map scripts and text, translated
     {
         $scripts = $eventScripts;
-        err("map $m: pokefirered's scripts do not set the visited flag $flagOf{$sec} (PS-095's ON_TRANSITION would have)") if $isTownType{$fr->{map_type}} && $flagOf{$sec} && $scripts !~ /^\s*setflag \Q$flagOf{$sec}\E\s*$/m;
+        if ($isTownType{$fr->{map_type}} && $flagOf{$sec} && $scripts !~ /^\s*setflag \Q$flagOf{$sec}\E\s*$/m)
+        {
+            # PS-105: pokefirered's display-only connection stand-in (SaffronCity_Connection) has no scripts at all; the real
+            # city sets the flag, and the stand-in cannot be walked on (its routes' gates block the border)
+            if (is_standin_map($m)) { note("map $m: a connection stand-in without scripts: the visited flag $flagOf{$sec} is set by the city itself") }
+            else { err("map $m: pokefirered's scripts do not set the visited flag $flagOf{$sec} (PS-095's ON_TRANSITION would have)") }
+        }
     }
     elsif ($isTownType{$fr->{map_type}} && $flagOf{$sec})
     {
@@ -1355,7 +1374,7 @@ else
     # the converter owns every Kanto* / kanto_* directory: remove them so a smaller map list leaves no stale output
     for my $d (glob("$repo/data/maps/$PREFIX*"), glob("$repo/data/layouts/$PREFIX*"), glob("$repo/data/tilesets/primary/" . lc($PREFIX) . "_*"), glob("$repo/data/tilesets/secondary/" . lc($PREFIX) . "_*"),
                  "$repo/graphics/door_anims/" . lc($PREFIX), # PS-098: the door animation sheets
-                 (@eventMaps ? ("$repo/graphics/object_events/pics/" . lc($PREFIX), "$repo/src/data/object_events/" . lc($PREFIX)) : ())) # PS-100: the imported sprites
+                 (@eventMaps ? ("$repo/graphics/object_events/pics/" . lc($PREFIX), "$repo/src/data/object_events/" . lc($PREFIX), "$repo/graphics/" . lc($PREFIX) . "_field_specials") : ())) # PS-100: the imported sprites; PS-105: the League lighting palettes
     {
         remove_tree($d) if -d $d;
     }
@@ -1388,7 +1407,7 @@ info("  $_") for @eventSummary; # PS-100
 info("  note: $_") for @notes;
 # the audits (every one of them fails the run above when something is wrong; this is the summary)
 my $fmtTargets = sub { my $h = shift; return join(", ", map { "$_ x$h->{$_}" } sort keys %$h) };
-info("audit: warps: $auditWarps{checked} checked, $auditWarps{inside} inside the import (target map and warp id exist), $auditWarps{dynamic} dynamic -> first entrance (" . (join(", ", sort keys %dynamicWarpTargets) || 'none') . "), $auditWarps{redirected} redirected to their own map (targets outside the import: " . ($fmtTargets->(\%warpRedirectTargets) || 'none') . "), $auditWarps{bad} bad");
+info("audit: warps: $auditWarps{checked} checked, $auditWarps{inside} inside the import (target map and warp id exist), $auditWarps{dynamic} dynamic (" . (join(", ", sort keys %dynamicWarpTargets) || 'none') . "), $auditWarps{redirected} redirected to their own map (targets outside the import: " . ($fmtTargets->(\%warpRedirectTargets) || 'none') . "), $auditWarps{bad} bad");
 info("audit: connections: $auditConns{checked} checked, $auditConns{kept} kept with both sides agreeing on the offset, $auditConns{oneway} one-way (no connection back, as in pokefirered), $auditConns{standin} with pokefirered's own offset disagreement at its display-only stand-in map, $auditConns{dropped} dropped (targets outside the import: " . ($fmtTargets->(\%connDropTargets) || 'none') . "), $auditConns{mismatch} offset mismatches");
 info("audit: layouts: " . scalar(keys %layoutUsed) . " layouts, $cellsChecked cells (borders included): every metatile id inside its primary or secondary tileset");
 info("audit: music: " . scalar(@mapOrder) . " maps, " . scalar(keys %musicUsed) . " tracks, all known (" . join(", ", map { "$_ x$musicUsed{$_}" } sort keys %musicUsed) . ")");

@@ -30,3 +30,64 @@ SetHelpContextForMap	stub:KantoStub_Nop	help system
 SetUsedPkmnCenterQuestLogEvent	stub:KantoStub_Nop	quest log
 SetWalkingIntoSignVars	stub:KantoStub_Nop	walk-away message boxes (the Pallet Town sign lady), see DisableMsgBoxWalkaway
 StartOldManTutorialBattle	stubwait:KantoStub_Resume	the old man's Weedle catch demo needs pokefirered's battle controller (BATTLE_TYPE_OLD_MAN_TUTORIAL): no battle (PS-107); pokefirered follows it with waitstate, so the stub re-enables the script next frame and it continues with "That was educational" (PS-104, BUG-025)
+#
+# --- PS-105: the rest of Kanto (every map of maps_ps095.txt). Twins were checked against the argument / return contract. ---
+# Elevators (Celadon Dept. Store, Silph Co., Rocket Hideout): pokefirered's machinery ported to src/kanto_specials.c with a Kanto floor
+# table (Emerald's MoveElevator / ShowDeptStoreElevatorFloorSelect write Hoenn's Battle Frontier metatiles and Lilycove's floor names)
+GetElevatorFloor	port:KantoGetElevatorFloor	VAR_KANTO_ELEVATOR_FLOOR = the floor the elevator was entered from (gSaveBlock1Ptr->dynamicWarp, set by the engine when a warp leads to a MAP_DYNAMIC warp, as for Lilycove's elevator)
+InitElevatorFloorSelectMenuPos	port:KantoInitElevatorFloorSelectMenuPos	cursor position (and scroll for the Silph Co. list) of the floor menu = the current floor
+DrawElevatorCurrentFloorWindow	port:KantoDrawElevatorCurrentFloorWindow	the "Now on: 3F" window with pokefirered's 16 floor names (B4F .. ROOFTOP); Emerald's has Lilycove's six
+CloseElevatorCurrentFloorWindow	port:KantoCloseElevatorCurrentFloorWindow	closes that window
+AnimateElevator	port:KantoAnimateElevator	the camera shake and the window-light metatiles (pokefirered's METATILE_SilphCo_ElevatorWindow_*) for VAR_0x8005 -> VAR_0x8006 floors; followed by waitstate, released by the shake task
+ListMenu	=ShowScrollableMultichoice	pokefirered's script list menu is Emerald's scrollable multichoice (same task design, VAR_RESULT = row or MULTI_B_PRESSED); the LISTMENU_* ids map to SCROLL_MULTI_* in script_constants.tsv (the Kanto badge and Silph Co. floor lists are added to field_specials.c, the berry powder list is Emerald's own)
+ReturnToListMenu	=ScrollableMultichoice_TryReturnToList	re-opens a kept-open list after a selection (the Cerulean badge guy); Emerald's twin was never called by Hoenn
+# Small ports (data-shaped, src/kanto_specials.c unless noted)
+SetSeenMon	port:KantoSetSeenMon	marks VAR_0x8004's species as seen (the Fuchsia Zoo signs, the S.S. Anne gentleman's Pokémon pictures)
+IsNationalPokedexEnabled	port:KantoIsNationalPokedexEnabled	a C function here (event_data.c), not a special; the wrapper returns u16
+GetStarterSpecies	port:KantoGetStarterSpecies	pokefirered's starter table (Bulbasaur / Squirtle / Charmander) indexed by VAR_KANTO_STARTER_MON (Hoenn's IsStarterInParty reads VAR_STARTER_MON)
+DoesPlayerPartyContainSpecies	port:KantoDoesPlayerPartyContainSpecies	VAR_0x8004 species in the party (species or egg)
+HasAllKantoMons	port:KantoHasAllKantoMons	pokedex.c's HasAllKantoMons is bool8 (PS-090: a special must return 16/32 bits), so a wrapper
+NameRaterWasNicknameChanged	port:KantoNameRaterWasNicknameChanged	compares the saved old nickname (STR_VAR_3) with the party Pokémon's
+GetRandomSlotMachineId	port:KantoGetRandomSlotMachineId	pokefirered's luck table (sSlotMachineIndices); the id goes to Emerald's playslotmachine
+ForcePlayerOntoBike	port:KantoForcePlayerOntoBike	the Cycling Road gates (Routes 16 / 18): Mach Bike + MUS_RG_CYCLING
+ForcePlayerToStartSurfing	port:KantoForcePlayerToStartSurfing	Seafoam Islands B4F: the player arrives on the water
+SeafoamIslandsB4F_CurrentDumpsPlayerOnLand	port:KantoSeafoamIslandsB4F_CurrentDumpsPlayerOnLand	stops surfing facing north (field_player_avatar.c StopSurfingFromScript); the current itself is plain water here (PS-096)
+IsPlayerLeftOfVermilionSailor	port:KantoIsPlayerLeftOfVermilionSailor	Vermilion City, x < 24 (the Seagallop sailor's walk-back)
+SetVermilionTrashCans	port:KantoSetVermilionTrashCans	the Vermilion Gym's two switch cans (VAR_0x8004 / VAR_0x8005)
+CompareMagikarpSize	port:KantoCompareMagikarpSize	src/pokemon_size_record.c (next to Seedot / Lotad): VAR_KANTO_MAGIKARP_SIZE_RECORD (engine_ids.tsv), initialised at a new game
+GetMagikarpSizeRecordInfo	port:KantoGetMagikarpSizeRecordInfo	src/pokemon_size_record.c
+DoPokemonLeagueLightingEffect	port:KantoDoPokemonLeagueLightingEffect	the Elite Four / Champion room palette cycle (pokefirered's palettes copied to graphics/kanto_field_specials by the run); FLAG_TEMP_2..5 as there
+AnimateTeleporterHousing	port:KantoAnimateTeleporterHousing	Bill's Sea Cottage teleporter lights (pokefirered's METATILE_SeaCottage_Teleporter_*)
+AnimateTeleporterCable	port:KantoAnimateTeleporterCable	the ball running along the teleporter cable
+# Emerald twins
+IsMonOTNameNotPlayers	=MonOTNameNotPlayer	the name rater's "not your Pokémon" check (Emerald also treats a foreign-language Pokémon as not the player's)
+IsThereRoomInAnyBoxForMorePokemon	=ScriptCheckFreePokemonStorageSpace	TRUE when a box slot is free
+SelectMoveDeleterMove	=MoveDeleterChooseMoveToForget	the move deleter's summary screen (VAR_0x8004 = party slot)
+ShowDiploma	=Special_ShowDiploma	Emerald's diploma names the region through the region table (src/diploma.c, PS-105): "KANTO POKéDEX" here, NATIONAL when every Pokémon is caught
+StartLegendaryBattle	=BattleSetup_StartLegendaryBattle	Emerald's special gained pokefirered's cases (PS-105, src/battle_setup.c: Articuno / Zapdos / Moltres -> MUS_RG_VS_LEGEND, Mewtwo -> MUS_RG_VS_MEWTWO); setwildbattle / seteventmon before it as in pokefirered
+Script_HasEnoughBerryPowder	=HasEnoughBerryPowder	Emerald has the Berry Powder (berry_powder.c); the same VAR_0x8005 contract
+Script_TakeBerryPowder	=TakeBerryPowder	see above
+StartMarowakBattle	port:KantoStartMarowakBattle	src/battle_setup.c: a scripted wild battle against the Lv30 Marowak whose outcome goes to VAR_RESULT (FALSE = defeated) as pokefirered's CB2_EndMarowakBattle; the ghost presentation (BATTLE_TYPE_GHOST, "GHOST", the Silph Scope) is PS-107
+EnterHallOfFame	port:KantoEnterHallOfFame	the Kanto game clear: FLAG_KANTO_SYS_GAME_CLEAR, champion ribbons, continue warp to Pallet Town, then Emerald's Hall of Fame screen and credits (pokefirered's own credits scene, DoCredits, is PS-107)
+# Stubs (FRLG-only systems; what the player sees is in the PS-105 Handoff)
+OpenMuseumFossilPic	stub:KantoStub_Nop	Pewter Museum: the Kabutops / Aerodactyl fossil picture is not drawn, the text is (PS-107)
+CloseMuseumFossilPic	stub:KantoStub_Nop	see above
+Script_BufferFanClubTrainerName	stub:KantoStub_Nop	Saffron's Pokémon Trainer Fan Club: FRLG-only fan system (no fans: the members sit at the far table and nobody is the player's fan)
+Script_GetNumFansOfPlayerInTrainerFanClub	stub:KantoStub_False	0 fans
+Script_IsFanClubMemberFanOfPlayer	stub:KantoStub_False	nobody is
+Script_TryLoseFansFromPlayTime	stub:KantoStub_Nop	fan club
+Script_UpdateTrainerFanClubGameClear	stub:KantoStub_Nop	fan club (hall_of_fame.inc)
+DoSeagallopFerryScene	stubwait:KantoStub_Resume	the Seagallop ferry to the Sevii Islands (not imported); unreachable without the Tri-Pass / Rainbow Pass, the script would go on without the boat scene
+DrawSeagallopDestinationMenu	stubwait:KantoStub_Resume	Sevii destination menu (unreachable, see above)
+GetSelectedSeagallopDestination	stub:KantoStub_False	0 = SEAGALLOP_VERMILION_CITY
+GetSeagallopNumber	stub:KantoStub_False	the ferry's number in "All aboard SEAGALLOP x" (unreachable)
+DoSSAnneDepartureCutscene	stubwait:KantoStub_Resume	the S.S. Anne sailing away (ss_anne.c, PS-107): the ship object is removed and the player walks off the pier as in pokefirered, without the sailing animation
+DoCredits	stubwait:KantoStub_Resume	pokefirered's credits (PS-107); only reached by its own post-Hall-of-Fame scene, which Emerald's Hall of Fame does not start (see EnterHallOfFame)
+# PS-105, found by the shared scripts of the full run
+IsThereMonInRoute5Daycare	stub:KantoStub_False	the Route 5 Day Care keeps one Pokémon in a save field of its own (pokefirered's route5DayCareMon); the save format stays 5 here, so the Day Care takes nothing: the man asks, and a YES is answered with "Come anytime you like" (line_patches.tsv). PS-107 (a save field)
+PutMonInRoute5Daycare	stub:KantoStub_Nop	unreachable (see IsThereMonInRoute5Daycare)
+GetNumLevelsGainedForRoute5DaycareMon	stub:KantoStub_False	unreachable
+GetCostToWithdrawRoute5DaycareMon	stub:KantoStub_Nop	unreachable
+TakePokemonFromRoute5Daycare	stub:KantoStub_False	unreachable
+ShowEasyChatMessage	=ShowEasyChatProfile	the questionnaire's saved profile (VAR_0x8004 0: the easy chat profile), the same function under Emerald's name
+UpdateTrainerCardPhotoIcons	stub:KantoStub_Nop	the Celadon Game Corner photo booth prints the party onto FRLG's trainer card back; Emerald's trainer card has no photo (the booth takes the money, flashes and says the print is ready: PS-107 / PS-106 trainer card)

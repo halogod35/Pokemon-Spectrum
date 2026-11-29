@@ -2,3 +2,4 @@
 # label is imported as it is). The last resort for a pokefirered assumption this engine cannot share; every row
 # says why. Columns: FRLG label, FRLG line (exact, without indentation), replacement line, reason.
 EventScript_GiveNicknameToStarter	setvar VAR_0x8004, 0	call Common_EventScript_GetGiftMonPartySlot	FRLG assumes the starter is party slot 0 (empty party at a new game); here a Hoenn player already has Pokémon, so the nickname goes to the Pokémon just given (party count - 1, Emerald's own gift-mon script)
+Route5_PokemonDayCare_EventScript_DaycareMan	goto_if_eq VAR_RESULT, YES, Route5_PokemonDayCare_EventScript_TryGiveMon	goto_if_eq VAR_RESULT, YES, Route5_PokemonDayCare_EventScript_ComeAgain	PS-105: the Route 5 Day Care stores its Pokémon in a save field pokefirered has and this save (format 5) does not; a YES must not hand a Pokémon to a stubbed PutMonInRoute5Daycare, so the man answers "Come anytime you like" instead (PS-107: the save field)
