@@ -39,7 +39,7 @@
       "flag": "FLAG_TEMP_12"
     },
     {
-      "graphics_id": "OBJ_EVENT_GFX_SAILOR",
+      "graphics_id": "OBJ_EVENT_GFX_KANTO_SAILOR",
       "x": 24,
       "y": 33,
       "elevation": 3,

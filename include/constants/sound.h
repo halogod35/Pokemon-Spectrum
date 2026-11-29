@@ -19,6 +19,7 @@
 #define FANFARE_OBTAIN_B_POINTS     15
 #define FANFARE_OBTAIN_SYMBOL       16
 #define FANFARE_REGISTER_MATCH_CALL 17
+#define FANFARE_RG_HEAL             18 // PS-102: pokefirered's heal fanfare (the Kanto Pokémon Center nurse, Daisy's massage)
 
 #define CRY_MODE_NORMAL        0 // Default
 #define CRY_MODE_DOUBLES       1 // Shortened cry for double battles

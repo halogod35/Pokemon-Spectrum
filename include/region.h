@@ -34,7 +34,24 @@ struct RegionInfo
     const u32 *pokenavMapHeaderGfx;               // PS-098: PokéNav left header sheet ("<REGION> MAP" / "FULL VIEW" / "ZOOM VIEW", LZ 4bpp, like gPokenavLeftHeaderHoennMap_Gfx)
     u8 popupTheme;                                 // MAPPOPUP_THEME_* used by map name popups in this region
     u16 firstBadgeFlag;                            // REGION_BADGE_COUNT consecutive flags
+    u8 objectPaletteSet;                           // PS-100: OBJ_PAL_SET_* the region's NPC sprites were drawn for (event_object_movement.c loads it into the NPC palette slots on map load)
+    const u8 *(*getRivalName)(void);               // PS-100/PS-104: the name {RIVAL} expands to in this region's text (Kanto: the saved rival name, Kanto_GetRivalName); NULL: Emerald's rule (May / Brendan by player gender)
+    const u8 *bedroomPcOffScript;                  // PS-100: the script the bedroom PC runs when it is turned off in this region; NULL: Hoenn's Littleroot scripts
+    // PS-104: NEW GAME. A region with a startNewGameIntro is offered by the main menu's region chooser; the choice is saved as
+    // gSaveBlock2Ptr->startRegion. NewGameInitData() warps to the start region's newGameMap and runs EVERY region's newGameScript
+    // (the default flags / vars a region expects, so a player who sails to another region later finds it in its new-game state).
+    const u8 *newGameDescription;                  // second line of the chooser entry ("LITTLEROOT TOWN, PROF. BIRCH")
+    void (*startNewGameIntro)(u8 mainMenuTaskId);  // starts the professor's speech from the main menu task (main_menu.c owns that task); NULL: the region cannot be started in
+    const u8 *newGameScript;                       // run with RunScriptImmediately on every new game, whatever the start region; NULL: none
+    void (*newGameFieldCallback)(void);            // gFieldCallback for the first map (Hoenn: the moving truck); NULL: FieldCB_WarpExitFadeFromBlack
+    u16 newGameMap;                                // MAP_* the player appears on when this is the start region ...
+    s16 newGameX;                                  // ... and where (-1, -1: the map's default position, like Hoenn's truck)
+    s16 newGameY;
 };
+
+// PS-100: NPC object palette sets (slots PALSLOT_NPC_1..4 and their reflections), see InitObjectEventPalettes()
+#define OBJ_PAL_SET_HOENN 0 // Emerald's gObjectEventPal_Npc1..4
+#define OBJ_PAL_SET_KANTO 1 // pokefirered's npc_blue / pink / green / white (copied by tools/kanto_import --events)
 
 const struct RegionInfo *GetRegionInfo(u8 region);
 u8 GetRegionOfMapSec(mapsec_t mapSecId);

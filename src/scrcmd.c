@@ -110,6 +110,28 @@ bool8 ScrCmd_nop1(struct ScriptContext *ctx)
     return FALSE;
 }
 
+// PS-102: pokefirered-only commands that Emerald mapped to ScrCmd_nop1, which reads no argument: the argument
+// bytes then ran as the next command (textcolor NPC_TEXT_COLOR_NEUTRAL = 3 = return, which ended Oak's starter
+// scene after the rival's line). The imported Kanto scripts use textcolor; the arguments are read and ignored
+// (FRLG's coloured NPC text is discovered work, the converter rewrites setworldmapflag to setflag anyway).
+bool8 ScrCmd_textcolor(struct ScriptContext *ctx)
+{
+    ScriptReadByte(ctx);
+    return FALSE;
+}
+
+bool8 ScrCmd_loadhelp(struct ScriptContext *ctx)
+{
+    ScriptReadPointer(ctx);
+    return FALSE;
+}
+
+bool8 ScrCmd_setworldmapflag(struct ScriptContext *ctx)
+{
+    ScriptReadHalfword(ctx);
+    return FALSE;
+}
+
 bool8 ScrCmd_end(struct ScriptContext *ctx)
 {
     StopScript(ctx);

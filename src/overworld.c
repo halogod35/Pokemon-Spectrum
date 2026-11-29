@@ -17,6 +17,7 @@
 #include "field_player_avatar.h"
 #include "field_screen_effect.h"
 #include "field_special_scene.h"
+#include "region.h" // PS-104: the start region's new-game field callback
 #include "field_specials.h"
 #include "field_tasks.h"
 #include "field_weather.h"
@@ -1561,7 +1562,10 @@ void CB2_NewGame(void)
     PlayTimeCounter_Start();
     ScriptContext_Init();
     UnlockPlayerFieldControls();
-    gFieldCallback = ExecuteTruckSequence;
+    // PS-104: the start region's first-map callback (Hoenn: the moving truck; Kanto: pokefirered's plain fade from black)
+    gFieldCallback = GetRegionInfo(gSaveBlock2Ptr->startRegion)->newGameFieldCallback;
+    if (gFieldCallback == NULL)
+        gFieldCallback = FieldCB_WarpExitFadeFromBlack;
     gFieldCallback2 = NULL;
     DoMapLoadLoop(&gMain.state);
     SetFieldVBlankCallback();

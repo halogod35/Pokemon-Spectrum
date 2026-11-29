@@ -44,12 +44,11 @@
 #include "berry_powder.h"
 #include "mystery_gift.h"
 #include "union_room_chat.h"
+#include "region.h" // PS-104
 #include "constants/items.h"
 
-extern const u8 EventScript_ResetAllMapFlags[];
-
 static void ClearFrontierRecord(void);
-static void WarpToTruck(void);
+static void WarpToNewGameMap(const struct RegionInfo *region); // PS-104: was WarpToTruck()
 static void ResetMiniGamesRecords(void);
 
 EWRAM_DATA bool8 gDifferentSaveFile = FALSE;
@@ -135,10 +134,28 @@ static void ClearFrontierRecord(void)
     gSaveBlock2Ptr->frontier.opponentNames[1][0] = EOS;
 }
 
-static void WarpToTruck(void)
+// PS-104: the start region's first map (RegionInfo.newGameMap: Hoenn's truck, Kanto's Pallet Town bedroom)
+static void WarpToNewGameMap(const struct RegionInfo *region)
 {
-    SetWarpDestination(MAP_GROUP(MAP_INSIDE_OF_TRUCK), MAP_NUM(MAP_INSIDE_OF_TRUCK), WARP_ID_NONE, -1, -1);
+    SetWarpDestination(MAP_GROUP(region->newGameMap), MAP_NUM(region->newGameMap), WARP_ID_NONE, region->newGameX, region->newGameY);
     WarpIntoMap();
+}
+
+// PS-104: the main menu's region chooser calls this before the professor's speech. Besides recording the choice it points the
+// current location at the start region's first map, so that region-dependent lookups during the intro (the {RIVAL}
+// placeholder in Oak's speech goes through GetCurrentRegion()) already see the start region; NewGameInitData() clears
+// SaveBlock1 and does the real warp afterwards. The rival name starts empty; Oak's speech fills it for a Kanto start.
+void NewGame_SetStartRegion(u8 region)
+{
+    const struct RegionInfo *info;
+
+    if (region >= REGIONS_COUNT || GetRegionInfo(region)->startNewGameIntro == NULL)
+        region = REGION_HOENN;
+    info = GetRegionInfo(region);
+    gSaveBlock2Ptr->startRegion = region;
+    gSaveBlock2Ptr->rivalName[0] = EOS;
+    gSaveBlock1Ptr->location.mapGroup = MAP_GROUP(info->newGameMap);
+    gSaveBlock1Ptr->location.mapNum = MAP_NUM(info->newGameMap);
 }
 
 void Sav2_ClearSetDefault(void)
@@ -159,6 +176,8 @@ void ResetMenuAndMonGlobals(void)
 
 void NewGameInitData(void)
 {
+    u8 i; // PS-104
+
     if (gSaveFileStatus == SAVE_STATUS_EMPTY || gSaveFileStatus == SAVE_STATUS_CORRUPT)
         RtcReset();
 
@@ -203,8 +222,16 @@ void NewGameInitData(void)
     InitDewfordTrend();
     ResetFanClub();
     ResetLotteryCorner();
-    WarpToTruck();
-    RunScriptImmediately(EventScript_ResetAllMapFlags);
+    // PS-104: region-table driven: the start region's first map, then every region's new-game script (Hoenn's
+    // EventScript_ResetAllMapFlags, Kanto's KantoEventScript_ResetAllMapFlags, ...), so a player who sails to another
+    // region later finds its hide flags and scene vars at that region's new-game defaults. Money: FRLG also starts
+    // with 3000, so the SetMoney above serves both regions.
+    WarpToNewGameMap(GetRegionInfo(gSaveBlock2Ptr->startRegion));
+    for (i = 0; i < REGIONS_COUNT; i++)
+    {
+        if (GetRegionInfo(i)->newGameScript != NULL)
+            RunScriptImmediately(GetRegionInfo(i)->newGameScript);
+    }
     ResetMiniGamesRecords();
     InitUnionRoomChatRegisteredTexts();
     InitLilycoveLady();

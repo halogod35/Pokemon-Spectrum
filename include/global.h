@@ -583,7 +583,11 @@ struct SaveBlock2
     /*0x57C*/ struct RankingHall2P hallRecords2P[FRONTIER_LVL_MODE_COUNT][HALL_RECORDS_COUNT]; // From record mixing.
     /*0x624*/ u16 contestLinkResults[CONTEST_CATEGORIES_COUNT][CONTESTANT_COUNT];
     /*0x64C*/ struct BattleFrontier frontier;
-}; // sizeof=0xF2C
+    // PS-104 (save format 5): the new-game region choice and the Kanto rival's name, appended at the end.
+    /*0xF2C*/ u8 startRegion;                      // REGION_* chosen at NEW GAME (the professor and town the game started in)
+    /*0xF2D*/ u8 rivalName[PLAYER_NAME_LENGTH + 1]; // the Kanto rival's name entered in Oak's speech; EOS at [0] when no Kanto game was started (FRLG's first preset is shown)
+    /*0xF35*/ u8 padding_F35[3];
+}; // sizeof=0xF38
 
 extern struct SaveBlock2 *gSaveBlock2Ptr;
 

@@ -1,0 +1,61 @@
+# PS-104: pokefirered labels imported without a map (closure roots of the shared scripts and text), because this engine's
+# C code uses them: they land in data/scripts/kanto_shared.inc with the Kanto prefix (a global data label gX becomes gKantoX).
+# Columns: FRLG label, who uses it here.
+EventScript_ResetAllMapFlags	src/new_game.c NewGameInitData() through RegionInfo.newGameScript (src/region.c): pokefirered's new-game hide flags and vars, run on every new game
+gOtherText_NewName	src/kanto_oak_speech.c: the name choice list of Oak's speech
+gNameChoice_Red	src/kanto_oak_speech.c: FireRed's player name presets (sMaleNameChoices / sFemaleNameChoices)
+gNameChoice_Fire	src/kanto_oak_speech.c
+gNameChoice_Ash	src/kanto_oak_speech.c
+gNameChoice_Kene	src/kanto_oak_speech.c
+gNameChoice_Geki	src/kanto_oak_speech.c
+gNameChoice_Jak	src/kanto_oak_speech.c
+gNameChoice_Janne	src/kanto_oak_speech.c
+gNameChoice_Jonn	src/kanto_oak_speech.c
+gNameChoice_Kamon	src/kanto_oak_speech.c
+gNameChoice_Karl	src/kanto_oak_speech.c
+gNameChoice_Taylor	src/kanto_oak_speech.c
+gNameChoice_Oscar	src/kanto_oak_speech.c
+gNameChoice_Hiro	src/kanto_oak_speech.c
+gNameChoice_Max	src/kanto_oak_speech.c
+gNameChoice_Jon	src/kanto_oak_speech.c
+gNameChoice_Ralph	src/kanto_oak_speech.c
+gNameChoice_Kay	src/kanto_oak_speech.c
+gNameChoice_Tosh	src/kanto_oak_speech.c
+gNameChoice_Roak	src/kanto_oak_speech.c
+gNameChoice_Omi	src/kanto_oak_speech.c
+gNameChoice_Jodi	src/kanto_oak_speech.c
+gNameChoice_Amanda	src/kanto_oak_speech.c
+gNameChoice_Hillary	src/kanto_oak_speech.c
+gNameChoice_Makey	src/kanto_oak_speech.c
+gNameChoice_Michi	src/kanto_oak_speech.c
+gNameChoice_Paula	src/kanto_oak_speech.c
+gNameChoice_June	src/kanto_oak_speech.c
+gNameChoice_Cassie	src/kanto_oak_speech.c
+gNameChoice_Rey	src/kanto_oak_speech.c
+gNameChoice_Seda	src/kanto_oak_speech.c
+gNameChoice_Kiko	src/kanto_oak_speech.c
+gNameChoice_Mina	src/kanto_oak_speech.c
+gNameChoice_Norie	src/kanto_oak_speech.c
+gNameChoice_Sai	src/kanto_oak_speech.c
+gNameChoice_Momo	src/kanto_oak_speech.c
+gNameChoice_Suzi	src/kanto_oak_speech.c
+gNameChoice_Green	src/kanto_oak_speech.c: FireRed's rival name presets (sRivalNameChoices); GREEN is the default {RIVAL} until the player names him
+gNameChoice_Gary	src/kanto_oak_speech.c
+gNameChoice_Kaz	src/kanto_oak_speech.c
+gNameChoice_Toru	src/kanto_oak_speech.c
+gPikachuIntro_Text_Page1	src/kanto_oak_speech.c: the three "In the world which you are about to enter" pages
+gPikachuIntro_Text_Page2	src/kanto_oak_speech.c
+gPikachuIntro_Text_Page3	src/kanto_oak_speech.c
+gOakSpeech_Text_WelcomeToTheWorld	src/kanto_oak_speech.c: Oak's speech
+gOakSpeech_Text_ThisWorld	src/kanto_oak_speech.c
+gOakSpeech_Text_IsInhabitedFarAndWide	src/kanto_oak_speech.c
+gOakSpeech_Text_IStudyPokemon	src/kanto_oak_speech.c
+gOakSpeech_Text_TellMeALittleAboutYourself	src/kanto_oak_speech.c
+gOakSpeech_Text_AskPlayerGender	src/kanto_oak_speech.c
+gOakSpeech_Text_YourNameWhatIsIt	src/kanto_oak_speech.c
+gOakSpeech_Text_SoYourNameIsPlayer	src/kanto_oak_speech.c
+gOakSpeech_Text_WhatWasHisName	src/kanto_oak_speech.c
+gOakSpeech_Text_YourRivalsNameWhatWasIt	src/kanto_oak_speech.c
+gOakSpeech_Text_ConfirmRivalName	src/kanto_oak_speech.c
+gOakSpeech_Text_RememberRivalsName	src/kanto_oak_speech.c
+gOakSpeech_Text_LetsGo	src/kanto_oak_speech.c
