@@ -98,12 +98,12 @@ Deoxys has all four formes. The Birth Island Deoxys is the Normal forme (Emerald
 
 ### Real-time clock, berries and day and night
 
-The game follows your PC's clock, the way the battery clock in a cartridge did. The wall clock you set in your bedroom at the start is the game's time, and it starts at the PC's time, so just confirming it keeps the game in step with the real world.
+The game follows your PC's clock, the way the battery clock in a cartridge did. The wall clock you set in your bedroom at the start is the game's time, and it starts at the PC's time, so just confirming it keeps the game in step with the real world. A game started in Kanto has no wall clock: its clock starts at the PC's time on its own.
 
 - **Berries grow while the game is closed.** Plant them, come back tomorrow.
 - **Daily events** happen once per real day: the Lilycove lottery, the Berry Master's wife, the shoal cave tides, and the rest.
 - **Day and night.** Outdoors the world is tinted by the time of day: a soft morning from 4:00, normal daylight from 10:00, an orange evening from 17:00, and a dark blue night from 20:00, blending smoothly between them. Indoors, caves, battles, and menus are untouched. Switch it off with **DAY/NIGHT** in the Options menu.
-- **Fix a save's clock.** On the title screen hold B+Select+Left to open the clock-reset screen and set the save's clock; use it if the game's time drifted from the real one.
+- **Fix a save's clock.** On the title screen hold B+Select+Left to open the clock-reset screen and set the save's clock; use it if the game's time drifted from the real one. Setting a time there also starts the clock on a save that never had one.
 
 ### Options
 
@@ -122,11 +122,16 @@ The Options menu scrolls: seven rows at a time, with arrows on the frame when th
 
 ### Kanto
 
-- **Kanto by boat.** After the Hall of Fame, a sailor in Slateport's harbour sails to Vermilion City: all of Kanto's maps from FireRed/LeafGreen are walkable, with their own Fly map and FireRed's wild Pokémon in the grass, caves and water (fishing too), but there are no people, trainers, items or story there yet.
+- **Start in Kanto.** NEW GAME asks where your story starts: **HOENN** (Professor Birch, Littleroot Town, as always) or **KANTO**. Kanto opens with Professor Oak's speech from FireRed: you name yourself and your rival, then wake up in your bedroom in Pallet Town.
+- **FireRed's story.** Kanto has FireRed's people, trainers, items, signs and events: Oak's lab and your rival, the eight gyms, Team Rocket, the S.S. Anne, Silph Co., the Safari Zone, the Pokémon League, and the rest. Kanto's eight badges are separate from Hoenn's, and FireRed's wild Pokémon live in its grass, caves and water.
+- **By boat.** After the Hall of Fame, a sailor in Slateport's harbour sails to Vermilion City, and one on Vermilion's pier sails back.
+- **Not finished yet.** Kanto's trainers borrow Hoenn's trainer classes and pictures for now (Team Rocket appears as Team Magma, the gym leaders wear Hoenn leaders' pictures). A few FireRed scenes are simplified: the old man's catching demo, the S.S. Anne sailing away, the ghost Marowak (a plain Marowak), the museum's fossil pictures, and the Trainer Fan Club. You play as Brendan or May in both regions.
 
 ### Save file
 
 The game saves to `pokemon-spectrum.sav` next to its exe file. The same save works with the 32-bit and 64-bit builds, on Windows and Linux. Saving is crash-safe: the new save replaces the old one only once it's completely written.
+
+Saves from versions before 0.5.0 can't be loaded: the game prints a message in its console window and closes, leaving the file untouched. Move or rename the old `pokemon-spectrum.sav` and start a new game.
 
 ## Ideas under consideration
 
