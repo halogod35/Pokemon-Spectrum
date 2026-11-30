@@ -555,3 +555,34 @@ gSpecials::
 	def_special KantoAnimatePcTurnOff
 	def_special KantoGetPokedexCount
 	def_special KantoDaisyMassageServices
+	@ PS-105: the full Kanto import (src/kanto_specials.c unless noted; tools/kanto_import/specials.tsv)
+	def_special KantoSetSeenMon
+	def_special KantoIsNationalPokedexEnabled
+	def_special KantoHasAllKantoMons
+	def_special KantoGetStarterSpecies
+	def_special KantoDoesPlayerPartyContainSpecies
+	def_special KantoNameRaterWasNicknameChanged
+	def_special KantoGetRandomSlotMachineId
+	def_special KantoForcePlayerOntoBike
+	def_special KantoForcePlayerToStartSurfing
+	def_special KantoSeafoamIslandsB4F_CurrentDumpsPlayerOnLand
+	def_special KantoIsPlayerLeftOfVermilionSailor
+	def_special KantoSetVermilionTrashCans
+	def_special KantoGetElevatorFloor
+	def_special KantoInitElevatorFloorSelectMenuPos
+	def_special KantoDrawElevatorCurrentFloorWindow
+	def_special KantoCloseElevatorCurrentFloorWindow
+	def_special KantoAnimateElevator
+	def_special KantoAnimateTeleporterHousing
+	def_special KantoAnimateTeleporterCable
+	def_special KantoDoPokemonLeagueLightingEffect
+	def_special KantoEnterHallOfFame
+	def_special KantoCompareMagikarpSize @ src/pokemon_size_record.c
+	def_special KantoGetMagikarpSizeRecordInfo @ src/pokemon_size_record.c
+	def_special KantoStartMarowakBattle @ src/battle_setup.c
+	@ PS-105 round 2: the Route 5 Day Care (user ruling 2026-11-29: a save slot appended within save format 5)
+	def_special KantoPutMonInRoute5Daycare
+	def_special KantoGetCostToWithdrawRoute5DaycareMon
+	def_special KantoIsThereMonInRoute5Daycare
+	def_special KantoGetNumLevelsGainedForRoute5DaycareMon
+	def_special KantoTakePokemonFromRoute5Daycare

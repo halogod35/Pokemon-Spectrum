@@ -13,3 +13,10 @@ MAP_BATTLE_SCENE_LORELEI	MAP_BATTLE_SCENE_SIDNEY	Elite Four 1
 MAP_BATTLE_SCENE_BRUNO	MAP_BATTLE_SCENE_PHOEBE	Elite Four 2
 MAP_BATTLE_SCENE_AGATHA	MAP_BATTLE_SCENE_GLACIA	Elite Four 3
 MAP_BATTLE_SCENE_LANCE	MAP_BATTLE_SCENE_DRAKE	Elite Four 4
+# PS-105: script constants and movement macros with another name here (tools/kanto_import/KantoEvents.pm consults this table too)
+SE_RS_DOOR	SE_DOOR	pokefirered's "RS door" is Ruby / Sapphire's door sound, which is Emerald's SE_DOOR (its own door, SE_DOOR there, becomes SE_RG_DOOR by the MUS/SE rule); the Pokémon League doors
+MOVEMENT_TYPE_WANDER_AROUND_SLOWER	MOVEMENT_TYPE_WANDER_AROUND	one Fuchsia City NPC; Emerald has no slower wander (the movement type tables have no twin), it wanders at the normal pace
+walk_slower_down	walk_slow_down	pokefirered has one more walking speed (slower < slow < normal); its slower is the slowest Emerald has (the Seagallop arrival at Cinnabar Island)
+walk_slower_up	walk_slow_up
+walk_slower_left	walk_slow_left
+walk_slower_right	walk_slow_right

@@ -40,6 +40,8 @@
 #define SCROLL_MULTI_BF_MOVE_TUTOR_2                      10
 #define SCROLL_MULTI_SS_TIDAL_DESTINATION                 11
 #define SCROLL_MULTI_BATTLE_TENT_RULES                    12
+#define SCROLL_MULTI_KANTO_BADGES                         13 // PS-105: pokefirered's LISTMENU_BADGES (the Cerulean badge guy)
+#define SCROLL_MULTI_KANTO_SILPHCO_FLOORS                 14 // PS-105: pokefirered's LISTMENU_SILPHCO_FLOORS (the Silph Co. elevator)
 
 #define MAX_SCROLL_MULTI_ON_SCREEN 6
 #define MAX_SCROLL_MULTI_LENGTH 16

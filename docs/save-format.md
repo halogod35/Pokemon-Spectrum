@@ -13,6 +13,17 @@ game was started; 3 pad bytes), so `SaveBlock2` is 0xF38 bytes. A format 4 file 
 (a Hoenn start with an unnamed rival), which is wrong for a Kanto save, so it is refused like any other
 older format (user ruling: no migrations). The flash layout and sector map are unchanged.
 
+**Format 5 grew on 2026-11-29 (PS-105 round 2) without a version bump** (user ruling: everything stays on
+format 5 until release 0.5.0): `struct DaycareMon kantoRoute5DayCareMon` (0x8C bytes, pokefirered's Route 5
+Day Care slot: one boxed Pokémon, its mail and its step count) and 4 pad bytes were appended at the end of
+`SaveBlock1`, which is 0x5300 bytes now (sector id 6 carries 0x580 = 1408 of its 3968 bytes, 0x4F0 before).
+No existing field moved. A format 5 file written before that date loads as it is: `src/save.c` zero-fills
+the sector buffer before copying a block chunk into it and writes whole sectors, so the bytes after the old
+end of the chunk are zero in every such file, the word-sum checksum over the longer size is the same
+number, and the slot reads as empty (species 0, 0 steps, no mail). Going back (a file written by this
+build opened by an older format 5 build) is not supported: that build's checksum excludes the slot, so
+it rejects sector 6 once a Pokémon has been left at the Day Care.
+
 Format 4 (PS-100, the Kanto story import) differs from format 3 only in `SaveBlock1`: the object
 event graphics id is a `u16` (pokefirered's sprites are ids 256 and up). `struct ObjectEvent` keeps
 its 0x24 bytes (`graphicsId` moved from 0x05 to 0x22, `playerCopyableMovement` took 0x05) and
@@ -53,7 +64,7 @@ from where id 0 sits). Save counter N goes to slot N % 2.
 | Sector id (in slot) | Data | Size used |
 |---|---|---|
 | 0 | `struct SaveBlock2` | 0xF38 of 3968 bytes (0xF2C before format 5) |
-| 1–6 | `struct SaveBlock1` (0x5270 bytes on every PC build, see below; 0x505C on the GBA; 6 chunks of 3968) | 21104 of 23808 bytes (2704 spare) |
+| 1–6 | `struct SaveBlock1` (0x5300 bytes on every PC build, see below; 0x5270 before 2026-11-29; 0x505C on the GBA; 6 chunks of 3968) | 21248 of 23808 bytes (2560 spare) |
 | 7–15 | `struct PokemonStorage` (0x83D0 bytes, 9 chunks) | 33744 of 35712 bytes |
 
 Format 1 had SaveBlock1 in 4 sectors (ids 1–4, 0x3D88 bytes), the boxes in ids 5–13, 14 sectors per
@@ -136,14 +147,16 @@ could not move between them:
   pointers. Both structs now have 8-byte slots at 0x10 and 0x18 with explicit padding (0x28
   bytes), and `enigmaBerry` sits at an 8-aligned offset (0x46D0) with 4 pad bytes before it.
 
-`SaveBlock1` ends with 4 pad bytes so its size is a multiple of 8 whatever the build's alignment.
+`SaveBlock1` ended with 4 pad bytes (0x526C) so its size is a multiple of 8 whatever the build's alignment;
+since 2026-11-29 the Route 5 Day Care slot (`kantoRoute5DayCareMon`, 0x8C at 0x5270) and 4 more pad bytes
+follow them (0x5300, see the format 5 notes above).
 `src/save.c` asserts at compile time: template 0x20 at 0xC70, berry structs 0x28 with the slots
-at 0x10, `EnigmaBerry` 0x40 at 0x46D0, `SaveBlock1` 0x5270, `SaveBlock2` 0xF38 (`startRegion` at 0xF2C, `rivalName` at 0xF2D), `PokemonStorage`
+at 0x10, `EnigmaBerry` 0x40 at 0x46D0, `SaveBlock1` 0x5300 (`DaycareMon` 0x8C, `kantoRoute5DayCareMon` at 0x5270), `SaveBlock2` 0xF38 (`startRegion` at 0xF2C, `rivalName` at 0xF2D), `PokemonStorage`
 0x83D0. CI builds all four targets, so a layout that differs between them does not build.
 
 Growing SaveBlock1 or SaveBlock2 **at the end** within their sectors needs no new format: the
 loader zero-fills sectors before writing and the checksum is a word sum, so existing files keep
-validating and the new fields read as zero. Any other change (new sectors, fields in the middle,
+validating and the new fields read as zero (done once so far: the Route 5 Day Care slot, 2026-11-29). Any other change (new sectors, fields in the middle,
 a different flash size) needs a new `SAVE_FORMAT_VERSION`; existing saves are then refused.
 Keep the asserts in `src/save.c` in step with any such change.
 

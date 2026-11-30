@@ -969,6 +969,15 @@ const u8 gText_MtPyre[] = _("MT. PYRE");
 const u8 gText_SkyPillar[] = _("SKY PILLAR");
 const u8 gText_DontRemember[] = _("Don't remember");
 const u8 gText_Exit[] = _("EXIT");
+// PS-105: pokefirered's badge names (its src/strings.c gText_BoulderBadge .. gText_EarthBadge) for the imported Kanto scripts
+const u8 gText_KantoBoulderBadge[] = _("BOULDERBADGE");
+const u8 gText_KantoCascadeBadge[] = _("CASCADEBADGE");
+const u8 gText_KantoThunderBadge[] = _("THUNDERBADGE");
+const u8 gText_KantoRainbowBadge[] = _("RAINBOWBADGE");
+const u8 gText_KantoSoulBadge[] = _("SOULBADGE");
+const u8 gText_KantoMarshBadge[] = _("MARSHBADGE");
+const u8 gText_KantoVolcanoBadge[] = _("VOLCANOBADGE");
+const u8 gText_KantoEarthBadge[] = _("EARTHBADGE");
 const u8 gText_ExitFromBox[] = _("Exit from the BOX?");
 const u8 gText_WhatDoYouWantToDo[] = _("What do you want to do?");
 const u8 gText_PleasePickATheme[] = _("Please pick a theme.");

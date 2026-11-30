@@ -37,7 +37,7 @@ enum {
     MB_ICE,
     MB_SAND,
     MB_SEAWEED,
-    MB_UNUSED_23,
+    MB_STRENGTH_BUTTON, // PS-105: pokefirered's boulder switch (Kanto: Seafoam Islands, Victory Road; 0x20 there, where Emerald has MB_ICE): a Strength boulder pushed onto it runs the coord event script at that spot (field_control_avatar.c HandleBoulderActivateVictoryRoadSwitch)
     MB_ASHGRASS,
     MB_FOOTPRINTS,
     MB_THIN_ICE,

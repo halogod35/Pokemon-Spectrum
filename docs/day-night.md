@@ -57,7 +57,10 @@ the multipliers when the minute changes.
 
 1. The Options toggle is ON (`gSaveBlock2Ptr->optionsDayNightOff == 0`; old saves have the bit at 0, so they are ON).
 2. The player has set the clock (`FLAG_SYS_CLOCK_SET`). Before that (the moving truck and the
-   first minutes in Littleroot) there is no tint.
+   first minutes in Littleroot) there is no tint. A game started in Kanto has no wall clock: its
+   new game sets the clock to the computer's time (`RegionInfo.newGameStartsClock`, `StartClockAtComputerTime()`
+   in `src/clock.c`, PS-105), so Kanto is tinted from the first frame. The title screen's clock-reset screen also
+   sets the flag when it saves a time, so it starts the clock on a save that never had one.
 3. The overworld is the active screen (`gMain.callback2` is `CB2_Overworld` or
    `CB2_OverworldBasic`). Battles, every menu with its own screen (bag, party, PokéNav, trainer
    card, options…), the title screen and the intro are never tinted.

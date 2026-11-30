@@ -1130,8 +1130,15 @@ struct SaveBlock1
     // 0x200 further because an ObjectEventTemplate is 0x20 bytes there (0x18 on the GBA). This
     // pad makes the natural size a multiple of 8, so the 64-bit build (alignment 8) and the
     // 32-bit builds (alignment 4) agree on sizeof: 0x5270 on every PC build (save.c asserts it).
-    u8 padding_ps079[4];
-    // sizeof: 0x5270 on PC (PS-079, save format 3); 0x505C on the GBA (PS-070; 0x3D88 before save format 2)
+    u8 padding_ps079[4]; // the block ended here, 0x5270 bytes, from PS-079 (save format 3) to PS-105 round 1
+    // PS-105 (user ruling 2026-11-29: save format 5 grows, no version bump before release 0.5.0): pokefirered's
+    // Route 5 Day Care keeps one Pokémon in a slot of its own (its route5DayCareMon), apart from the breeding
+    // Day Care above (src/kanto_specials.c). Appended so no field moves: a format 5 save written before it has
+    // zero bytes here (save.c zero-fills a sector before writing it and the checksum is a word sum), so it loads
+    // with an empty slot. Kanto's; Hoenn never reads or writes it.
+    /*0x5270 on PC*/ struct DaycareMon kantoRoute5DayCareMon; // 0x8C bytes on every build
+    u8 padding_ps105[4]; // sizeof stays a multiple of 8 on every build
+    // sizeof: 0x5300 on PC (save format 5, grown 2026-11-29; 0x5270 before); 0x505C on the GBA (PS-070; 0x3D88 before save format 2)
 };
 
 extern struct SaveBlock1 *gSaveBlock1Ptr;

@@ -68,6 +68,8 @@
 #define FLDEFF_RAYQUAZA_SPOTLIGHT        64
 #define FLDEFF_DESTROY_DEOXYS_ROCK       65
 #define FLDEFF_MOVE_DEOXYS_ROCK          66
+#define FLDEFF_SMILEY_FACE_ICON          67 // PS-105: pokefirered's smiley emote (the Celadon Game Corner slot machines), src/trainer_see.c
+#define FLDEFF_PHOTO_FLASH               68 // PS-105: pokefirered's white flash of the Celadon photo booth, src/field_effect.c
 
 #define FLDEFFOBJ_SHADOW_S              0
 #define FLDEFFOBJ_SHADOW_M              1

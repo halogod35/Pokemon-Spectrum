@@ -13,7 +13,35 @@
   "show_map_name": true,
   "battle_scene": "MAP_BATTLE_SCENE_NORMAL",
   "connections": null,
-  "object_events": [],
+  "object_events": [
+    {
+      "local_id": "LOCALID_KANTO_POKEMON_TOWER_RIVAL",
+      "graphics_id": "OBJ_EVENT_GFX_KANTO_BLUE",
+      "x": 16,
+      "y": 5,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_FACE_UP",
+      "movement_range_x": 1,
+      "movement_range_y": 1,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "0x0",
+      "flag": "FLAG_KANTO_HIDE_TOWER_RIVAL"
+    },
+    {
+      "graphics_id": "OBJ_EVENT_GFX_KANTO_CHANNELER",
+      "x": 3,
+      "y": 7,
+      "elevation": 0,
+      "movement_type": "MOVEMENT_TYPE_FACE_RIGHT",
+      "movement_range_x": 1,
+      "movement_range_y": 1,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "KantoPokemonTower_2F_EventScript_Channeler",
+      "flag": "0"
+    }
+  ],
   "warp_events": [
     {
       "x": 4,
@@ -30,6 +58,25 @@
       "dest_warp_id": "3"
     }
   ],
-  "coord_events": [],
+  "coord_events": [
+    {
+      "type": "trigger",
+      "x": 17,
+      "y": 5,
+      "elevation": 3,
+      "var": "VAR_KANTO_MAP_SCENE_POKEMON_TOWER_2F",
+      "var_value": "0",
+      "script": "KantoPokemonTower_2F_EventScript_RivalTriggerRight"
+    },
+    {
+      "type": "trigger",
+      "x": 16,
+      "y": 6,
+      "elevation": 3,
+      "var": "VAR_KANTO_MAP_SCENE_POKEMON_TOWER_2F",
+      "var_value": "0",
+      "script": "KantoPokemonTower_2F_EventScript_RivalTriggerDown"
+    }
+  ],
   "bg_events": []
 }

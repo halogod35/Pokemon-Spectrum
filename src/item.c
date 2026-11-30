@@ -256,6 +256,8 @@ bool8 AddBagItem(u16 itemId, u16 count)
         u8 pocket = GetItemPocket(itemId) - 1;
 
         itemPocket = &gBagPockets[pocket];
+        if (pocket == BERRIES_POCKET)
+            FlagSet(FLAG_KANTO_SYS_GOT_BERRY_POUCH); // PS-105: pokefirered's AddBagItem sets FLAG_SYS_GOT_BERRY_POUCH with the first Berry (its Berry Pouch); Cerulean's berry powder man reads it. Kanto's flag: nothing in Hoenn reads it
         newItems = AllocZeroed(itemPocket->capacity * sizeof(struct ItemSlot));
         memcpy(newItems, itemPocket->itemSlots, itemPocket->capacity * sizeof(struct ItemSlot));
 

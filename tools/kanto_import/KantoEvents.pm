@@ -41,6 +41,7 @@ sub read_tsv
     return (\%t, \@order);
 }
 sub jstr { my $s = shift; $s =~ s/(["\\])/\\$1/g; return "\"$s\"" }
+sub png_size { my $d = slurp_raw(shift); return unpack("NN", substr($d, 16, 8)) } # PS-105: width and height of a PNG (its IHDR)
 
 # ---------------------------------------------------------------------------------------------
 # Tables and definitions
@@ -55,7 +56,10 @@ my (%spriteAlloc, @spriteAllocOrder); # OBJ_EVENT_GFX_KANTO_* -> index (kanto_sp
 my %fr;   # pokefirered definitions
 my %our;  # this repository's definitions
 my (%frTrainer, %frParty, %frInfo, %frPicTable, %frPicPath, %frGfxInfo, %frPngOpts, %frMetatile);
-my %frSpecials; my %ourSpecials; my %ourMacros; my %ourMovementMacros; my %ourLabels; my %ourConstants; my %ourCharmapNames; my %ourCharmapChars;
+my %frSpecials; my %ourSpecials; my %ourMacros; my %ourMovementMacros; my %ourLabels; my %ourConstants; my %ourJsonConstants; my %ourCharmapNames; my %ourCharmapChars;
+# PS-105: pokefirered's multichoice lists (src/script_menu.c) and C strings (src/strings.c: gText_X = _("...")), its in-game
+# trades (src/data/ingame_trades.h, the FIRERED branches) and their mail, and the ids the engine's C code needs (engine_ids.tsv)
+my (%frMultiList, %frMultiItems, %frCString, %frTrade, @frTradeOrder, @frTradeMail, @engineIds);
 
 # pokefirered script sources: label -> { file, scope, lines }, macros -> pseudo labels "__macro__<name>"
 my (%label, %fileEqus, %fileOrder);
@@ -68,8 +72,10 @@ sub index_script_file
     {
         $n++;
         if ($inMacro) { push @{$label{$inMacro}{lines}}, $line; $inMacro = undef if $line =~ /^\s*\.endm\b/; next }
-        if ($line =~ /^\s*\.macro\s+(\w+)/) { $inMacro = "__macro__$1"; $label{$inMacro} = { file => $file, scope => $scope, lines => [$line], line => $n, macro => $1 }; $cur = undef; next }
-        if ($line =~ /^\s*\.equ\s+(\w+)\s*,\s*(.*?)\s*$/) { push @{$fileEqus{$file}}, [$1, $2]; next }
+        # PS-105: a map's local .macro is keyed by scope (GAS macros are global, so two maps may define the same name:
+        # emit_labels prefixes a map's macros with the map name; find_macro() resolves a call to the right one)
+        if ($line =~ /^\s*\.macro\s+(\w+)/) { $inMacro = macro_key($scope, $1); $label{$inMacro} = { file => $file, scope => $scope, lines => [$line], line => $n, macro => $1 }; $cur = undef; next }
+        if ($line =~ /^\s*\.(?:equ|set)\s+(\w+)\s*,\s*(.*?)\s*$/) { push @{$fileEqus{$file}}, [$1, $2]; next } # PS-105: .set aliases (REWARD_TYPE, SWITCH1_ID, ...) like .equ
         next if $line =~ /^\s*\.include/;
         if ($line =~ /^(\w+)::?\s*(@.*)?$/)
         {
@@ -80,6 +86,11 @@ sub index_script_file
         push @{$label{$cur}{lines}}, $line if defined $cur;
     }
 }
+sub macro_key { my ($scope, $name) = @_; return "__macro__${scope}__$name" }
+# the macro a line in $scope calls: the scope's own definition, else a shared one
+sub find_macro { my ($scope, $name) = @_; for my $k (macro_key($scope // 'shared', $name), macro_key('shared', $name)) { return $k if exists $label{$k} } return undef }
+# PS-105: the name a pokefirered map-local macro is emitted under (prefixed with the map, so two maps' walk_to_gym never clash)
+sub emitted_macro_name { my $k = shift; my $l = $label{$k}; return $l->{scope} =~ /^map:(\w+)$/ ? "${PFX}$1_$l->{macro}" : $l->{macro} }
 
 sub init
 {
@@ -133,9 +144,20 @@ sub init
         next if $f =~ /kanto_shared\.inc$/ || $f =~ m{/data/maps/Kanto};
         for (split /\n/, slurp($f)) { $ourLabels{$1} = 1 if /^(\w+)::?\s*(\/\*.*|@.*)?$/ }
     }
-    for my $f (glob("$repo/include/constants/*.h"), glob("$repo/include/constants/*/*.h"), "$repo/asm/macros/event.inc", "$repo/asm/macros/movement.inc", "$repo/asm/macros.inc")
+    # PS-105: only the constants the assembled scripts can see count: the headers data/event_scripts.s #includes (and what
+    # those include), not every header under include/constants (NEWS_REWARD_* lives in mystery_gift.h, which the .s did not
+    # include: GAS then treated it as an undefined symbol, "non-constant expression in .if"); plus the asm macro files
+    my (@constFiles, %seenInc);
+    my $walk; $walk = sub { my $f = shift; return if $seenInc{$f}++ || !-f $f; push @constFiles, $f; for (split /\n/, slurp($f)) { $walk->("$repo/include/$1") if /^\s*#\s*include\s+"((?:constants|config)[^"]*\.h|[^"\/]*\.h)"/ } };
+    for (split /\n/, slurp("$repo/data/event_scripts.s")) { $walk->("$repo/include/$1") if /^\s*#\s*include\s+"([^"]+\.h)"/ }
+    for my $f (@constFiles, "$repo/asm/macros/event.inc", "$repo/asm/macros/movement.inc", "$repo/asm/macros.inc")
     {
         for (split /\n/, slurp($f)) { $ourConstants{$1} = 1 if /^\s*#define\s+([A-Za-z_]\w*)/ || /^\s*([A-Z][A-Z0-9_]*)\s*=/ || /^\s*\.set\s+([A-Z][A-Z0-9_]*)/ || /^\s+([A-Z][A-Z0-9_]+),?\s*(\/\/.*)?$/ }
+    }
+    # the map.json fields (trainer_type, player_facing_dir) are resolved by mapjson against every header, as before
+    for my $f (glob("$repo/include/constants/*.h"), glob("$repo/include/constants/*/*.h"))
+    {
+        for (split /\n/, slurp($f)) { $ourJsonConstants{$1} = 1 if /^\s*#define\s+([A-Za-z_]\w*)/ || /^\s+([A-Z][A-Z0-9_]+),?\s*(\/\/.*)?$/ }
     }
     for (split /\n/, slurp("$repo/charmap.txt"))
     {
@@ -149,7 +171,8 @@ sub init
         my $t = slurp("$frlg/src/data/trainers.h");
         while ($t =~ /(\[(TRAINER_\w+)\]\s*=\s*\{.*?\n\s*\},?)/sg) { $frTrainer{$2} = $1 }
         my $p = slurp("$frlg/src/data/trainer_parties.h");
-        while ($p =~ /(static const struct (TrainerMon\w+) (sParty_\w+)\[\] = \{.*?\n\};)/sg) { $frParty{$3} = { text => $1, kind => $2 } }
+        # PS-105: a party is two brace levels deep ({ {mon, .moves = {...}}, ... }), and pokefirered's placeholder parties sit on one line ({DUMMY_TRAINER_MON};)
+        while ($p =~ /(static const struct (TrainerMon\w+) (sParty_\w+)\[\] = \{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\};)/sg) { $frParty{$3} = { text => $1, kind => $2 } }
     }
     # pokefirered sprites: gfx id -> info symbol -> fields, pic tables, pic paths, gbagfx options
     {
@@ -173,6 +196,22 @@ sub init
         my $rules = slurp("$frlg/spritesheet_rules.mk");
         while ($rules =~ /^\$\(OBJEVENTGFXDIR\)\/(\S+)\.4bpp: %\.4bpp: %\.png\n\t\$\(GFX\) \$< \$@ (.*?)\s*$/mg) { $frPngOpts{"graphics/object_events/pics/$1"} = $2 }
     }
+    # PS-105: pokefirered's multichoice lists, [MULTICHOICE_X] = MULTICHOICE(sMultichoiceList_Y) and the lists' text symbols
+    {
+        my $t = slurp("$frlg/src/script_menu.c");
+        while ($t =~ /\[(MULTICHOICE_\w+)\]\s*=\s*MULTICHOICE\((\w+)\)/g) { $frMultiList{$1} = $2 }
+        while ($t =~ /static const struct MenuAction (sMultichoiceList_\w+)\[\]\s*=\s*\{(.*?)\};/sg) { my ($sym, $body) = ($1, $2); $frMultiItems{$sym} = [ $body =~ /\{\s*(\w+)\s*\}/g ] }
+        for my $f ("$frlg/src/strings.c") { for (split /\n/, slurp($f)) { $frCString{$1} = $2 if /^const u8 (\w+)\[\]\s*=\s*_\("((?:[^"\\]|\\.)*)"\);/ } }
+    }
+    # PS-105: pokefirered's in-game trades (FireRed's branch of the FIRERED / LEAFGREEN #ifs) and their mail
+    {
+        my $t = slurp("$frlg/src/data/ingame_trades.h");
+        $t =~ s/^#if defined\(FIRERED\)\n(.*?)^#elif defined\(LEAFGREEN\)\n.*?^#endif\n/$1/msg;
+        err("pokefirered src/data/ingame_trades.h: a FIRERED / LEAFGREEN conditional was not resolved") if $t =~ /^#(?:if|elif|endif)/m;
+        while ($t =~ /\[(INGAME_TRADE_\w+)\]\s*=\s*\{(.*?)\n\s*\}/sg) { $frTrade{$1} = $2; push @frTradeOrder, $1 }
+        if ($t =~ /sInGameTradeMailMessages\[\]\[\d+\]\s*=\s*\{(.*)\};/s) { my $m = $1; while ($m =~ /\{([^{}]*)\}/g) { push @frTradeMail, [ grep { /\S/ } map { s/^\s+|\s+$//gr } split /,/, $1 ] } }
+    }
+    for (split /\n/, slurp("$toolDir/engine_ids.tsv")) { next if /^\s*(#|$)/; my ($id) = split /\t/; push @engineIds, $id } # PS-105
     # pokefirered script sources
     for my $f (glob("$frlg/data/scripts/*.inc"), glob("$frlg/data/text/*.inc"), "$frlg/data/event_scripts.s") { index_script_file($f, 'shared') }
     for my $d (glob("$frlg/data/maps/*")) { my $m = basename($d); index_script_file("$d/scripts.inc", "map:$m"); index_script_file("$d/text.inc", "map:$m") }
@@ -189,6 +228,7 @@ sub init
 # Id allocation (stable across runs: kanto_ids.tsv / kanto_sprites.tsv)
 # ---------------------------------------------------------------------------------------------
 my (%sharedIdUsed, %flagsUsed, %varsUsed, %trainersUsed, %spritesUsed, %metatilesUsed, %localIdsDefined, %localIdsUsed, %specialsUsed, %stubsUsed, %macrosShimmed, %sharedUsed);
+my (%multichoiceUsed, %tradesUsed, %scriptConstsUsed, %macroAliased, %localMacroRenamed); # PS-105
 my %stubKind; # our stub / port name => 'stub' (a plain no-op), 'stubwait' (re-enables the script next frame, for a pokefirered special that is followed by waitstate; PS-104 BUG-025), 'port'
 my %pendingNewIds; # name => kind, allocated at the end (sorted, so a run is deterministic)
 sub kanto_flag { my $n = shift; $flagsUsed{$n} = 1; $pendingNewIds{$n} = 'flag' unless exists $idAlloc{$n}; return $n }
@@ -247,6 +287,9 @@ sub translate_flag
     if (exists $sharedIds->{$f}) { $sharedIdUsed{$f} = $sharedIds->{$f}{to}; return $sharedIds->{$f}{to} =~ /^FLAG_${UPFX}_/ ? kanto_flag($sharedIds->{$f}{to}) : $sharedIds->{$f}{to} }
     if ($f =~ /^FLAG_WORLD_MAP_(\w+)$/)
     {
+        # PS-105: pokefirered names the flag after the map (FLAG_WORLD_MAP_INDIGO_PLATEAU_EXTERIOR); the visited flag is the
+        # map's section's (FLAG_VISITED_KANTO_INDIGO_PLATEAU), so the driver's map -> visited flag table decides first
+        return $C{worldMapFlags}{$f} if $C{worldMapFlags}{$f};
         my $visited = "FLAG_VISITED_${UPFX}_$1";
         return $visited if $C{visitedFlags}{$visited};
         return kanto_flag("FLAG_${UPFX}_WORLD_MAP_$1");
@@ -306,6 +349,11 @@ sub translate_token
     if ($tok =~ /^TRAINER_/ && exists $fr{trainers}{$tok}) { $trainersUsed{$tok} = 1; (my $r = $tok) =~ s/^TRAINER_//; return "TRAINER_${UPFX}_$r" }
     if ($tok =~ /^LOCALID_/) { return $tok if $KEEP_LOCALIDS{$tok}; (my $r = $tok) =~ s/^LOCALID_//; my $l = "LOCALID_${UPFX}_$r"; $localIdsUsed{$l} = $where; return $l }
     if ($tok =~ /^OBJ_EVENT_GFX_/) { return translate_gfx($tok, $where) }
+    # PS-105: an explicit row wins over the generic rules below (LAYOUT_*_CURRENT_STOPPED, LISTMENU_*, SEAGALLOP_*, the badge std strings)
+    if (exists $scriptConsts->{$tok}) { $scriptConstsUsed{$tok} = 1; return $scriptConsts->{$tok}{to} }
+    # PS-105: pokefirered's multichoice lists and in-game trades are imported as MULTI_KANTO_* / INGAME_TRADE_KANTO_* (finish_multichoice / finish_trades)
+    if ($tok =~ /^MULTICHOICE_(\w+)$/) { err("$where: $tok is not a pokefirered multichoice list (src/script_menu.c)") unless $frMultiList{$tok}; $multichoiceUsed{$tok} = 1; return "MULTI_${UPFX}_$1" }
+    if ($tok =~ /^INGAME_TRADE_(\w+)$/) { err("$where: $tok is not a pokefirered in-game trade (src/data/ingame_trades.h)") unless $frTrade{$tok}; $tradesUsed{$tok} = 1; return "INGAME_TRADE_${UPFX}_$1" }
     if ($tok =~ /^MAP_/)
     {
         return $tok if $ourConstants{$tok} && !$C{frIdToName}{$tok};            # MAP_SCRIPT_*, MAP_DYNAMIC, MAP_GROUP ...
@@ -318,7 +366,6 @@ sub translate_token
     if ($tok =~ /^(MUS|SE)_/) { my $m = translate_music($tok); unless (defined $m) { err("$where: $tok has no track here (constants.tsv)"); return $tok } return $m }
     if ($tok =~ /^ITEM_((TM|HM)\d\d)_\w+$/) { return "ITEM_$1" }
     if ($tok =~ /^MOVETUTOR_(\w+)$/) { my $t = "TUTOR_MOVE_$1"; err("$where: $t is not a tutor move here") unless $our{tutors}{$t}; return $t }
-    if (exists $scriptConsts->{$tok}) { return $scriptConsts->{$tok}{to} }
     if ($tok =~ /^(HELPCONTEXT|FAMECHECKER|FCPICKSTATE|QL_)/) { return '0' } # help system / fame checker: no-op shims ignore the value
     return $tok if $ourConstants{$tok} || $our{items}{$tok} || $our{species}{$tok} || $our{moves}{$tok} || $our{movement}{$tok} || $ourMacros{$tok};
     return $tok if $ourCharmapNames{$tok};                             # STR_VAR_1 etc.: preproc resolves charmap names in scripts
@@ -340,6 +387,7 @@ sub translate_string
     my ($text, $where) = @_;
     for my $from (sort { length($b) <=> length($a) } keys %$textTable) { my $to = $textTable->{$from}{to}; $text =~ s/\Q$from\E/$to/g }
     $text =~ s/\{((?:MUS|SE)_[A-Z0-9_]+)\}/'{' . (translate_music_placeholder($1, $where)) . '}'/ge;
+    $text =~ s/\{(PLAY_BGM\s+)((?:MUS|SE)_[A-Z0-9_]+)\}/'{' . $1 . (translate_music_placeholder($2, $where)) . '}'/ge; # PS-105: {PLAY_BGM MUS_X} (the gym leaders' intro text)
     my $check = $text;
     utf8::decode($check); # per-character check on code points (the files are UTF-8 bytes, written back as they are)
     $check =~ s/\\[nlp"]//g;
@@ -348,6 +396,29 @@ sub translate_string
     $check =~ s/\$$//;
     for my $ch (split //, $check) { next if $ourCharmapChars{$ch} || $ch eq '$'; my $bytes = $ch; utf8::encode($bytes); err("$where: character '$bytes' (U+" . sprintf("%04X", ord $ch) . ") is not in our charmap (text.tsv)"); $text =~ s/\Q$bytes\E/?/g }
     return $text;
+}
+# PS-105: pokefirered's scripts were assembled by devkitARM's GAS, which splits macro arguments on whitespace too; ours
+# (x86 binutils) splits on commas only. Two pokefirered habits therefore need normalising: an expression with spaces as
+# one argument ("goto_if_ge VAR_TEMP_1, (MAX_COINS + 1) - 500, Label": our GAS saw five arguments) loses its spaces,
+# and two arguments separated by a space alone ("call_if_not_defeated TRAINER_X Label", "case 1 Label") get their comma.
+# Only arguments with whitespace that is not alignment after a comma are touched, so the rest of the output stays as it was.
+my %argsNormalized;
+sub normalize_macro_args
+{
+    my ($args, $where) = @_;
+    return $args unless $args =~ /[^,\s]\s+[^,\s]/;
+    my @out;
+    for my $p (split /,/, $args, -1)
+    {
+        (my $t = $p) =~ s/^\s+|\s+$//g;
+        if ($t =~ /\s/)
+        {
+            if ($t =~ /[-+*\/|&<>()]/) { $t =~ s/\s+//g; $argsNormalized{expression}++ }
+            else { my @parts = split /\s+/, $t; $argsNormalized{comma}++; note("$where: pokefirered separates macro arguments with a space here (" . join(" ", @parts) . "); a comma is written"); push @out, @parts; next }
+        }
+        push @out, $t;
+    }
+    return " " . join(", ", @out);
 }
 sub translate_music_placeholder
 {
@@ -375,24 +446,38 @@ sub translate_line
     if ($line =~ /^(\w+)(::?)(\s*(?:@.*)?)$/) { return kanto_label($1) . $2 . $3 }
     my ($code, $comment) = $line =~ /^([^@]*?)(\s*@.*)?$/;
     $comment //= '';
-    if ($code =~ /^(\s*\.equ\s+\w+\s*,\s*)(.*)$/) { return $1 . translate_code_tokens($2, $where, $opt) . $comment }
+    if ($code =~ /^(\s*\.(?:equ|set)\s+\w+\s*,\s*)(.*)$/) { return $1 . translate_code_tokens($2, $where, $opt) . $comment }
     if ($code =~ /^\s*\.(macro|endm|ifdef|ifndef|else|endif|align|if)\b/) { return $line }
     if ($code =~ /^\s*#\s*(ifdef|ifndef|if|else|endif)\b/) { return $line } # C preprocessor conditionals (#ifdef BUGFIX): event_scripts.s runs through cpp here too
     if ($code =~ /^(\s*)(\w+)(.*)$/)
     {
         my ($ind, $mac, $args) = ($1, $2, $3);
-        # the macro must exist here: an event macro, a movement macro, a shim or a macro defined in the imported scripts
-        unless ($ourMacros{$mac} || $ourMovementMacros{$mac} || $opt->{localMacros}{$mac} || $mac =~ /^\./)
+        # PS-105: a macro defined by the imported pokefirered scripts (a map's own, else a shared one) is emitted under its
+        # prefixed name (emitted_macro_name), so the call is renamed with it
+        my $scope = $opt->{label} && $label{$opt->{label}} ? $label{$opt->{label}}{scope} : 'shared';
+        if (!$ourMacros{$mac} && !$ourMovementMacros{$mac} && (my $mk = find_macro($scope, $mac)))
         {
-            err("$where: '$mac' is not a script macro here" . ($SHIM_MACROS{$mac} ? " (the PS-100 shim is missing from asm/macros/event.inc)" : ""));
-            return $line;
+            my $emitted = emitted_macro_name($mk);
+            $localMacroRenamed{$mac} = $emitted if $emitted ne $mac;
+            return $ind . $emitted . translate_code_tokens($args, $where, $opt) . $comment;
+        }
+        # the macro must exist here: an event macro, a movement macro or a shim
+        unless ($ourMacros{$mac} || $ourMovementMacros{$mac} || $mac =~ /^\./)
+        {
+            # PS-105: a pokefirered movement macro with another name here (walk_slower_left) through constants.tsv
+            if (exists $constTable->{$mac} && ($ourMovementMacros{$constTable->{$mac}{to}} || $ourMacros{$constTable->{$mac}{to}})) { $macroAliased{$mac} = $constTable->{$mac}{to}; $mac = $constTable->{$mac}{to} }
+            else
+            {
+                err("$where: '$mac' is not a script macro here" . ($SHIM_MACROS{$mac} ? " (the PS-100 shim is missing from asm/macros/event.inc)" : " (constants.tsv can map a movement macro)"));
+                return $line;
+            }
         }
         $macrosShimmed{$mac}++ if $SHIM_MACROS{$mac};
         return $line if $NOP_MACRO_ARGS{$mac};
         if ($mac eq 'setworldmapflag' && $args =~ /^\s+(FLAG_\w+)\s*$/) { return "${ind}setflag " . translate_flag($1, $where) . $comment }
         if ($mac eq 'special' && $args =~ /^(\s+)(\w+)\s*$/) { return "${ind}special$1" . translate_special($2, $where) . $comment }
         if ($mac eq 'specialvar' && $args =~ /^(\s+)(\w+)(\s*,\s*)(\w+)\s*$/) { return "${ind}specialvar$1" . translate_code_tokens($2, $where, $opt) . $3 . translate_special($4, $where) . $comment }
-        return $ind . $mac . translate_code_tokens($args, $where, $opt) . $comment;
+        return $ind . $mac . translate_code_tokens(normalize_macro_args($args, $where), $where, $opt) . $comment;
     }
     return translate_code_tokens($code, $where, $opt) . $comment;
 }
@@ -417,7 +502,7 @@ sub closure_from
         {
             next if $line =~ /^\s*\.string/ || $line =~ /^\s*@/;
             (my $code = $line) =~ s/@.*//;
-            if ($code =~ /^\s*(\w+)/) { my $mac = $1; push @queue, "__macro__$mac" if exists $label{"__macro__$mac"}; push @queue, @{$MACRO_DEPS{$mac}} if $MACRO_DEPS{$mac}; next if $NOP_MACRO_ARGS{$mac} }
+            if ($code =~ /^\s*(\w+)/) { my $mac = $1; my $mk = $ourMacros{$mac} || $ourMovementMacros{$mac} ? undef : find_macro($label{$l}{scope}, $mac); push @queue, $mk if $mk; push @queue, @{$MACRO_DEPS{$mac}} if $MACRO_DEPS{$mac}; next if $NOP_MACRO_ARGS{$mac} }
             for my $tok ($code =~ /\b([A-Za-z_]\w*)\b/g) { push @queue, $tok if exists $label{$tok} && !$neededByMap{$m}{$tok} }
         }
     }
@@ -431,6 +516,7 @@ my %fieldObjectCounts;
 sub map_events
 {
     my ($m) = @_;
+    return $perMap{$m} if $perMap{$m}; # PS-105: the driver computes every event map's closure first, then emits (see map_scripts)
     my $fr = $C{maps}{$m}{fr};
     my $where = "map $m";
     my (@objects, @coords, @bgs);
@@ -458,7 +544,15 @@ sub map_events
         my $mt = $o->{movement_type} // 'MOVEMENT_TYPE_NONE';
         unless ($our{movement}{$mt}) { if (exists $constTable->{$mt} && $our{movement}{$constTable->{$mt}{to}}) { note("$w: $mt -> $constTable->{$mt}{to} (constants.tsv)"); $mt = $constTable->{$mt}{to} } else { err("$w: movement type $mt does not exist here (constants.tsv)") } }
         my $tt = $o->{trainer_type} // 'TRAINER_TYPE_NONE';
-        err("$w: trainer type $tt does not exist here") unless $ourConstants{$tt};
+        if ($tt =~ /^FLAG_/)
+        {
+            # PS-105: pokefirered's Seafoam Islands / Victory Road Strength boulders keep the hide flag of the boulder on the floor
+            # below in trainer_type (GetBoulderRevealFlagByLocalIdAndMap); the engine port (field_control_avatar.c
+            # HandleBoulderFallThroughHole) reads it from the same field here, so the flag is translated like any other
+            $tt = translate_flag($tt, $w);
+            note("$w: a Strength boulder whose trainer_type is the reveal flag $tt of the boulder below (cleared when this one falls through a hole)");
+        }
+        else { err("$w: trainer type $tt does not exist here") unless $ourJsonConstants{$tt} }
         my $sight = translate_code_tokens($o->{trainer_sight_or_berry_tree_id} // '0', $w);
         my @lines = ("    {");
         if (defined $o->{local_id}) { my $lid = translate_token($o->{local_id}, $w); err("$w: local id $lid is defined twice") if $localIdsDefined{$lid}; $localIdsDefined{$lid} = $m; push @lines, "      \"local_id\": \"$lid\"," }
@@ -500,7 +594,7 @@ sub map_events
         {
             my $script = $b->{script} // '0x0';
             if ($script ne '0x0') { push @roots, $script; $script = kanto_label($script) }
-            err("$w: facing $b->{player_facing_dir} does not exist here") unless $ourConstants{$b->{player_facing_dir} // ''};
+            err("$w: facing $b->{player_facing_dir} does not exist here") unless $ourJsonConstants{$b->{player_facing_dir} // ''};
             $counts{sign}++;
             push @bgs, join("\n", "    {", "      \"type\": \"sign\",", "      \"x\": $b->{x},", "      \"y\": $b->{y},", "      \"elevation\": " . ($b->{elevation} // 0) . ",",
                             "      \"player_facing_dir\": \"$b->{player_facing_dir}\",", "      \"script\": \"$script\"", "    }");
@@ -528,14 +622,14 @@ sub map_events
 sub emit_labels
 {
     my ($labels, $where) = @_;
-    my (@out, %equs, %localMacros);
+    my (@out, %equs);
     my %files;
-    for my $l (@$labels) { $files{$label{$l}{file}} = 1; $localMacros{$label{$l}{macro}} = 1 if $label{$l}{macro} }
+    for my $l (@$labels) { $files{$label{$l}{file}} = 1 }
     for my $f (sort { ($fileOrder{$a} // 9999) <=> ($fileOrder{$b} // 9999) || $a cmp $b } keys %files)
     {
         for my $e (@{$fileEqus{$f} || []}) { $equs{$e->[0]} = 1 }
     }
-    my $opt = { equs => \%equs, localMacros => \%localMacros };
+    my $opt = { equs => \%equs };
     my $lastFile = '';
     for my $l (sort { ($fileOrder{$label{$a}{file}} // 9999) <=> ($fileOrder{$label{$b}{file}} // 9999) || $label{$a}{file} cmp $label{$b}{file} || $label{$a}{line} <=> $label{$b}{line} } @$labels)
     {
@@ -544,13 +638,23 @@ sub emit_labels
         {
             (my $rel = $f) =~ s/^\Q$frlg\E\///;
             push @out, "", "@ --- from pokefirered $rel ---";
-            for my $e (@{$fileEqus{$f} || []}) { push @out, "\t.equ $e->[0], " . translate_code_tokens($e->[1], "$where ($rel .equ $e->[0])", $opt) }
+            for my $e (@{$fileEqus{$f} || []})
+            {
+                # PS-105: an alias that is already a constant here (pokefirered's event_scripts.s `.set TRUE, 1`) must not be
+                # re-defined: cpp expands the name first and GAS / preproc would see ".equ 1, 1"
+                if ($ourConstants{$e->[0]}) { note("$where ($rel .equ $e->[0]): already a constant here, not emitted"); next }
+                push @out, "\t.equ $e->[0], " . translate_code_tokens($e->[1], "$where ($rel .equ $e->[0])", $opt);
+            }
             $lastFile = $f;
         }
         if ($label{$l}{macro})
         {
+            # PS-105: a map's local macro is emitted as Kanto<Map>_<name> (GAS macros are global); its body resolves calls in the map's scope
+            my $emitted = emitted_macro_name($l);
+            $opt->{label} = $l;
             push @out, "";
-            push @out, map { translate_line($_, "$where (macro $label{$l}{macro})", $opt) } @{$label{$l}{lines}};
+            push @out, map { my $t = translate_line($_, "$where (macro $label{$l}{macro})", $opt); $t =~ s/^(\s*\.macro\s+)\w+/$1$emitted/; $t } @{$label{$l}{lines}};
+            delete $opt->{label};
             next;
         }
         push @out, "", kanto_label($l) . "::";
@@ -586,7 +690,10 @@ sub check_stub_waitstate
 sub map_scripts
 {
     my ($m) = @_;
-    my @own = grep { $label{$_}{scope} eq "map:$m" } keys %{$neededByMap{$m}};
+    # PS-105: every label this map's files define that ANY imported map or shared script needs (not only this map's own
+    # closure): pokefirered keeps Route 21 North's trainer texts in Route 21 South's text.inc, the move tutors' texts in
+    # Cinnabar's lab, ... The driver runs every map's closure before the first map is emitted.
+    my @own = grep { $label{$_}{scope} eq "map:$m" } keys %needed;
     my $text = "@ Generated by tools/kanto_import/kanto_import.pl --events (PS-100) from pokefirered data/maps/$m/scripts.inc + text.inc.\n"
              . "@ pokefirered's labels carry the Kanto prefix; flags, vars, trainers, local ids and specials are translated\n"
              . "@ (tools/kanto_import/README.md). Edit the converter or its tables, not this file.\n";
@@ -618,7 +725,8 @@ sub finish
     for my $l (sort keys %localIdsUsed) { err("$localIdsUsed{$l}: $l is not an object of any imported map (mapjson defines the LOCALID_ names from map.json)") unless $localIdsDefined{$l} }
     # line_patches.tsv: a row whose label was imported but whose line was not found is a stale patch (pokefirered changed)
     for my $l (sort keys %linePatches) { next unless $needed{$l}; for my $p (@{$linePatches{$l}}) { err("line_patches.tsv: label $l has no line '$p->[0]' any more") unless $linePatched{$l}{$p->[0]} } }
-    for my $m (sort keys %idAlloc) { }
+    # PS-105: ids the engine's C code uses without any script naming them (engine_ids.tsv), allocated like the scripts' ids
+    for my $id (@engineIds) { if ($id =~ /^FLAG_/) { translate_flag($id, 'engine_ids.tsv') } elsif ($id =~ /^VAR_/) { translate_var($id, 'engine_ids.tsv') } else { err("engine_ids.tsv: $id is neither a FLAG_ nor a VAR_") } }
     allocate_ids();
     # kanto_ids.tsv / kanto_sprites.tsv (stable allocations)
     {
@@ -643,8 +751,15 @@ sub finish
     finish_sprites();
     # PS-104: Oak's speech graphics
     finish_oak_speech_graphics();
+    # PS-105: multichoice lists, in-game trades, the engine's graphics (Pokémon League lighting palettes, the emoticon sheet)
+    finish_multichoice();
+    finish_trades();
+    finish_engine_graphics();
     # summary
     my @sum;
+    push @sum, "events: multichoice lists: " . scalar(keys %multichoiceUsed) . " MULTI_KANTO_* generated (src/data/kanto_multichoice.h); in-game trades: " . scalar(keys %tradesUsed) . " INGAME_TRADE_KANTO_* (src/data/kanto_ingame_trades.h); script_constants.tsv rows used: " . join(", ", sort keys %scriptConstsUsed);
+    push @sum, "events: macro arguments normalised for our GAS: " . ($argsNormalized{expression} // 0) . " expressions lost their spaces, " . ($argsNormalized{comma} // 0) . " space-separated argument pairs got a comma";
+    push @sum, "events: movement macros through constants.tsv: " . (join(", ", map { "$_->$macroAliased{$_}" } sort keys %macroAliased) || 'none') . "; map-local macros renamed: " . (join(", ", map { "$_->$localMacroRenamed{$_}" } sort keys %localMacroRenamed) || 'none');
     push @sum, "events: shared roots (shared_roots.tsv): " . scalar(@sharedRoots) . " labels imported without a map, e.g. " . join(", ", map { kanto_label($_) } grep { exists $label{$_} } @sharedRoots[0 .. ($#sharedRoots < 2 ? $#sharedRoots : 2)]);
     my %tot;
     for my $m (@$eventMaps) { my $c = $perMap{$m}{counts}; $tot{$_} += $c->{$_} for keys %$c }
@@ -652,7 +767,7 @@ sub finish
                        scalar(@$eventMaps), $tot{npc}, $tot{trainer}, $tot{item}, $tot{invisible}, $tot{clone}, $tot{sign}, $tot{hidden}, $tot{trigger},
                        join(", ", map { "$fieldObjectCounts{$_} $_" } sort keys %fieldObjectCounts) || 'none');
     my ($ownLabels, $sharedLabels) = (0, scalar(@shared));
-    for my $m (@$eventMaps) { $ownLabels += scalar(grep { $label{$_}{scope} eq "map:$m" } keys %{$neededByMap{$m}}) }
+    $ownLabels = scalar(grep { $label{$_}{scope} =~ /^map:(\w+)$/ && $isEventMap{$1} } keys %needed);
     push @sum, "events: scripts: $ownLabels map labels, $sharedLabels shared labels in data/scripts/kanto_shared.inc" . (@otherMaps ? " (" . scalar(@otherMaps) . " from maps outside the event import: " . join(", ", sort @otherMaps) . ")" : "");
     push @sum, "events: ids: " . scalar(grep { /^FLAG_/ } keys %flagsUsed) . " FLAG_KANTO_* and " . scalar(grep { /^VAR_/ } keys %varsUsed) . " VAR_KANTO_* (" . scalar(grep { /^FLAG_/ } @idAllocOrder) . " / " . scalar(grep { /^VAR_/ } @idAllocOrder) . " allocated in kanto_ids.tsv); through shared_ids.tsv: " . (join(", ", map { "$_->$sharedIdUsed{$_}" } sort keys %sharedIdUsed) || "none");
     push @sum, "events: specials: " . scalar(keys %specialsUsed) . " distinct called; same name here: " . join(", ", sort grep { !$specialsTable->{$_} && $ourSpecials{$_} } keys %specialsUsed) . "; through specials.tsv: " . join(", ", map { "$_->$specialsTable->{$_}{to}" } sort grep { $specialsTable->{$_} } keys %specialsUsed);
@@ -755,7 +870,7 @@ sub finish_sprites
         my $sym = 'gObjectEventPal_' . $PFX . join('', map { ucfirst } split /_/, $p);
         push @picDecls, "const u16 ${sym}[] = INCGFX_U16(\"graphics/object_events/palettes/kanto_$p.pal\", \".gbapal\");";
     }
-    my %infoDone;
+    my (%infoDone, %picDeclared, %picTableDone); # PS-105: two graphics infos may share a picture or a pic table (pokefirered's OldWoman sheet): each is emitted once
     for my $ours (sort { $spriteAlloc{$a} <=> $spriteAlloc{$b} } grep { $spritesUsed{$_} } keys %spriteAlloc)
     {
         my $frg = $spritesUsed{$ours};
@@ -797,11 +912,18 @@ sub finish_sprites
             my $dst = "graphics/object_events/pics/kanto/$rel.png";
             $C{queue_write}->("$repo/$dst", slurp_raw($src));
             my $opts = $frPngOpts{"$path"};
-            if (!defined $opts && $pics{$pic} && @$frames > 1) { $opts = "-mwidth $pics{$pic}[0] -mheight $pics{$pic}[1]" }
+            if (!defined $opts && $pics{$pic} && @$frames > 1)
+            {
+                # PS-105: a sheet without a gbagfx rule in pokefirered is converted plainly there; the frame size of its pic
+                # table only names a grid when the picture is a whole number of such frames (the Seagallop ferry's table
+                # addresses its 64x64 picture as one "4x16-tile frame": -mwidth 4 would make gbagfx reject the 8-tile-wide sheet)
+                my ($pw, $ph) = png_size($src);
+                $opts = "-mwidth $pics{$pic}[0] -mheight $pics{$pic}[1]" if $pw % ($pics{$pic}[0] * 8) == 0 && $ph % ($pics{$pic}[1] * 8) == 0;
+            }
             (my $ourPic = $pic) =~ s/^gObjectEventPic_/gObjectEventPic_$PFX/;
-            push @picDecls, "const u32 ${ourPic}[] = INCGFX_U32(\"$dst\", \".4bpp\"" . (defined $opts ? ", \"$opts\"" : "") . ");";
+            push @picDecls, "const u32 ${ourPic}[] = INCGFX_U32(\"$dst\", \".4bpp\"" . (defined $opts ? ", \"$opts\"" : "") . ");" unless $picDeclared{$ourPic}++;
         }
-        push @picTables, "static const struct SpriteFrameImage ${ourPicTable}[] = {\n" . join("\n", @entries) . "\n};";
+        push @picTables, "static const struct SpriteFrameImage ${ourPicTable}[] = {\n" . join("\n", @entries) . "\n};" unless $picTableDone{$ourPicTable}++;
         my $palTag = $PAL_TAG{$info->{paletteTag} // ''} or err("$where: palette tag $info->{paletteTag} has no Kanto palette here (player palettes are not imported)");
         my $reflTag = $PAL_TAG{$info->{reflectionPaletteTag} // ''} or err("$where: reflection palette tag $info->{reflectionPaletteTag} unknown");
         my $anims = $info->{anims} // ''; my $ourAnims = $ANIMS{$anims}; $ourAnims = $anims if defined $ourAnims && $ourAnims eq '1';
@@ -864,6 +986,98 @@ sub finish_oak_speech_graphics
         my $src = "$frlg/graphics/oak_speech/$f->[0]";
         unless (-f $src) { err("pokefirered graphics/oak_speech/$f->[0] is missing"); next }
         $C{queue_write}->("$repo/graphics/kanto_oak_speech/$f->[1]", slurp_raw($src));
+    }
+}
+
+# PS-105: pokefirered's multichoice lists the imported scripts use (MULTICHOICE_X -> MULTI_KANTO_X): the list
+# [MULTICHOICE_X] = MULTICHOICE(sMultichoiceList_Y) and its texts (src/strings.c gText_Z = _("...")) become
+# src/data/kanto_multichoice.h (texts and lists) + kanto_multichoice_table.h (the sMultichoiceLists[] entries) and
+# MULTI_KANTO_X constants after Emerald's lists (MULTI_KANTO_FIRST, constants/script_menu.h).
+sub finish_multichoice
+{
+    my (@consts, @texts, @lists, @table, %textDone, %listDone); # a list several MULTICHOICE_* ids share (pokefirered's sMultichoiceList_Exit) is emitted once
+    my $n = 0;
+    for my $mc (sort keys %multichoiceUsed)
+    {
+        my $listSym = $frMultiList{$mc} or next; # reported by translate_token
+        my $items = $frMultiItems{$listSym} or do { err("multichoice $mc: $listSym is not defined in pokefirered's src/script_menu.c"); next };
+        (my $rest = $mc) =~ s/^MULTICHOICE_//;
+        (my $ourList = $listSym) =~ s/^sMultichoiceList_/s${PFX}MultichoiceList_/;
+        push @consts, sprintf("#define %-46s (MULTI_%s_FIRST + %d) // pokefirered %s", "MULTI_${UPFX}_$rest", $UPFX, $n++, $mc);
+        my @entries;
+        for my $sym (@$items)
+        {
+            my $text = $frCString{$sym};
+            unless (defined $text) { err("multichoice $mc: $sym has no _(\"...\") definition in pokefirered's src/strings.c"); next }
+            (my $ourText = $sym) =~ s/^g/s${PFX}/; # gText_Yes -> sKantoText_Yes, gOtherText_Exit -> sKantoOtherText_Exit
+            push @texts, "static const u8 ${ourText}[] = _(\"" . translate_string($text, "multichoice $mc ($sym)") . "\"); // pokefirered $sym" unless $textDone{$sym}++;
+            push @entries, "    {$ourText},";
+        }
+        push @lists, "static const struct MenuAction ${ourList}[] = // pokefirered $listSym ($mc)\n{\n" . join("\n", @entries) . "\n};" unless $listDone{$ourList}++;
+        push @table, sprintf("    [%-46s = MULTICHOICE(%s),", "MULTI_${UPFX}_$rest]", $ourList);
+    }
+    push @consts, sprintf("#define %-46s %d", "MULTI_${UPFX}_COUNT", $n);
+    my $gen = "// PS-105: generated by tools/kanto_import/kanto_import.pl --events from pokefirered's src/script_menu.c multichoice lists and the\n"
+            . "// src/strings.c texts they name (the lists the imported Kanto scripts use). Do not edit.\n";
+    $C{replace_marked_block}->("$repo/include/constants/script_menu.h", "// KANTO_EVENTS_BEGIN", "// KANTO_EVENTS_END",
+        $gen . "// MULTI_KANTO_* = pokefirered's MULTICHOICE_* lists used by the imported Kanto scripts, numbered after Emerald's (MULTI_KANTO_FIRST)\n" . join("\n", @consts) . "\n");
+    $C{queue_write}->("$repo/src/data/kanto_multichoice.h", $gen . "// Included by src/data/script_menu.h before sMultichoiceLists[].\n" . join("\n", @texts) . "\n\n" . join("\n\n", @lists) . "\n");
+    $C{queue_write}->("$repo/src/data/kanto_multichoice_table.h", $gen . "// Entries of sMultichoiceLists[] (src/data/script_menu.h includes this inside the array)\n" . join("\n", @table) . "\n");
+}
+
+# PS-105: pokefirered's in-game trades the imported scripts use (INGAME_TRADE_X -> INGAME_TRADE_KANTO_X): FireRed's entries of
+# src/data/ingame_trades.h appended to Emerald's sIngameTrades[] (src/data/trade.h includes kanto_ingame_trades.h inside the
+# array; Hoenn's indices never move) after INGAME_TRADE_KANTO_FIRST, their mail after Emerald's (INGAME_TRADE_KANTO_MAIL_FIRST).
+sub finish_trades
+{
+    my (@consts, @entries, @mail);
+    my $n = 0;
+    my $ec = defines("$repo/include/constants/easy_chat.h", 'EC_');
+    for my $t (grep { $tradesUsed{$_} } @frTradeOrder)
+    {
+        (my $rest = $t) =~ s/^INGAME_TRADE_//;
+        my $ours = "INGAME_TRADE_${UPFX}_$rest";
+        my $where = "trade $t";
+        push @consts, sprintf("#define %-40s (INGAME_TRADE_%s_FIRST + %d) // pokefirered %s", $ours, $UPFX, $n++, $t);
+        my $body = $frTrade{$t};
+        for my $tok ($body =~ /\b((?:SPECIES|ITEM)_\w+)\b/g) { err("$where: $tok is not defined here") unless $our{species}{$tok} || $our{items}{$tok} }
+        {
+            (my $code = $body) =~ s/_\("(?:[^"\\]|\\.)*"\)//g; # the nicknames and OT names are text, not constants
+            for my $tok ($code =~ /\b([A-Z][A-Z0-9_]*)\b/g) { next if $tok =~ /^(?:SPECIES|ITEM)_/ || $ourConstants{$tok}; err("$where: $tok is not defined here") }
+        }
+        $body =~ s/_\("((?:[^"\\]|\\.)*)"\)/'_("' . translate_string($1, $where) . '")'/ge;
+        $body =~ s/\.mailNum\s*=\s*(\d+)/$1 == 255 ? ".mailNum = 255" : ".mailNum = INGAME_TRADE_${UPFX}_MAIL_FIRST + $1"/e;
+        $body =~ s/^\s+//; $body =~ s/\s+$//; $body =~ s/\n\s*/\n        /g;
+        push @entries, "    [$ours] = // pokefirered $t\n    {\n        $body\n    },";
+    }
+    for my $row (@frTradeMail)
+    {
+        for my $w (@$row) { my $ok = $w =~ /^EC_POKEMON(?:_NATIONAL)?\((\w+)\)$/ ? $our{species}{"SPECIES_$1"} : $ec->{$w}; err("trade mail: $w is not an easy chat word here") unless $ok }
+        push @mail, "    { " . join(", ", @$row) . " },";
+    }
+    my $gen = "// PS-105: generated by tools/kanto_import/kanto_import.pl --events from pokefirered's src/data/ingame_trades.h (FireRed's branch of its\n"
+            . "// FIRERED / LEAFGREEN conditionals), for the in-game trades the imported Kanto scripts use. Do not edit.\n";
+    $C{replace_marked_block}->("$repo/include/constants/trade.h", "// KANTO_EVENTS_BEGIN", "// KANTO_EVENTS_END",
+        $gen . "// INGAME_TRADE_KANTO_* = pokefirered's trades, appended to sIngameTrades[] after Emerald's (INGAME_TRADE_KANTO_FIRST)\n" . join("\n", @consts) . (@consts ? "\n" : ""));
+    $C{queue_write}->("$repo/src/data/kanto_ingame_trades.h", $gen . "// Entries of sIngameTrades[] (src/data/trade.h includes this inside the array)\n" . join("\n", @entries) . (@entries ? "\n" : ""));
+    $C{queue_write}->("$repo/src/data/kanto_ingame_trade_mail.h", $gen . "// Rows of sIngameTradeMail[] (src/data/trade.h includes this inside the array; .mailNum = INGAME_TRADE_KANTO_MAIL_FIRST + row)\n" . join("\n", @mail) . (@mail ? "\n" : ""));
+}
+
+# PS-105: pokefirered graphics the engine ports in src/ use: the Pokémon League lighting palettes (DoPokemonLeagueLightingEffect,
+# src/kanto_specials.c) and the emoticon sheet (FLDEFF_SMILEY_FACE_ICON, src/trainer_see.c). Copied every run.
+my @ENGINE_GRAPHICS = (
+    (map { [ "graphics/field_specials/elite_four_lighting_$_.pal", "graphics/kanto_field_specials/elite_four_lighting_$_.pal" ] } 0 .. 11),
+    (map { [ "graphics/field_specials/champion_room_lighting_$_.pal", "graphics/kanto_field_specials/champion_room_lighting_$_.pal" ] } 0 .. 8),
+    [ 'graphics/misc/emoticons.png', 'graphics/field_effects/pics/kanto_emoticons.png' ],
+);
+sub finish_engine_graphics
+{
+    for my $f (@ENGINE_GRAPHICS)
+    {
+        my $src = "$frlg/$f->[0]";
+        unless (-f $src) { err("pokefirered $f->[0] is missing"); next }
+        if ($f->[0] =~ /\.pal$/) { my $text = slurp($src); $text =~ s/\n/\r\n/g; $C{queue_write}->("$repo/$f->[1]", $text) } # JASC-PAL files are CRLF in both repositories
+        else { $C{queue_write}->("$repo/$f->[1]", slurp_raw($src)) }
     }
 }
 

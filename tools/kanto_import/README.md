@@ -1,4 +1,3 @@
-| global data labels `gOakSpeech_Text_X`, `gNameChoice_Red` | `gKantoOakSpeech_Text_X`, `gKantoNameChoice_Red` | prefix after the g (PS-104) |
 # tools/kanto_import — Kanto map data from pret/pokefirered (PS-093 / PS-094 / PS-095)
 
 `kanto_import.pl` turns map data of a [pret/pokefirered](https://github.com/pret/pokefirered)
@@ -31,7 +30,7 @@ perl tools/kanto_import/kanto_region_map.pl --frlg /tmp/pokefirered
 |---|---|
 | `--frlg <dir>` | pokefirered checkout (required) |
 | `--maps <file>` | one pokefirered map name per line (`data/maps/<name>`), `#` comments. `maps_ps095.txt` is all of Kanto (256 maps; the excluded maps are listed in it, commented out, with a reason each); `maps_ps094.txt` was the PS-094 slice |
-| `--events <file>` | PS-100: a second map list (a subset of `--maps`): for these maps pokefirered's object / bg / coord events, map scripts and text are imported too, with everything they need (shared scripts, sprites, trainers, flags, vars). `maps_ps094.txt` is the PS-100 slice. Without it the output is PS-095/096's (rocks and trees only) and the event outputs are not touched. See "Story import" below. |
+| `--events <file>` | PS-100: a second map list (a subset of `--maps`): for these maps pokefirered's object / bg / coord events, map scripts and text are imported too, with everything they need (shared scripts, sprites, trainers, flags, vars). `maps_ps094.txt` was the PS-100 slice; since PS-105 it is `maps_ps095.txt`, the whole of Kanto. Without it the output is PS-095/096's (rocks and trees only) and the event outputs are not touched. See "Story import" below. |
 | `--repo <dir>` | repository root (default: two levels above this script) |
 | `--allow-unknown` | continue past translation problems (unknown behaviour on a used metatile, metatile out of range, bad warp target or warp id, connection offsets that disagree, unknown music): they become `MB_NORMAL` / notes instead of a failure |
 | `--dry-run` | translate, audit and report, write nothing |
@@ -224,7 +223,8 @@ rules). It is a mechanical translation: pokefirered's `.inc` files are copied an
 **our** macros (the bytecode is Emerald's; only the macro layer differs), identifiers are renamed
 into a Kanto namespace, and every identifier it cannot translate is printed and fails the run
 (unless `--allow-unknown`). PS-100 ran it on `maps_ps094.txt` (Pallet Town, Route 1, Viridian City
-and their interiors); PS-101 runs it on all of Kanto.
+and their interiors); PS-105 runs it on all of Kanto (`--events maps_ps095.txt`, the same list as `--maps`),
+with the tables below completed so that the run reports nothing untranslated.
 
 ### Naming
 
@@ -232,7 +232,12 @@ and their interiors); PS-101 runs it on all of Kanto.
 |---|---|---|
 | labels `PalletTown_EventScript_X`, `EventScript_Return`, `Text_X` | `KantoPalletTown_EventScript_X`, `KantoEventScript_Return`, `KantoText_X` | prefix |
 | `FLAG_X` | `FLAG_KANTO_X` | `kanto_ids.tsv` (`EVENT_FLAGS_EXT_START + n`, append-only) |
-| `FLAG_WORLD_MAP_X` (`setworldmapflag`) | `setflag FLAG_VISITED_KANTO_X` (PS-095's visited flags), else `FLAG_KANTO_WORLD_MAP_X` | |
+| `FLAG_WORLD_MAP_<MAP>` (`setworldmapflag`) | `setflag FLAG_VISITED_KANTO_<SECTION>` when the map's section has a visited flag (PS-105: pokefirered names the flag after the map, `FLAG_WORLD_MAP_INDIGO_PLATEAU_EXTERIOR` sets `FLAG_VISITED_KANTO_INDIGO_PLATEAU`), else `FLAG_KANTO_WORLD_MAP_<MAP>` | the driver's map -> section table |
+| global data labels `gOakSpeech_Text_X`, `gNameChoice_Red` | `gKantoOakSpeech_Text_X`, `gKantoNameChoice_Red` | prefix after the g (PS-104) |
+| a map's local `.macro walk_to_gym` | `.macro KantoPewterCity_walk_to_gym` (and its calls) | PS-105: GAS macros are global, so a map's macro is prefixed with the map; a shared script's macro keeps its name |
+| `.set X, VAR_0x8004` / `.equ` aliases at the top of a script file | the same alias with its value translated, emitted before the file's labels | PS-105 added `.set` (REWARD_TYPE, SWITCH1_ID, ...) |
+| a Strength boulder's `trainer_type` `FLAG_HIDE_X` (Seafoam Islands, Victory Road) | `FLAG_KANTO_HIDE_X` in `trainer_type` | PS-105: the reveal flag of the boulder on the floor below, read by the engine port (`field_control_avatar.c HandleBoulderFallThroughHole`) |
+| `MAP_DYNAMIC` warps (the three elevators) | `MAP_DYNAMIC` / `WARP_ID_DYNAMIC`, as in pokefirered | PS-105: with the floor scripts imported the elevators work; without `--events` PS-098's "first entrance" redirect stays |
 | `FLAG_TEMP_*`, `VAR_TEMP_*`, `VAR_0x800x`, `VAR_RESULT`, `VAR_FACING`, `VAR_LAST_TALKED`, `VAR_OBJ_GFX_ID_*` | unchanged | engine-shared |
 | `FLAG_SYS_POKEDEX_GET`, `FLAG_BADGE01_GET`, `VAR_CABLE_CLUB_STATE`, ... | Emerald's flag / var (`FLAG_BADGE09_GET` for the Kanto badge block) | `shared_ids.tsv` (also the FRLG names that exist here with another meaning and must not be shared: `VAR_STARTER_MON`, `FLAG_SYS_GAME_CLEAR`) |
 | `VAR_X` | `VAR_KANTO_X` | `kanto_ids.tsv` (`VARS_EXT_START + n`) |
@@ -242,9 +247,13 @@ and their interiors); PS-101 runs it on all of Kanto.
 | `OBJ_EVENT_GFX_ROCK_SMASH_ROCK` / `CUT_TREE` / `PUSHABLE_BOULDER` | Emerald's `BREAKABLE_ROCK` / `CUTTABLE_TREE` / `PUSHABLE_BOULDER` with Emerald's field-move scripts (PS-096's rule, now the general case) | |
 | `special X` | the same name when it exists here, else `specials.tsv`: an Emerald twin (`=Name`), a stub or a port in `src/kanto_specials.c` (`Kanto*`, 16/32-bit returns) | |
 | `MAP_X`, `HEAL_LOCATION_X`, `LAYOUT_X`, `METATILE_X` | `MAP_KANTO_X`, `HEAL_LOCATION_KANTO_X`, `LAYOUT_KANTO_X`, `METATILE_KantoX` (labels block in `constants/metatile_labels.h`) | |
-| `MUS_X` / `SE_X`, also `{MUS_X}` in text | `MUS_RG_X` when it exists, else `MUS_X`, else `constants.tsv` | |
+| `MUS_X` / `SE_X`, also `{MUS_X}` in text | `MUS_RG_X` when it exists, else `MUS_X`, else `constants.tsv` (`SE_RS_DOOR` -> `SE_DOOR`) | |
+| a movement macro with another name here (`walk_slower_left`) | `constants.tsv` (`walk_slow_left`) | PS-105 |
 | `ITEM_TM26_EARTHQUAKE` style names, `MOVETUTOR_X` | `ITEM_TM26`, `TUTOR_MOVE_X` | |
-| `MULTICHOICE_*`, `SCR_MENU_CANCEL`, `POCKET_*`, `STDSTRING_*` | `script_constants.tsv` (`MULTI_KANTO_YES_NO` and `MULTI_KANTO_TRAINER_SCHOOL_WHITEBOARD` are PS-100 lists in `src/data/script_menu.h`) | |
+| `MULTICHOICE_X` | `MULTI_KANTO_X`: pokefirered's list (`src/script_menu.c`) and its texts (`src/strings.c`) generated into `src/data/kanto_multichoice.h` + `kanto_multichoice_table.h`, the ids after Emerald's in `constants/script_menu.h` (`MULTI_KANTO_FIRST`) | PS-105; a `script_constants.tsv` row wins when Emerald has the same list (`MULTI_BATTLE_MODE`) |
+| `INGAME_TRADE_X` | `INGAME_TRADE_KANTO_X`: FireRed's entry of `src/data/ingame_trades.h` (and its mail) appended to Emerald's `sIngameTrades[]` / `sIngameTradeMail[]` through `src/data/kanto_ingame_trades.h` / `kanto_ingame_trade_mail.h`, ids after Emerald's (`INGAME_TRADE_KANTO_FIRST`, `INGAME_TRADE_KANTO_MAIL_FIRST` in `constants/trade.h`) | PS-105; Hoenn's indices never move |
+| `LISTMENU_X`, `SCR_MENU_CANCEL`, `POCKET_*`, `STDSTRING_*`, `SEAGALLOP_*`, `FANCLUB_MEMBER*`, `MON_ICON_TINT_*`, `LAYOUT_*_CURRENT_STOPPED` | `script_constants.tsv` (an explicit row wins over every generic rule; the list menus are Emerald's scrollable multichoice `SCROLL_MULTI_*`, the Kanto badge names `STDSTRING_KANTO_*_BADGE` are in `src/script_menu.c`) | |
+| a flag / var only the engine's C code uses (`VAR_MAGIKARP_SIZE_RECORD`) | `VAR_KANTO_X`, allocated like the scripts' ids | `engine_ids.tsv` (PS-105) |
 | `HELPCONTEXT_*`, `FAMECHECKER_*`, `FCPICKSTATE_*`, `QL_*` | `0` (their shims ignore them) | |
 | text: `‥`, `{FONT_MALE}`, `{FONT_FEMALE}` | `⋯`, dropped, dropped | `text.tsv`; every other character and `{PLACEHOLDER}` must be in our `charmap.txt` |
 
@@ -288,13 +297,35 @@ Engine side (PS-100): graphics ids are u16 (`struct ObjectEvent` / `ObjectEventT
 `{RIVAL}` and the bedroom PC shutdown script come from the region table too. Specials are listed in
 `data/specials.inc` after the `PS-100` comment; `make checkspecials` covers them.
 
+Engine side (PS-105, every hook `// PS-105:`): the elevators (`src/kanto_specials.c`: pokefirered's floor
+window, floor table keyed by `gSaveBlock1Ptr->dynamicWarp`, camera shake and window lights with its
+`METATILE_KantoSilphCo_ElevatorWindow_*`; the Silph Co. floor list is Emerald's scrollable multichoice
+`SCROLL_MULTI_KANTO_SILPHCO_FLOORS`, `field_specials.c`); the Strength boulder holes and switches
+(`field_control_avatar.c` `HandleBoulderFallThroughHole` / `HandleBoulderActivateVictoryRoadSwitch`, called
+from `field_player_avatar.c` when a push ends; `MB_STRENGTH_BUTTON` is a real behaviour now,
+`behaviors.tsv`); Bill's teleporter animation; the Pokémon League lighting (its palettes copied to
+`graphics/kanto_field_specials/`); the Kanto Hall of Fame (`KantoEnterHallOfFame`: `FLAG_KANTO_SYS_GAME_CLEAR`,
+then Emerald's Hall of Fame screen and credits); the Marowak battle as a plain scripted wild battle
+(`battle_setup.c`) and the Kanto legendaries in `BattleSetup_StartLegendaryBattle`; the diploma names the
+region (`diploma.c`); the Magikarp size record (`pokemon_size_record.c`, `VAR_KANTO_MAGIKARP_SIZE_RECORD`);
+the smiley emote and the photo flash field effects (`FLDEFF_SMILEY_FACE_ICON`, `FLDEFF_PHOTO_FLASH`;
+pokefirered's emoticon sheet copied to `graphics/field_effects/pics/kanto_emoticons.png`).
+
 Outputs owned by the run (regenerated, never edited by hand): the event arrays and `scripts.inc` of
 the maps in the list, `data/scripts/kanto_shared.inc`, `src/data/object_events/kanto/*.h`,
 `graphics/object_events/pics/kanto/`, `graphics/object_events/palettes/kanto_*.pal`,
-`src/data/kanto_trainers.h`, `src/data/kanto_trainer_parties.h`, `graphics/kanto_oak_speech/`, the `KANTO_EVENTS` marker blocks of
-`include/constants/{flags,vars,opponents,event_objects,metatile_labels}.h`, and the allocation tables
+`src/data/kanto_trainers.h`, `src/data/kanto_trainer_parties.h`, `graphics/kanto_oak_speech/`,
+`src/data/kanto_multichoice.h`, `src/data/kanto_multichoice_table.h`, `src/data/kanto_ingame_trades.h`,
+`src/data/kanto_ingame_trade_mail.h`, `graphics/kanto_field_specials/`, `graphics/field_effects/pics/kanto_emoticons.png`,
+the `KANTO_EVENTS` marker blocks of
+`include/constants/{flags,vars,opponents,event_objects,metatile_labels,script_menu,trade}.h`, and the allocation tables
 `kanto_ids.tsv` / `kanto_sprites.tsv` (committed: a re-run never renumbers an id a save may hold).
 
+Running without `--events` needs `--allow-unknown` since PS-102 (the Vermilion sailor in `extras/` wears a
+pokefirered sprite, which only `--events` imports); it then leaves the event outputs as they are and writes
+the maps as PS-095/096 did.
+
 `measure_events.pl --frlg <dir> --maps <list>` prints the numbers behind the PS-100 decisions for any
-map list: object events by kind and sprite, bg / coord events, flags, vars, specials, macros,
-trainers (classes, pics, music), items, songs, text placeholders and charmap differences.
+map list: object events by kind and sprite, bg / coord events, flags, vars, specials, macros
+(pokefirered's map-local `.macro`s are listed apart, PS-105), trainers (classes, pics, music), items,
+songs, text placeholders and charmap differences.

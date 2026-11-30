@@ -91,7 +91,8 @@ STATIC_ASSERT(sizeof(struct Berry2) == 0x28, Berry2Size);
 STATIC_ASSERT(offsetof(struct Berry, description1) == 0x10 && offsetof(struct Berry2, description1) == 0x10, BerryDescriptionSlots);
 STATIC_ASSERT(sizeof(struct EnigmaBerry) == 0x40, EnigmaBerrySize);
 STATIC_ASSERT(offsetof(struct SaveBlock1, enigmaBerry) == 0x46D0, EnigmaBerryOffset);
-STATIC_ASSERT(sizeof(struct SaveBlock1) == 0x5270, SaveBlock1Size);
+STATIC_ASSERT(sizeof(struct SaveBlock1) == 0x5300, SaveBlock1Size); // PS-105: kantoRoute5DayCareMon + 4 pad bytes appended (save format 5 grew 2026-11-29, user ruling; docs/save-format.md)
+STATIC_ASSERT(sizeof(struct DaycareMon) == 0x8C && offsetof(struct SaveBlock1, kantoRoute5DayCareMon) == 0x5270, KantoRoute5DayCareSlot);
 STATIC_ASSERT(sizeof(struct SaveBlock2) == 0xF38, SaveBlock2Size); // PS-104: startRegion + rivalName + 3 pad bytes appended (save format 5)
 STATIC_ASSERT(offsetof(struct SaveBlock2, startRegion) == 0xF2C && offsetof(struct SaveBlock2, rivalName) == 0xF2D, SaveBlock2NewGameFields);
 STATIC_ASSERT(sizeof(struct PokemonStorage) == 0x83D0, PokemonStorageSize);

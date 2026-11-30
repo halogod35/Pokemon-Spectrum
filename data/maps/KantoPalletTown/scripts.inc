@@ -270,7 +270,7 @@ KantoPalletTown_Movement_OakEnterRight::
 	walk_up
 	step_end
 
-	.macro walk_to_lab
+	.macro KantoPalletTown_walk_to_lab
 	walk_left
 	walk_down
 	walk_down
@@ -291,7 +291,7 @@ KantoPalletTown_Movement_OakEnterRight::
 
 KantoPalletTown_Movement_OakWalkToLabLeft::
 	walk_down
-	walk_to_lab
+	KantoPalletTown_walk_to_lab
 	walk_right
 	walk_in_place_faster_up
 	step_end
@@ -299,7 +299,7 @@ KantoPalletTown_Movement_OakWalkToLabLeft::
 KantoPalletTown_Movement_OakWalkToLabRight::
 	walk_down
 	walk_left
-	walk_to_lab
+	KantoPalletTown_walk_to_lab
 	walk_right
 	walk_in_place_faster_up
 	step_end
@@ -312,14 +312,14 @@ KantoPalletTown_Movement_OakEnterLab::
 KantoPalletTown_Movement_PlayerWalkToLabLeft::
 	walk_down
 	walk_down
-	walk_to_lab
+	KantoPalletTown_walk_to_lab
 	step_end
 
 KantoPalletTown_Movement_PlayerWalkToLabRight::
 	walk_down
 	walk_down
 	walk_left
-	walk_to_lab
+	KantoPalletTown_walk_to_lab
 	step_end
 
 KantoPalletTown_Movement_PlayerEnterLab::

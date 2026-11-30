@@ -2,8 +2,6 @@
 # under the same name needs no row; FLAG_/VAR_/TRAINER_/LOCALID_/OBJ_EVENT_GFX_/MAP_/HEAL_LOCATION_/LAYOUT_/METATILE_/
 # MUS_/SE_/ITEM_TMxx_*/MOVETUTOR_* follow fixed rules in KantoEvents.pm; HELPCONTEXT_*, FAMECHECKER_*, FCPICKSTATE_*
 # and QL_* become 0 (their shims ignore them). Columns: FRLG name, our name, note.
-MULTICHOICE_YES_NO	MULTI_KANTO_YES_NO	src/data/script_menu.h (PS-100): YES / NO, Emerald has no plain yes-no multichoice
-MULTICHOICE_TRAINER_SCHOOL_WHITEBOARD	MULTI_KANTO_TRAINER_SCHOOL_WHITEBOARD	src/data/script_menu.h (PS-100): SLP / PSN / PAR / BRN / FRZ / EXIT, the Viridian school blackboard
 MULTICHOICE_SINGLE_DOUBLE_MULTI_INFO_EXIT	MULTI_BATTLE_MODE	the same five entries (SINGLE / DOUBLE / MULTI BATTLE, INFO, EXIT)
 SCR_MENU_CANCEL	MULTI_B_PRESSED	127 in both
 POCKET_TM_CASE	POCKET_TM_HM	pokefirered's TM Case is Emerald's TM/HM pocket
@@ -13,3 +11,43 @@ STDSTRING_KEY_ITEMS_POCKET	STDSTRING_KEYITEMS
 STDSTRING_POKEBALLS_POCKET	STDSTRING_POKEBALLS	
 STDSTRING_TM_CASE	STDSTRING_TMHMS	
 STDSTRING_BERRY_POUCH	STDSTRING_BERRIES	
+# PS-105: pokefirered's MULTICHOICE_* lists are imported as MULTI_KANTO_* by the converter (src/data/kanto_multichoice.h) unless a row
+# here names an Emerald list of the same meaning (MULTI_BATTLE_MODE above). INGAME_TRADE_* likewise become INGAME_TRADE_KANTO_*.
+LISTMENU_BADGES	SCROLL_MULTI_KANTO_BADGES	pokefirered's script list menus are Emerald's scrollable multichoice (specials.tsv ListMenu); the Kanto badge list is added to field_specials.c (kept open between selections, as there)
+LISTMENU_SILPHCO_FLOORS	SCROLL_MULTI_KANTO_SILPHCO_FLOORS	11F .. 1F, EXIT; opens on the current floor (KantoInitElevatorFloorSelectMenuPos)
+LISTMENU_BERRY_POWDER	SCROLL_MULTI_BERRY_POWDER_VENDOR	Emerald's own berry powder vendor list: the same eleven items in the same order, then EXIT
+STDSTRING_BOULDER_BADGE	STDSTRING_KANTO_BOULDER_BADGE	the Cerulean badge guy's "{STR_VAR_1}" (src/script_menu.c gStdStrings, pokefirered's gText_BoulderBadge texts)
+STDSTRING_CASCADE_BADGE	STDSTRING_KANTO_CASCADE_BADGE
+STDSTRING_THUNDER_BADGE	STDSTRING_KANTO_THUNDER_BADGE
+STDSTRING_RAINBOW_BADGE	STDSTRING_KANTO_RAINBOW_BADGE
+STDSTRING_SOUL_BADGE	STDSTRING_KANTO_SOUL_BADGE
+STDSTRING_MARSH_BADGE	STDSTRING_KANTO_MARSH_BADGE
+STDSTRING_VOLCANO_BADGE	STDSTRING_KANTO_VOLCANO_BADGE
+STDSTRING_EARTH_BADGE	STDSTRING_KANTO_EARTH_BADGE
+LAYOUT_SEAFOAM_ISLANDS_B3F_CURRENT_STOPPED	LAYOUT_KANTO_SEAFOAM_ISLANDS_B3F	the Seafoam current is plain water here (PS-096, behaviors.tsv MB_FAST_WATER), so the "current stopped" layout IS the map's layout: setmaplayoutindex changes nothing
+LAYOUT_SEAFOAM_ISLANDS_B4F_CURRENT_STOPPED	LAYOUT_KANTO_SEAFOAM_ISLANDS_B4F	see above
+SEAGALLOP_VERMILION_CITY	0	Seagallop ferry destinations (Sevii Islands, not imported): pokefirered's values, only compared by the stubbed seagallop scripts
+SEAGALLOP_ONE_ISLAND	1
+SEAGALLOP_TWO_ISLAND	2
+SEAGALLOP_THREE_ISLAND	3
+SEAGALLOP_FOUR_ISLAND	4
+SEAGALLOP_FIVE_ISLAND	5
+SEAGALLOP_SIX_ISLAND	6
+SEAGALLOP_SEVEN_ISLAND	7
+SEAGALLOP_CINNABAR_ISLAND	8
+SEAGALLOP_NAVEL_ROCK	9
+SEAGALLOP_BIRTH_ISLAND	10
+SEAGALLOP_MORE	254
+FANCLUB_MEMBER1	0	Trainer Fan Club members (the stubbed specials ignore them): pokefirered's values
+FANCLUB_MEMBER2	1
+FANCLUB_MEMBER3	2
+FANCLUB_MEMBER4	3
+FANCLUB_MEMBER5	4
+FANCLUB_MEMBER6	5
+FANCLUB_MEMBER7	6
+FANCLUB_MEMBER8	7
+NUM_TRAINER_FAN_CLUB_MEMBERS	8
+MON_ICON_TINT_NORMAL	0	the Celadon photo booth's print types (UpdateTrainerCardPhotoIcons is a stub): pokefirered's values
+MON_ICON_TINT_BLACK	1
+MON_ICON_TINT_PINK	2
+MON_ICON_TINT_SEPIA	3

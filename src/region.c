@@ -103,6 +103,7 @@ static const struct RegionInfo sRegions[REGIONS_COUNT] =
         .newGameMap = MAP_KANTO_PALLET_TOWN_PLAYERS_HOUSE_2F, // PS-104: pokefirered's WarpToPlayersRoom (6, 6)
         .newGameX = 6,
         .newGameY = 6,
+        .newGameStartsClock = TRUE,                           // PS-105: day/night, berries and daily events from the first frame (user ruling 2026-11-30)
     },
 };
 
