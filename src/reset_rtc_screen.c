@@ -699,6 +699,7 @@ static void Task_ResetRtcScreen(u8 taskId)
                     gLocalTime.seconds);
                 gSaveBlock2Ptr->lastBerryTreeUpdate = gLocalTime;
                 VarSet(VAR_DAYS, gLocalTime.days);
+                FlagSet(FLAG_SYS_CLOCK_SET); // PS-105: setting the time also starts the clock (day/night, berries, daily events) on a save that never set it (a Kanto game from before its new game started the clock)
                 DisableResetRTC();
                 ShowMessage(gText_ClockHasBeenReset);
                 tState = MAINSTATE_SAVE;
