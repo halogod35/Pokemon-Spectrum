@@ -69,6 +69,7 @@ static const struct RegionInfo sRegions[REGIONS_COUNT] =
         .objectPaletteSet = OBJ_PAL_SET_HOENN, // PS-100
         .getRivalName = NULL,                  // PS-100: May / Brendan
         .bedroomPcOffScript = NULL,            // PS-100: Littleroot's scripts
+        .bedroomPcDecoration = TRUE,           // PS-108: the Littleroot bedroom is decorated from its PC
         .newGameDescription = sText_NewGameDescription_Hoenn, // PS-104
         .startNewGameIntro = MainMenu_StartBirchSpeech,       // PS-104: Birch's speech, unchanged
         .newGameScript = EventScript_ResetAllMapFlags,        // PS-104: was NewGameInitData's own call

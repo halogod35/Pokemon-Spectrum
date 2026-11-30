@@ -179,6 +179,7 @@ static void ItemStorage_PrintMenuItem(u8, u32, u8);
 
 static EWRAM_DATA const u8 *sTopMenuOptionOrder = NULL;
 static EWRAM_DATA u8 sTopMenuNumOptions = 0;
+static EWRAM_DATA bool8 sIsBedroomPC = FALSE; // PS-108: the turn-off script is the bedroom's; the option count no longer tells (a Kanto bedroom PC has three options)
 EWRAM_DATA struct PlayerPCItemPageStruct gPlayerPCItemPageInfo = {};
 static EWRAM_DATA struct ItemStorageMenu *sItemStorageMenu = NULL;
 
@@ -373,13 +374,23 @@ void NewGameInitPCItems(void)
 
 void BedroomPC(void)
 {
-    sTopMenuOptionOrder = sBedroomPC_OptionOrder;
-    sTopMenuNumOptions = NUM_BEDROOM_PC_OPTIONS;
+    sIsBedroomPC = TRUE;
+    if (GetRegionInfo(GetCurrentRegion())->bedroomPcDecoration)
+    {
+        sTopMenuOptionOrder = sBedroomPC_OptionOrder;
+        sTopMenuNumOptions = NUM_BEDROOM_PC_OPTIONS;
+    }
+    else // PS-108 (BUG-026): no DECORATION outside the Littleroot bedroom (FRLG's bedroom PC; the decoration slots are the Littleroot room's)
+    {
+        sTopMenuOptionOrder = sPlayerPC_OptionOrder;
+        sTopMenuNumOptions = NUM_PLAYER_PC_OPTIONS;
+    }
     DisplayItemMessageOnField(CreateTask(TaskDummy, 0), gText_WhatWouldYouLike, InitPlayerPCMenu);
 }
 
 void PlayerPC(void)
 {
+    sIsBedroomPC = FALSE; // PS-108
     sTopMenuOptionOrder = sPlayerPC_OptionOrder;
     sTopMenuNumOptions = NUM_PLAYER_PC_OPTIONS;
     DisplayItemMessageOnField(CreateTask(TaskDummy, 0), gText_WhatWouldYouLike, InitPlayerPCMenu);
@@ -492,7 +503,7 @@ static void PlayerPC_Decoration(u8 taskId)
 
 static void PlayerPC_TurnOff(u8 taskId)
 {
-    if (sTopMenuNumOptions == NUM_BEDROOM_PC_OPTIONS) // Flimsy way to determine if Bedroom PC is in use
+    if (sIsBedroomPC) // PS-108: was "sTopMenuNumOptions == NUM_BEDROOM_PC_OPTIONS" (flimsy, and wrong for a three-option bedroom PC)
     {
         if (GetRegionInfo(GetCurrentRegion())->bedroomPcOffScript != NULL) // PS-100: Kanto's bedroom PC turns off with its own script
             ScriptContext_SetupScript(GetRegionInfo(GetCurrentRegion())->bedroomPcOffScript);
