@@ -31,4 +31,10 @@ bool8 NameHasGenderSymbol(const u8 *name, u8 genderRatio);
 void ShowDaycareLevelMenu(void);
 void ChooseSendDaycareMon(void);
 
+// PS-105: the Kanto Route 5 Day Care (src/kanto_specials.c; one DaycareMon of its own, SaveBlock1.kantoRoute5DayCareMon)
+void StorePokemonInDaycare(struct Pokemon *mon, struct DaycareMon *daycareMon);
+u16 TakeSelectedPokemonFromDaycare(struct DaycareMon *daycareMon);
+u8 GetNumLevelsGainedForDaycareMon(struct DaycareMon *daycareMon);
+u32 PrepareDaycareCostStringForSelectedMon(struct DaycareMon *daycareMon);
+
 #endif // GUARD_DAYCARE_H

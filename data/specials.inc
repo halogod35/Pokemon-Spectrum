@@ -580,3 +580,9 @@ gSpecials::
 	def_special KantoCompareMagikarpSize @ src/pokemon_size_record.c
 	def_special KantoGetMagikarpSizeRecordInfo @ src/pokemon_size_record.c
 	def_special KantoStartMarowakBattle @ src/battle_setup.c
+	@ PS-105 round 2: the Route 5 Day Care (user ruling 2026-11-29: a save slot appended within save format 5)
+	def_special KantoPutMonInRoute5Daycare
+	def_special KantoGetCostToWithdrawRoute5DaycareMon
+	def_special KantoIsThereMonInRoute5Daycare
+	def_special KantoGetNumLevelsGainedForRoute5DaycareMon
+	def_special KantoTakePokemonFromRoute5Daycare

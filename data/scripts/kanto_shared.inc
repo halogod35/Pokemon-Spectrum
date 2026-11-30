@@ -45,10 +45,10 @@ KantoRoute5_PokemonDayCare_EventScript_DaycareMan::
 	lock
 	faceplayer
 	showmoneybox 0, 0
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoIsThereMonInRoute5Daycare
 	goto_if_eq VAR_RESULT, TRUE, KantoRoute5_PokemonDayCare_EventScript_CheckOnMon
 	msgbox KantoRoute5_PokemonDayCare_Text_WantMeToRaiseMon, MSGBOX_YESNO
-	goto_if_eq VAR_RESULT, YES, KantoRoute5_PokemonDayCare_EventScript_ComeAgain @ line_patches.tsv (PS-102): PS-105: the Route 5 Day Care stores its Pokémon in a save field pokefirered has and this save (format 5) does not; a YES must not hand a Pokémon to a stubbed PutMonInRoute5Daycare, so the man answers "Come anytime you like" instead (PS-107: the save field)
+	goto_if_eq VAR_RESULT, YES, KantoRoute5_PokemonDayCare_EventScript_TryGiveMon
 	msgbox KantoRoute5_PokemonDayCare_Text_ComeAgain
 	goto KantoRoute5_PokemonDayCare_EventScript_CloseMoneyBox
 	end
@@ -71,7 +71,7 @@ KantoRoute5_PokemonDayCare_EventScript_TryGiveMon::
 	playmoncry VAR_0x8005, CRY_MODE_NORMAL
 	msgbox KantoRoute5_PokemonDayCare_Text_ComeSeeMeInAWhile
 	waitmoncry
-	special KantoStub_Nop
+	special KantoPutMonInRoute5Daycare
 	incrementgamestat GAME_STAT_USED_DAYCARE
 	goto KantoRoute5_PokemonDayCare_EventScript_CloseMoneyBox
 	end
@@ -93,10 +93,10 @@ KantoRoute5_PokemonDayCare_EventScript_OnlyOneAliveMonInParty::
 
 KantoRoute5_PokemonDayCare_EventScript_CheckOnMon::
 	setvar VAR_0x8004, 0
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoGetNumLevelsGainedForRoute5DaycareMon
 	call_if_ne VAR_RESULT, 0, KantoRoute5_PokemonDayCare_EventScript_MonHasGrownByXLevels
 	call_if_eq VAR_RESULT, 0, KantoRoute5_PokemonDayCare_EventScript_NotEnoughTime
-	special KantoStub_Nop
+	special KantoGetCostToWithdrawRoute5DaycareMon
 	msgbox KantoRoute5_PokemonDayCare_Text_OweMeXForMonsReturn, MSGBOX_YESNO
 	goto_if_eq VAR_RESULT, YES, KantoRoute5_PokemonDayCare_EventScript_TryRetrieveMon
 	goto KantoRoute5_PokemonDayCare_EventScript_ComeAgain
@@ -121,7 +121,7 @@ KantoRoute5_PokemonDayCare_EventScript_TryRetrieveMon::
 
 KantoRoute5_PokemonDayCare_EventScript_RetrieveMon::
 	setvar VAR_0x8004, 0
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoTakePokemonFromRoute5Daycare
 	special SubtractMoneyFromVar0x8005
 	updatemoneybox
 	copyvar VAR_0x8008, VAR_RESULT

@@ -157,7 +157,10 @@ static s8 Daycare_FindEmptySpot(struct DayCare *daycare)
     return -1;
 }
 
-static void StorePokemonInDaycare(struct Pokemon *mon, struct DaycareMon *daycareMon)
+// PS-105: StorePokemonInDaycare, TakeSelectedPokemonFromDaycare, GetNumLevelsGainedForDaycareMon and
+// PrepareDaycareCostStringForSelectedMon are public: the Kanto Route 5 Day Care (src/kanto_specials.c) keeps one
+// Pokémon in a DaycareMon of its own (SaveBlock1.kantoRoute5DayCareMon) and raises, prices and returns it with them.
+void StorePokemonInDaycare(struct Pokemon *mon, struct DaycareMon *daycareMon)
 {
     if (MonHasMail(mon))
     {
@@ -240,7 +243,7 @@ static void ApplyDaycareExperience(struct Pokemon *mon)
     CalculateMonStats(mon);
 }
 
-static u16 TakeSelectedPokemonFromDaycare(struct DaycareMon *daycareMon)
+u16 TakeSelectedPokemonFromDaycare(struct DaycareMon *daycareMon) // PS-105: public, see StorePokemonInDaycare
 {
     u16 species;
     u32 experience;
@@ -302,7 +305,7 @@ static u8 GetNumLevelsGainedFromSteps(struct DaycareMon *daycareMon)
     return levelAfter - levelBefore;
 }
 
-static u8 GetNumLevelsGainedForDaycareMon(struct DaycareMon *daycareMon)
+u8 GetNumLevelsGainedForDaycareMon(struct DaycareMon *daycareMon) // PS-105: public, see StorePokemonInDaycare
 {
     u8 numLevelsGained = GetNumLevelsGainedFromSteps(daycareMon);
     ConvertIntToDecimalStringN(gStringVar2, numLevelsGained, STR_CONV_MODE_LEFT_ALIGN, 2);
@@ -310,7 +313,7 @@ static u8 GetNumLevelsGainedForDaycareMon(struct DaycareMon *daycareMon)
     return numLevelsGained;
 }
 
-static u32 PrepareDaycareCostStringForSelectedMon(struct DaycareMon *daycareMon)
+u32 PrepareDaycareCostStringForSelectedMon(struct DaycareMon *daycareMon) // PS-105: public, see StorePokemonInDaycare
 {
     u32 cost;
 

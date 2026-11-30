@@ -84,10 +84,10 @@ GetSeagallopNumber	stub:KantoStub_False	the ferry's number in "All aboard SEAGAL
 DoSSAnneDepartureCutscene	stubwait:KantoStub_Resume	the S.S. Anne sailing away (ss_anne.c, PS-107): the ship object is removed and the player walks off the pier as in pokefirered, without the sailing animation
 DoCredits	stubwait:KantoStub_Resume	pokefirered's credits (PS-107); only reached by its own post-Hall-of-Fame scene, which Emerald's Hall of Fame does not start (see EnterHallOfFame)
 # PS-105, found by the shared scripts of the full run
-IsThereMonInRoute5Daycare	stub:KantoStub_False	the Route 5 Day Care keeps one Pokémon in a save field of its own (pokefirered's route5DayCareMon); the save format stays 5 here, so the Day Care takes nothing: the man asks, and a YES is answered with "Come anytime you like" (line_patches.tsv). PS-107 (a save field)
-PutMonInRoute5Daycare	stub:KantoStub_Nop	unreachable (see IsThereMonInRoute5Daycare)
-GetNumLevelsGainedForRoute5DaycareMon	stub:KantoStub_False	unreachable
-GetCostToWithdrawRoute5DaycareMon	stub:KantoStub_Nop	unreachable
-TakePokemonFromRoute5Daycare	stub:KantoStub_False	unreachable
+IsThereMonInRoute5Daycare	port:KantoIsThereMonInRoute5Daycare	the Route 5 Day Care keeps one Pokémon in a save slot of its own (pokefirered's route5DayCareMon): SaveBlock1.kantoRoute5DayCareMon, appended within save format 5 (user ruling 2026-11-29, round 2; stubs + a line patch in round 1)
+PutMonInRoute5Daycare	port:KantoPutMonInRoute5Daycare	Emerald's StorePokemonInDaycare on that slot
+GetNumLevelsGainedForRoute5DaycareMon	port:KantoGetNumLevelsGainedForRoute5DaycareMon	Emerald's GetNumLevelsGainedForDaycareMon on that slot (the steps are counted by Kanto_UpdateStepCounters)
+GetCostToWithdrawRoute5DaycareMon	port:KantoGetCostToWithdrawRoute5DaycareMon	Emerald's PrepareDaycareCostStringForSelectedMon (100 + 100 per level, VAR_0x8005)
+TakePokemonFromRoute5Daycare	port:KantoTakePokemonFromRoute5Daycare	Emerald's TakeSelectedPokemonFromDaycare on that slot
 ShowEasyChatMessage	=ShowEasyChatProfile	the questionnaire's saved profile (VAR_0x8004 0: the easy chat profile), the same function under Emerald's name
 UpdateTrainerCardPhotoIcons	stub:KantoStub_Nop	the Celadon Game Corner photo booth prints the party onto FRLG's trainer card back; Emerald's trainer card has no photo (the booth takes the money, flashes and says the print is ready: PS-107 / PS-106 trainer card)

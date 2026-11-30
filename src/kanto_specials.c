@@ -5,6 +5,7 @@
 // marked `// PS-100:` with the FRLG name. Every special returns a 16- or 32-bit type (PS-090, make checkspecials).
 #include "global.h"
 #include "credits.h" // PS-105: gHasHallOfFameRecords (KantoEnterHallOfFame)
+#include "daycare.h" // PS-105: the Route 5 Day Care uses Emerald's Day Care helpers
 #include "event_data.h"
 #include "fieldmap.h"
 #include "field_camera.h"
@@ -16,6 +17,7 @@
 #include "menu.h" // PS-105: the elevator floor window
 #include "overworld.h" // PS-105: music, the continue warp
 #include "palette.h" // PS-105: the Pokémon League lighting
+#include "party_menu.h" // PS-105: GetCursorSelectionMonId (the Route 5 Day Care)
 #include "pokedex.h"
 #include "pokemon.h"
 #include "random.h" // PS-105
@@ -193,12 +195,59 @@ void Kanto_UpdateStepCounters(void)
 
     if (count < KANTO_MASSAGE_COOLDOWN_STEPS)
         VarSet(VAR_KANTO_MASSAGE_COOLDOWN_STEP_COUNTER, count + 1);
+
+    // PS-105: pokefirered's ShouldEggHatch (daycare.c) counts the Route 5 Day Care Pokémon's steps here, one
+    // experience point each (TakeSelectedPokemonFromDaycare adds them when it is taken back).
+    if (GetBoxMonData(&gSaveBlock1Ptr->kantoRoute5DayCareMon.mon, MON_DATA_SANITY_HAS_SPECIES))
+        gSaveBlock1Ptr->kantoRoute5DayCareMon.steps++;
 }
 
 // =======================================================================================================
 // PS-105: the rest of Kanto (every map of maps_ps095.txt). Each port is rewritten from the pokefirered
 // function named in its comment; what has no port is a stub above (specials.tsv says which).
 // =======================================================================================================
+
+// --- The Route 5 Day Care -------------------------------------------------------------------------------
+
+// PS-105 (user ruling 2026-11-29): pokefirered's Route 5 Day Care (daycare.c: PutMonInRoute5Daycare,
+// GetCostToWithdrawRoute5DaycareMon, IsThereMonInRoute5Daycare, GetNumLevelsGainedForRoute5DaycareMon,
+// TakePokemonFromRoute5Daycare): one Pokémon, no breeding, in a slot of its own appended to SaveBlock1
+// (kantoRoute5DayCareMon; save format 5 grew for it, docs/save-format.md). Storing, the steps-to-experience
+// maths, the cost (100 + 100 per level gained) and the retrieval are Emerald's own Day Care helpers
+// (daycare.c, public since PS-105); the steps are counted by Kanto_UpdateStepCounters() above. A new game
+// clears the slot with the rest of SaveBlock1 (ClearSav1), as pokefirered's does.
+
+void KantoPutMonInRoute5Daycare(void)
+{
+    u8 monId = GetCursorSelectionMonId();
+
+    if (monId >= PARTY_SIZE) // the script already sends a cancelled menu to "Come again"; never store past the party
+        return;
+    StorePokemonInDaycare(&gPlayerParty[monId], &gSaveBlock1Ptr->kantoRoute5DayCareMon);
+}
+
+// To VAR_0x8005 and gStringVar2 (the Pokémon's nickname to gStringVar1), as pokefirered's GetDaycareCostForSelectedMon.
+void KantoGetCostToWithdrawRoute5DaycareMon(void)
+{
+    gSpecialVar_0x8005 = PrepareDaycareCostStringForSelectedMon(&gSaveBlock1Ptr->kantoRoute5DayCareMon);
+}
+
+u16 KantoIsThereMonInRoute5Daycare(void)
+{
+    return GetBoxMonData(&gSaveBlock1Ptr->kantoRoute5DayCareMon.mon, MON_DATA_SPECIES) != SPECIES_NONE;
+}
+
+// The levels gained to VAR_RESULT and gStringVar2, the nickname to gStringVar1.
+u16 KantoGetNumLevelsGainedForRoute5DaycareMon(void)
+{
+    return GetNumLevelsGainedForDaycareMon(&gSaveBlock1Ptr->kantoRoute5DayCareMon);
+}
+
+// Returns the species; the Pokémon goes to the last party slot (the script checks for room first).
+u16 KantoTakePokemonFromRoute5Daycare(void)
+{
+    return TakeSelectedPokemonFromDaycare(&gSaveBlock1Ptr->kantoRoute5DayCareMon);
+}
 
 // --- Pokédex and party queries ------------------------------------------------------------------------
 
