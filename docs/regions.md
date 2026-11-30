@@ -1,4 +1,4 @@
-| NPC sprites, rival, bedroom PC (PS-100) | `RegionInfo.objectPaletteSet`, `getRivalName`, `bedroomPcOffScript`, `bedroomPcDecoration` | The NPC palette set the region's sprites were drawn for; the name `{RIVAL}` expands to (NULL: May / Brendan by gender; Kanto: `Kanto_GetRivalName`, the name entered in Oak's speech, `gSaveBlock2Ptr->rivalName`); the script the bedroom PC runs when turned off; whether the bedroom PC offers DECORATION (PS-108: Hoenn only, the Littleroot bedroom's dolls and cushions; Kanto's is FRLG's three-option PC). |
+| NPC sprites, rival, bedroom PC (PS-100) | `RegionInfo.objectPaletteSet`, `getRivalName`, `bedroomPcOffScript` | The NPC palette set the region's sprites were drawn for; the name `{RIVAL}` expands to (NULL: May / Brendan by gender; Kanto: `Kanto_GetRivalName`, the name entered in Oak's speech, `gSaveBlock2Ptr->rivalName`); the script the bedroom PC runs when turned off. |
 | New game (PS-104) | `RegionInfo.newGameDescription`, `startNewGameIntro`, `newGameScript`, `newGameFieldCallback`, `newGameMap/X/Y` | NEW GAME opens a region chooser (`src/main_menu.c`): one entry per region with a `startNewGameIntro` (Hoenn: `MainMenu_StartBirchSpeech`, Kanto: `Kanto_StartNewGameOakSpeech` in `src/kanto_oak_speech.c`), with the description as second line. The choice is saved as `gSaveBlock2Ptr->startRegion` (save format 5). `NewGameInitData()` warps to the start region's `newGameMap` and runs **every** region's `newGameScript` (Hoenn's `EventScript_ResetAllMapFlags`, Kanto's generated `KantoEventScript_ResetAllMapFlags`), so a player who sails to another region later finds its hide flags and scene vars at new-game defaults; `CB2_NewGame` uses the start region's field callback (Hoenn: the truck; NULL: a plain fade from black). |
 # Regions (PS-071)
 
@@ -67,7 +67,7 @@ hold a section id above 0xFF. Rule (`GetMetLocationForMapSec`, `region.c`):
 8. **Table entry.** `src/region.c` `sRegions[REGION_<NAME>]`: name (up to 10 characters fit
    the Fly window line), `mapSecStart`/`mapSecEnd`, `metLocation` (next free alias:
    `METLOC_REGION_START + n`), layout, graphics, Fly spots, `hasPokenavMap`, `popupTheme`,
-   `firstBadgeFlag`, `objectPaletteSet`, `getRivalName`, `bedroomPcOffScript`, `bedroomPcDecoration`; to start a game there (PS-104):
+   `firstBadgeFlag`, `objectPaletteSet`, `getRivalName`, `bedroomPcOffScript`; to start a game there (PS-104):
    `newGameDescription`, `startNewGameIntro` (the professor's speech, ending in `CB2_NewGame`), `newGameScript`
    (its new-game flags / vars, run for every region on every new game), `newGameFieldCallback`, `newGameMap/X/Y`;
    a third startable region also needs a third window in `src/main_menu.c` (`REGION_MENU_MAX_ENTRIES`).

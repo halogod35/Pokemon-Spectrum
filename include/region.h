@@ -37,7 +37,6 @@ struct RegionInfo
     u8 objectPaletteSet;                           // PS-100: OBJ_PAL_SET_* the region's NPC sprites were drawn for (event_object_movement.c loads it into the NPC palette slots on map load)
     const u8 *(*getRivalName)(void);               // PS-100/PS-104: the name {RIVAL} expands to in this region's text (Kanto: the saved rival name, Kanto_GetRivalName); NULL: Emerald's rule (May / Brendan by player gender)
     const u8 *bedroomPcOffScript;                  // PS-100: the script the bedroom PC runs when it is turned off in this region; NULL: Hoenn's Littleroot scripts
-    bool8 bedroomPcDecoration;                     // PS-108: the bedroom PC offers DECORATION (Hoenn: dolls and cushions in the Littleroot bedroom, SaveBlock1.playerRoomDecorations); FALSE: ITEM STORAGE, MAILBOX, TURN OFF, as FRLG's bedroom PC (BUG-026)
     // PS-104: NEW GAME. A region with a startNewGameIntro is offered by the main menu's region chooser; the choice is saved as
     // gSaveBlock2Ptr->startRegion. NewGameInitData() warps to the start region's newGameMap and runs EVERY region's newGameScript
     // (the default flags / vars a region expects, so a player who sails to another region later finds it in its new-game state).
