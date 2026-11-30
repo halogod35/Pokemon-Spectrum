@@ -47,6 +47,7 @@ struct RegionInfo
     u16 newGameMap;                                // MAP_* the player appears on when this is the start region ...
     s16 newGameX;                                  // ... and where (-1, -1: the map's default position, like Hoenn's truck)
     s16 newGameY;
+    bool8 newGameStartsClock;                      // PS-105: TRUE: a new game started here sets the game clock to the computer's time (Kanto: FRLG has no clock and no wall clock scene); FALSE: the region's own story sets it (Hoenn: the bedroom wall clock)
 };
 
 // PS-100: NPC object palette sets (slots PALSLOT_NPC_1..4 and their reflections), see InitObjectEventPalettes()

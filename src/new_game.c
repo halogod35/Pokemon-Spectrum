@@ -45,6 +45,7 @@
 #include "mystery_gift.h"
 #include "union_room_chat.h"
 #include "region.h" // PS-104
+#include "clock.h" // PS-105: StartClockAtComputerTime
 #include "constants/items.h"
 
 static void ClearFrontierRecord(void);
@@ -233,6 +234,8 @@ void NewGameInitData(void)
         if (GetRegionInfo(i)->newGameScript != NULL)
             RunScriptImmediately(GetRegionInfo(i)->newGameScript);
     }
+    if (GetRegionInfo(gSaveBlock2Ptr->startRegion)->newGameStartsClock)
+        StartClockAtComputerTime(); // PS-105: after InitEventData and the new-game scripts, which clear FLAG_SYS_CLOCK_SET
     ResetMiniGamesRecords();
     InitUnionRoomChatRegisteredTexts();
     InitLilycoveLady();

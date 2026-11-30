@@ -23,6 +23,20 @@ static void InitTimeBasedEvents(void)
     VarSet(VAR_DAYS, gLocalTime.days);
 }
 
+// PS-105: what confirming the bedroom wall clock at the computer's time does (Task_SetClock_Confirmed, then
+// ReturnFromStartWallClock), without the screen: a new game in a region whose story has no wall clock (RegionInfo.newGameStartsClock).
+// The offset is cleared first so the time read is the computer's own, not one left by an earlier game in this save file.
+void StartClockAtComputerTime(void)
+{
+    gSaveBlock2Ptr->localTimeOffset.days = 0;
+    gSaveBlock2Ptr->localTimeOffset.hours = 0;
+    gSaveBlock2Ptr->localTimeOffset.minutes = 0;
+    gSaveBlock2Ptr->localTimeOffset.seconds = 0;
+    RtcCalcLocalTime();
+    RtcInitLocalTimeOffset(gLocalTime.hours, gLocalTime.minutes);
+    InitTimeBasedEvents();
+}
+
 void DoTimeBasedEvents(void)
 {
     if (FlagGet(FLAG_SYS_CLOCK_SET) && !InPokemonCenter())
