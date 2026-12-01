@@ -86,6 +86,7 @@ struct Trainer
     /*0x04*/ u8 trainerName[TRAINER_NAME_LENGTH + 1];
     /*0x10*/ u16 items[MAX_TRAINER_ITEMS];
     /*0x18*/ bool8 doubleBattle;
+    /*0x19*/ u8 moneyFactor;           // PS-106: prize money factor of this trainer; 0: its class's in gTrainerMoneyTable (Kanto trainers carry FireRed's, tools/kanto_import)
     /*0x1C*/ u32 aiFlags;
     /*0x20*/ u8 partySize;
     /*0x24*/ union TrainerMonPtr party;

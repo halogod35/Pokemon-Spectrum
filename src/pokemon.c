@@ -6354,6 +6354,10 @@ void ClearBattleMonForms(void)
 
 u16 GetBattleBGM(void)
 {
+    u16 regionMusic = GetRegionBattleMusic(FALSE); // PS-106 round 2: Kanto plays FireRed's battle themes (region table)
+
+    if (regionMusic != 0)
+        return regionMusic;
     if (gBattleTypeFlags & BATTLE_TYPE_KYOGRE_GROUDON)
     {
         return MUS_VS_KYOGRE_GROUDON;

@@ -308,6 +308,17 @@ differs); every other one is appended as `TRAINER_CLASS_X` (the `KANTO_CLASSES` 
 or 255 classes. A `trainers.tsv` row (`TRAINER_PIC_X` / `TRAINER_CLASS_X` -> an Emerald one) still wins over
 the import; none is left (the run lists the rows it used).
 
+Round 2 of PS-106: every Kanto trainer entry gets `.moneyFactor` = FireRed's prize money factor of its pokefirered class
+(`struct Trainer.moneyFactor`, 0 = Emerald's class table, so Hoenn's entries are unchanged; `battle_script_commands.c
+GetTrainerMoneyFactor`), also for classes shared with Emerald (a Kanto Hiker pays FireRed's 9, a Hoenn Hiker Emerald's 10).
+The rival's entries are pokefirered's RIVAL_EARLY / RIVAL_LATE / CHAMPION trainers with a rival picture: all of them, the
+Champion included, get the empty name that `src/battle_message.c` announces as `{RIVAL}` (the run checks that their class is
+one it knows). The Elite Four / Champion mugshot banner palettes (`lorelei` .. `blue`) are copied to
+`graphics/kanto_field_specials/mugshot_*_bg.pal` for the Kanto mugshot transitions (`src/battle_transition.c`, chosen by
+trainer picture in `src/battle_setup.c`). Kanto's battle, victory and trainer encounter music is the region table's
+(`RegionInfo.battleMusic`, `src/region.c`), not an importer output.
+
+
 Engine side (PS-100): graphics ids are u16 (`struct ObjectEvent` / `ObjectEventTemplate`, save format
 4); a region's NPC palette set is in the region table (`OBJ_PAL_SET_KANTO` loads pokefirered's
 `npc_blue / pink / green / white` into the four NPC slots, so the copied sprites keep their colours);

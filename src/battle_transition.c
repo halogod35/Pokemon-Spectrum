@@ -112,6 +112,11 @@ static void Task_Phoebe(u8);
 static void Task_Glacia(u8);
 static void Task_Drake(u8);
 static void Task_Champion(u8);
+static void Task_KantoLorelei(u8); // PS-106 round 2
+static void Task_KantoBruno(u8);
+static void Task_KantoAgatha(u8);
+static void Task_KantoLance(u8);
+static void Task_KantoBlue(u8);
 static void Task_Aqua(u8);
 static void Task_Magma(u8);
 static void Task_Regice(u8);
@@ -388,6 +393,11 @@ static const TaskFunc sTasks_Main[B_TRANSITION_COUNT] =
     [B_TRANSITION_FRONTIER_CIRCLES_CROSS_IN_SEQ] = Task_FrontierCirclesCrossInSeq,
     [B_TRANSITION_FRONTIER_CIRCLES_ASYMMETRIC_SPIRAL_IN_SEQ] = Task_FrontierCirclesAsymmetricSpiralInSeq,
     [B_TRANSITION_FRONTIER_CIRCLES_SYMMETRIC_SPIRAL_IN_SEQ] = Task_FrontierCirclesSymmetricSpiralInSeq,
+    [B_TRANSITION_KANTO_LORELEI] = Task_KantoLorelei, // PS-106 round 2
+    [B_TRANSITION_KANTO_BRUNO] = Task_KantoBruno,
+    [B_TRANSITION_KANTO_AGATHA] = Task_KantoAgatha,
+    [B_TRANSITION_KANTO_LANCE] = Task_KantoLance,
+    [B_TRANSITION_KANTO_BLUE] = Task_KantoBlue,
 };
 
 static const TransitionStateFunc sTaskHandlers[] =
@@ -548,6 +558,12 @@ static const u8 sMugshotsTrainerPicIDsTable[MUGSHOTS_COUNT] =
     [MUGSHOT_GLACIA]   = TRAINER_PIC_ELITE_FOUR_GLACIA,
     [MUGSHOT_DRAKE]    = TRAINER_PIC_ELITE_FOUR_DRAKE,
     [MUGSHOT_CHAMPION] = TRAINER_PIC_CHAMPION_WALLACE,
+    // PS-106 round 2: pokefirered's sMugshotsTrainerPicIDsTable, with the imported pictures
+    [MUGSHOT_KANTO_LORELEI] = TRAINER_PIC_KANTO_ELITE_FOUR_LORELEI,
+    [MUGSHOT_KANTO_BRUNO]   = TRAINER_PIC_KANTO_ELITE_FOUR_BRUNO,
+    [MUGSHOT_KANTO_AGATHA]  = TRAINER_PIC_KANTO_ELITE_FOUR_AGATHA,
+    [MUGSHOT_KANTO_LANCE]   = TRAINER_PIC_KANTO_ELITE_FOUR_LANCE,
+    [MUGSHOT_KANTO_BLUE]    = TRAINER_PIC_KANTO_CHAMPION_RIVAL,
 };
 static const s16 sMugshotsOpponentRotationScales[MUGSHOTS_COUNT][2] =
 {
@@ -556,6 +572,11 @@ static const s16 sMugshotsOpponentRotationScales[MUGSHOTS_COUNT][2] =
     [MUGSHOT_GLACIA] =   {0x1B0, 0x1B0},
     [MUGSHOT_DRAKE] =    {0x1A0, 0x1A0},
     [MUGSHOT_CHAMPION] = {0x188, 0x188},
+    [MUGSHOT_KANTO_LORELEI] = {0x200, 0x200}, // PS-106 round 2: pokefirered's
+    [MUGSHOT_KANTO_BRUNO] =   {0x200, 0x200},
+    [MUGSHOT_KANTO_AGATHA] =  {0x200, 0x200},
+    [MUGSHOT_KANTO_LANCE] =   {0x200, 0x200},
+    [MUGSHOT_KANTO_BLUE] =    {0x200, 0x200},
 };
 static const s16 sMugshotsOpponentCoords[MUGSHOTS_COUNT][2] =
 {
@@ -564,6 +585,11 @@ static const s16 sMugshotsOpponentCoords[MUGSHOTS_COUNT][2] =
     [MUGSHOT_GLACIA] =   {-4,  4},
     [MUGSHOT_DRAKE] =    { 0,  5},
     [MUGSHOT_CHAMPION] = {-8,  7},
+    [MUGSHOT_KANTO_LORELEI] = { -8,  0}, // PS-106 round 2: pokefirered's
+    [MUGSHOT_KANTO_BRUNO] =   {-10,  0},
+    [MUGSHOT_KANTO_AGATHA] =  {  0,  0},
+    [MUGSHOT_KANTO_LANCE] =   {-32,  0},
+    [MUGSHOT_KANTO_BLUE] =    {  0,  0},
 };
 
 static const TransitionSpriteCallback sMugshotTrainerPicFuncs[] =
@@ -891,6 +917,12 @@ static const u16 sMugshotPal_Phoebe[] = INCGFX_U16("graphics/battle_transitions/
 static const u16 sMugshotPal_Glacia[] = INCGFX_U16("graphics/battle_transitions/glacia_bg.pal", ".gbapal");
 static const u16 sMugshotPal_Drake[] = INCGFX_U16("graphics/battle_transitions/drake_bg.pal", ".gbapal");
 static const u16 sMugshotPal_Champion[] = INCGFX_U16("graphics/battle_transitions/wallace_bg.pal", ".gbapal");
+// PS-106 round 2: pokefirered's banner palettes, copied by tools/kanto_import --events
+static const u16 sMugshotPal_KantoLorelei[] = INCGFX_U16("graphics/kanto_field_specials/mugshot_lorelei_bg.pal", ".gbapal");
+static const u16 sMugshotPal_KantoBruno[] = INCGFX_U16("graphics/kanto_field_specials/mugshot_bruno_bg.pal", ".gbapal");
+static const u16 sMugshotPal_KantoAgatha[] = INCGFX_U16("graphics/kanto_field_specials/mugshot_agatha_bg.pal", ".gbapal");
+static const u16 sMugshotPal_KantoLance[] = INCGFX_U16("graphics/kanto_field_specials/mugshot_lance_bg.pal", ".gbapal");
+static const u16 sMugshotPal_KantoBlue[] = INCGFX_U16("graphics/kanto_field_specials/mugshot_blue_bg.pal", ".gbapal");
 static const u16 sMugshotPal_Brendan[] = INCGFX_U16("graphics/battle_transitions/brendan_bg.pal", ".gbapal");
 static const u16 sMugshotPal_May[] = INCGFX_U16("graphics/battle_transitions/may_bg.pal", ".gbapal");
 
@@ -900,7 +932,12 @@ static const u16 *const sOpponentMugshotsPals[MUGSHOTS_COUNT] =
     [MUGSHOT_PHOEBE] = sMugshotPal_Phoebe,
     [MUGSHOT_GLACIA] = sMugshotPal_Glacia,
     [MUGSHOT_DRAKE] = sMugshotPal_Drake,
-    [MUGSHOT_CHAMPION] = sMugshotPal_Champion
+    [MUGSHOT_CHAMPION] = sMugshotPal_Champion,
+    [MUGSHOT_KANTO_LORELEI] = sMugshotPal_KantoLorelei, // PS-106 round 2
+    [MUGSHOT_KANTO_BRUNO] = sMugshotPal_KantoBruno,
+    [MUGSHOT_KANTO_AGATHA] = sMugshotPal_KantoAgatha,
+    [MUGSHOT_KANTO_LANCE] = sMugshotPal_KantoLance,
+    [MUGSHOT_KANTO_BLUE] = sMugshotPal_KantoBlue,
 };
 
 static const u16 *const sPlayerMugshotsPals[GENDER_COUNT] =
@@ -2298,6 +2335,37 @@ static void Task_Drake(u8 taskId)
 static void Task_Champion(u8 taskId)
 {
     gTasks[taskId].tMugshotId = MUGSHOT_CHAMPION;
+    DoMugshotTransition(taskId);
+}
+
+// PS-106 round 2: pokefirered's Elite Four / Champion mugshots (battle_setup.c picks them by trainer picture)
+static void Task_KantoLorelei(u8 taskId)
+{
+    gTasks[taskId].tMugshotId = MUGSHOT_KANTO_LORELEI;
+    DoMugshotTransition(taskId);
+}
+
+static void Task_KantoBruno(u8 taskId)
+{
+    gTasks[taskId].tMugshotId = MUGSHOT_KANTO_BRUNO;
+    DoMugshotTransition(taskId);
+}
+
+static void Task_KantoAgatha(u8 taskId)
+{
+    gTasks[taskId].tMugshotId = MUGSHOT_KANTO_AGATHA;
+    DoMugshotTransition(taskId);
+}
+
+static void Task_KantoLance(u8 taskId)
+{
+    gTasks[taskId].tMugshotId = MUGSHOT_KANTO_LANCE;
+    DoMugshotTransition(taskId);
+}
+
+static void Task_KantoBlue(u8 taskId)
+{
+    gTasks[taskId].tMugshotId = MUGSHOT_KANTO_BLUE;
     DoMugshotTransition(taskId);
 }
 

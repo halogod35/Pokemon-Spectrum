@@ -861,6 +861,7 @@ sub finish
     return @sum;
 }
 
+my (%rivalEntries, %moneyFactors); # PS-106 round 2: the entries announced by {RIVAL}; prize money factors written (factor => entries)
 sub finish_trainers
 {
     my ($hdr) = @_;
@@ -885,9 +886,25 @@ sub finish_trainers
         if ($text =~ /\.trainerClass\s*=\s*(\w+)/) { my $to = trainer_class_for($1, $where); $text =~ s/\.trainerClass\s*=\s*\w+/.trainerClass = $to/ } # PS-106
         if ($text =~ /\.trainerPic\s*=\s*(\w+)/) { my $to = trainer_pic_for($1, $where); $text =~ s/\.trainerPic\s*=\s*\w+/.trainerPic = $to/ }
         if ($text =~ /\.encounterMusic_gender\s*=\s*([^,\n]+)/) { for my $tok ($1 =~ /\b([A-Z][A-Z0-9_]*)\b/g) { err("$where: $tok is not defined here") unless $ourConstants{$tok} } }
-        if ($text =~ /\.trainerClass\s*=\s*(\w+)/ && ($1 eq 'TRAINER_CLASS_RIVAL' || $1 =~ /RIVAL/) && $frTrainer{$t} =~ /\.trainerClass\s*=\s*TRAINER_CLASS_(RIVAL_EARLY|RIVAL_LATE|CHAMPION)\b/ && $frTrainer{$t} =~ /\.trainerPic\s*=\s*TRAINER_PIC_(RIVAL_EARLY|RIVAL_LATE|CHAMPION_RIVAL)\b/)
+        # PS-106 round 2: the rival's entries are pokefirered's RIVAL_EARLY / RIVAL_LATE / CHAMPION trainers drawn with a rival picture
+        # (the Champion is the rival too: pokefirered announces the chosen name for all three classes); battle_message.c's
+        # TrainerClassAnnouncesRival() must know the class we gave them, or the empty name would be printed as it is
+        my ($frClass) = $frTrainer{$t} =~ /\.trainerClass\s*=\s*(\w+)/;
+        if (($frClass // '') =~ /^TRAINER_CLASS_(RIVAL_EARLY|RIVAL_LATE|CHAMPION)$/ && $frTrainer{$t} =~ /\.trainerPic\s*=\s*TRAINER_PIC_(RIVAL_EARLY|RIVAL_LATE|CHAMPION_RIVAL)\b/)
         {
+            my ($ourClass) = $text =~ /\.trainerClass\s*=\s*(\w+)/;
+            err("$where: the rival's class $ourClass is not one battle_message.c announces by {RIVAL} (RIVAL, RIVAL_EARLY, RIVAL_LATE, CHAMPION)") unless ($ourClass // '') =~ /^TRAINER_CLASS_(RIVAL|RIVAL_EARLY|RIVAL_LATE|CHAMPION)$/;
             $text =~ s/\.trainerName\s*=\s*_\("[^"]*"\)/.trainerName = _("$rivalName")/;
+            $rivalEntries{$ours} = 1;
+        }
+        # PS-106 round 2: FireRed's prize money for every Kanto trainer, also of a class shared with Emerald (Hoenn's entries have no
+        # .moneyFactor and keep gTrainerMoneyTable's class value, battle_script_commands.c GetTrainerMoneyFactor)
+        {
+            my $m = defined $frClass ? ($frClassMoney{$frClass} // $frMoneyDefault) : undef;
+            if (!defined $m) { err("$where: no prize money for pokefirered class " . ($frClass // '?')) }
+            elsif ($m < 1 || $m > 255) { err("$where: prize money factor $m does not fit .moneyFactor (u8, 0 = the class table)") }
+            elsif ($text !~ s/(\n(\s*)\.doubleBattle\s*=\s*[^,\n]+,)/$1\n$2.moneyFactor = $m,/) { err("$where: no .doubleBattle line to put .moneyFactor after") }
+            else { $moneyFactors{$m}++ }
         }
         if ($text =~ /\.party\s*=\s*(\w+)\((sParty_\w+)\)/)
         {
@@ -1039,6 +1056,8 @@ sub trainer_graphics_summary
     push @sum, "events: trainer pictures: " . scalar(keys %picsImported) . " TRAINER_PIC_KANTO_* imported from pokefirered (" . join(", ", map { s/^TRAINER_PIC_//r } sort { $frPicValue{$a} <=> $frPicValue{$b} } keys %picsImported) . ")";
     push @sum, "events: trainer classes: " . scalar(keys %classesImported) . " imported (" . join(", ", map { s/^TRAINER_CLASS_//r . " \"$frClassName{$_}\" " . ($frClassMoney{$_} // $frMoneyDefault) } sort { $frClassValue{$a} <=> $frClassValue{$b} } keys %classesImported) . "); "
              . scalar(keys %classesShared) . " shared with Emerald (" . join(", ", map { my $c = $_; my $d = ($frClassName{$c} // '') ne ($ourClassName{$c} // '') ? " [FRLG \"$frClassName{$c}\", here \"$ourClassName{$c}\"]" : ''; s/^TRAINER_CLASS_//r . $d } sort keys %classesShared) . ")";
+    push @sum, "events: rival entries announced by {RIVAL} (empty name): " . scalar(keys %rivalEntries) . " (" . join(", ", map { s/^TRAINER_KANTO_//r } sort keys %rivalEntries) . ")";
+    push @sum, "events: .moneyFactor (FireRed's prize money) on every Kanto trainer: " . join(", ", map { "$_ x$moneyFactors{$_}" } sort { $a <=> $b } keys %moneyFactors);
     push @sum, "events: trainers.tsv stand-ins still borrowed: " . (join(", ", map { "$_->$tsvBorrowed{$_}" } sort keys %tsvBorrowed) || 'none');
     return @sum;
 }
@@ -1280,6 +1299,8 @@ my @ENGINE_GRAPHICS = (
     (map { [ "graphics/field_specials/elite_four_lighting_$_.pal", "graphics/kanto_field_specials/elite_four_lighting_$_.pal" ] } 0 .. 11),
     (map { [ "graphics/field_specials/champion_room_lighting_$_.pal", "graphics/kanto_field_specials/champion_room_lighting_$_.pal" ] } 0 .. 8),
     [ 'graphics/misc/emoticons.png', 'graphics/field_effects/pics/kanto_emoticons.png' ],
+    # PS-106 round 2: the mugshot banner palettes of the Kanto Elite Four / Champion battle transitions (src/battle_transition.c)
+    (map { [ "graphics/battle_transitions/${_}_bg.pal", "graphics/kanto_field_specials/mugshot_${_}_bg.pal" ] } qw(lorelei bruno agatha lance blue)),
 );
 sub finish_engine_graphics
 {

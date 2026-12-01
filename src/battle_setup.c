@@ -1,4 +1,5 @@
 #include "global.h"
+#include "region.h" // PS-106 round 2: the region's battle music
 #include "battle.h"
 #include "battle_setup.h"
 #include "battle_transition.h"
@@ -855,6 +856,39 @@ static u8 GetWildBattleTransition(void)
     }
 }
 
+// PS-106 round 2: the mugshot battle transition of the Elite Four and Champions, by their trainer picture: Emerald's four and
+// Wallace, and pokefirered's GetTrainerBattleTransition() for Kanto's (Lorelei, Bruno, Agatha, Lance and the rival as Champion,
+// B_TRANSITION_KANTO_*: FireRed's mugshot data in battle_transition.c)
+static const struct
+{
+    u8 trainerPic;
+    u8 transition;
+} sMugshotTransitions[] =
+{
+    { TRAINER_PIC_ELITE_FOUR_SIDNEY,       B_TRANSITION_SIDNEY },
+    { TRAINER_PIC_ELITE_FOUR_PHOEBE,       B_TRANSITION_PHOEBE },
+    { TRAINER_PIC_ELITE_FOUR_GLACIA,       B_TRANSITION_GLACIA },
+    { TRAINER_PIC_ELITE_FOUR_DRAKE,        B_TRANSITION_DRAKE },
+    { TRAINER_PIC_CHAMPION_WALLACE,        B_TRANSITION_CHAMPION },
+    { TRAINER_PIC_KANTO_ELITE_FOUR_LORELEI, B_TRANSITION_KANTO_LORELEI },
+    { TRAINER_PIC_KANTO_ELITE_FOUR_BRUNO,   B_TRANSITION_KANTO_BRUNO },
+    { TRAINER_PIC_KANTO_ELITE_FOUR_AGATHA,  B_TRANSITION_KANTO_AGATHA },
+    { TRAINER_PIC_KANTO_ELITE_FOUR_LANCE,   B_TRANSITION_KANTO_LANCE },
+    { TRAINER_PIC_KANTO_CHAMPION_RIVAL,     B_TRANSITION_KANTO_BLUE },
+};
+
+static u8 GetMugshotTransition(u8 trainerPic)
+{
+    u32 i;
+
+    for (i = 0; i < ARRAY_COUNT(sMugshotTransitions); i++)
+    {
+        if (sMugshotTransitions[i].trainerPic == trainerPic)
+            return sMugshotTransitions[i].transition;
+    }
+    return B_TRANSITION_CHAMPION;
+}
+
 static u8 GetTrainerBattleTransition(void)
 {
     u8 minPartyCount;
@@ -865,21 +899,12 @@ static u8 GetTrainerBattleTransition(void)
     if (gTrainerBattleOpponent_A == TRAINER_SECRET_BASE)
         return B_TRANSITION_CHAMPION;
 
-    if (gTrainers[gTrainerBattleOpponent_A].trainerClass == TRAINER_CLASS_ELITE_FOUR)
-    {
-        if (gTrainerBattleOpponent_A == TRAINER_SIDNEY)
-            return B_TRANSITION_SIDNEY;
-        if (gTrainerBattleOpponent_A == TRAINER_PHOEBE)
-            return B_TRANSITION_PHOEBE;
-        if (gTrainerBattleOpponent_A == TRAINER_GLACIA)
-            return B_TRANSITION_GLACIA;
-        if (gTrainerBattleOpponent_A == TRAINER_DRAKE)
-            return B_TRANSITION_DRAKE;
-        return B_TRANSITION_CHAMPION;
-    }
-
-    if (gTrainers[gTrainerBattleOpponent_A].trainerClass == TRAINER_CLASS_CHAMPION)
-        return B_TRANSITION_CHAMPION;
+    // PS-106 round 2: an Elite Four member's / Champion's mugshot transition comes from sMugshotTransitions by trainer picture
+    // (Emerald chose Hoenn's four by trainer id; each of them has their own picture, so Hoenn is unchanged); any other one is
+    // Emerald's Champion transition, as before
+    if (gTrainers[gTrainerBattleOpponent_A].trainerClass == TRAINER_CLASS_ELITE_FOUR
+     || gTrainers[gTrainerBattleOpponent_A].trainerClass == TRAINER_CLASS_CHAMPION)
+        return GetMugshotTransition(gTrainers[gTrainerBattleOpponent_A].trainerPic);
 
     if (gTrainers[gTrainerBattleOpponent_A].trainerClass == TRAINER_CLASS_TEAM_MAGMA
         || gTrainers[gTrainerBattleOpponent_A].trainerClass == TRAINER_CLASS_MAGMA_LEADER
@@ -1573,6 +1598,8 @@ void PlayTrainerEncounterMusic(void)
         default:
             music = MUS_ENCOUNTER_SUSPICIOUS;
         }
+        if (GetRegionTrainerEncounterMusic(GetTrainerEncounterMusicId(trainerId)) != 0) // PS-106 round 2: Kanto's encounter themes (region table)
+            music = GetRegionTrainerEncounterMusic(GetTrainerEncounterMusicId(trainerId));
         PlayNewMapMusic(music);
     }
 }
