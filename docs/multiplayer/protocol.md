@@ -1,7 +1,7 @@
 # Pokémon Spectrum — Multiplayer Wire Protocol
 
-- **Card:** PS-010 (spec), implemented by PS-011 (transport), PS-012 (session), PS-013 (summary), PS-030 (presence), PS-041 (interaction requests), PS-046 (virtual link cable), PS-042 (trainer card), PS-043 (view party)
-- **Protocol version:** `MP_PROTOCOL_VERSION = 12` (2 = `INTERACT_*`, PS-041; 3 = `LINK_*`, PS-046; 4 = `TRAINER_CARD_DATA`, PS-042; 5 = `PARTY_DATA`, PS-043; 6 = `TRADE_COMMIT`, PS-044; 7 = `TRADE_RECOVER`, PS-050; 8 = INTERACT kind BATTLE_DOUBLE, PS-045; 9 = `LINK_DONE`, PS-051; 10 = `LINK_BLOCK`, PS-052; 11 = reconnect token, `RESUME`, `PLAYER_STATUS`, PS-054; 12 = INTERACT kind MIX_RECORDS and `summaryFlags` bit 0, PS-089; see section 11)
+- **Card:** PS-010 (spec), implemented by PS-011 (transport), PS-012 (session), PS-013 (summary), PS-030 (presence), PS-041 (interaction requests), PS-046 (virtual link cable), PS-042 (trainer card), PS-043 (view party), PS-110 (trainer card regions)
+- **Protocol version:** `MP_PROTOCOL_VERSION = 13` (2 = `INTERACT_*`, PS-041; 3 = `LINK_*`, PS-046; 4 = `TRAINER_CARD_DATA`, PS-042; 5 = `PARTY_DATA`, PS-043; 6 = `TRADE_COMMIT`, PS-044; 7 = `TRADE_RECOVER`, PS-050; 8 = INTERACT kind BATTLE_DOUBLE, PS-045; 9 = `LINK_DONE`, PS-051; 10 = `LINK_BLOCK`, PS-052; 11 = reconnect token, `RESUME`, `PLAYER_STATUS`, PS-054; 12 = INTERACT kind MIX_RECORDS and `summaryFlags` bit 0, PS-089; 13 = `TRAINER_CARD_DATA` start region and per-region badges, PS-110; see section 11)
 - **Status:** draft for Director approval
 - **Companion docs:** `design.md` (modules, API, build), `include/mp/mp.h` (public API)
 
@@ -106,7 +106,7 @@ Total packet size = `4 + length`. Constraints (checked before anything else):
 | `0x40` | `INTERACT_REQUEST` | C → H, H → C | 0 | 8 | IN_SESSION (PS-041, 6.11) |
 | `0x41` | `INTERACT_RESPONSE` | C → H, H → C | 0 | 8 | IN_SESSION (PS-041, 6.11) |
 | `0x42` | `INTERACT_CANCEL` | C → H, H → C | 0 | 8 | IN_SESSION (PS-041, 6.11) |
-| `0x43` | `TRAINER_CARD_DATA` | C → H, H → C | 0 | 56 | IN_SESSION (PS-042, 6.13) |
+| `0x43` | `TRAINER_CARD_DATA` | C → H, H → C | 0 | 60 | IN_SESSION (PS-042, 6.13) |
 | `0x44` | `PARTY_DATA` | C → H, H → C | 0 | 8 + 100·M (M = 0..3) | IN_SESSION (PS-043, 6.14) |
 | `0x45`–`0x5F` | **reserved: `INTERACT_*`** (Stage 4) | | 0 | | Stage 4 |
 | `0x60` | `LINK_JOIN` | C → H | 0 | 4 | IN_SESSION (6.12) |
@@ -668,7 +668,7 @@ the game on its own tick, followed by its link callback, as on the GBA.
 Malformed (parser failure, wrong direction, wrong channel, an unassigned `0x70`–`0x7F` type; `0x6C` is 6.15, `0x6D` 6.16):
 dropped and counted against the 8.2 budget. Stale (other group, old epoch, old sequence): silent.
 
-### 6.13 `TRAINER_CARD_DATA` (0x43) — both directions, channel 0, payload 56 bytes
+### 6.13 `TRAINER_CARD_DATA` (0x43) — both directions, channel 0, payload 60 bytes
 
 PS-042. Viewing another player's trainer card reuses the 6.11 request flow with
 `kind = 3` TRAINER_CARD, so it gets the same host checks (same map, one request in flight per
@@ -715,14 +715,23 @@ requester, 1 s gap), timeouts and leave handling. What is different:
 | 36 | 4 | u32 | `money` | clamped to 999999 |
 | 40 | 8 | u16[4] | `easyChatProfile` | each word: `0xFFFF` (empty) or `group = word >> 9` `< EC_NUM_GROUPS` (22); any other word becomes `0xFFFF`. An unknown index inside a valid group is safe: the game prints "???" (`CopyEasyChatWord`). |
 | 48 | 8 | u8[8] | `name` | the 5.1.1 rules (else rejected); bytes after the first EOS stored as EOS |
+| 56 | 1 | u8 | `startRegion` | PS-110 (version 13): `REGION_*` the sender's game started in (`gSaveBlock2Ptr->startRegion`: 0 HOENN, 1 KANTO). `>= MP_CARD_REGION_COUNT` (2) becomes `0xFF` (not known: the card shows no HOME), never rejected and never used as an index |
+| 57 | 1 | u8 | reserved | 0, ignored |
+| 58 | 2 | u8[2] | `regionBadges` | PS-110 (version 13): one mask per region of the region table, in table order (HOENN, KANTO): bit i = badge i (`RegionInfo.firstBadgeFlag + i`). Any value |
 
 **Sender.** `MP_BuildLocalTrainerCard` (`src/mp/mp_playerdata.c`) reads the save through the
 game's own code (`TrainerCard_GenerateCardForLinkPlayer` + `CopyTrainerCardData(…,
 VERSION_EMERALD)`, the same data the cable and Union Room exchange) and copies it field by field
 (never a raw struct; `struct TrainerCard` has padding). It takes the name, gender and trainer ID
 from the player summary (so the `--name` override and the summary's name sanitising apply) and
-applies the clamps above itself, so what it sends always parses unchanged. The card has no badge
-field: in link mode the card screen shows no badges (vanilla behaviour, PS-040 Q6).
+applies the clamps above itself, so what it sends always parses unchanged. PS-110 (version 13):
+`startRegion` and `regionBadges` come from `TrainerCard_FillRegionData` (the save's start region and every
+region's badge flags; they are not part of the 0x60-byte link layout). The viewer shows them on the card's
+badge page (page 2: one row per region, KANTO / JOHTO / HOENN, and "HOME: <region>" in its heading); the
+link front keeps the profile phrase where the own front has its HOME row. `MP_CARD_REGION_COUNT` must equal
+`REGIONS_COUNT` (a compile-time check in `mp_playerdata.c`): a new region (Johto) adds a mask byte, so the
+message grows to 61 bytes and the protocol version is bumped again. Before version 13 the card had no badge
+field and the card screen showed no badges for a partner (vanilla link behaviour, PS-040 Q6).
 
 **Host.** Parses (a parse failure counts malformed against the sender), then forwards only along
 the live route of the requester named by `slot`: the sender must be that route's target, the
@@ -1303,9 +1312,9 @@ The build hash `0x12345678` is an illustrative value (a real one is an FNV-1a re
 Packet = 36 bytes:
 
 ```
-01 0C 20 00                 header: type HELLO, version 12, length 32
+01 0D 20 00                 header: type HELLO, version 13, length 32
 50 53 4D 50                 magic "PSMP"
-0C 00                       protocolVersion 12
+0D 00                       protocolVersion 13
 00 00                       reserved
 78 56 34 12                 buildHash 0x12345678
 00                          buildFlags
@@ -1337,3 +1346,4 @@ BB CD C2 FF FF FF FF FF     name "ASH" + EOS padding
 | 10 | PS-052 | `LINK_BLOCK` (0x6F, 6.12 "Whole blocks"): a `SendBlock` of 1..500 bytes travels as one message instead of its `INIT_BLOCK` + `CONT_BLOCK` rows; the host emits the queued rows, then relays the block to every member with the sender's link id (one sequenced stream per group). Bigger blocks keep the rows. Row pacing plays backlogged block-data rows up to 8 per tick (no wire change). Version bumped to 10: a version-9 peer counts `0x6F` as malformed. Worked example (10) updated to version 10. |
 | 11 | PS-054 | Survive dropouts (7.6). `WELCOME` grows to 12 + 20·N: byte 3 is `flags` (bit 0 RESUMED), bytes 4–11 a random reconnect `token` (never zero). New `RESUME` (0x0A, 40 bytes, 6.17: HELLO's layout + slot, epoch, token) and `PLAYER_STATUS` (0x0B, 4 bytes, 6.18: a player's connection LOST / ONLINE). `PlayerEntry` flag bit 1 LOST (WELCOME only). REJECT reasons 5 RESUME_REFUSED and 6 RESUME_MISMATCH. A lost connection (ENet timeout, now 4000 / 7000 ms, or idle) no longer frees the slot at once: the host holds it for 35 s, the client retries for 30 s. Host peer count 6. Version bumped to 11: a version-10 peer would read the token as player entries. Worked example (10) updated to version 11. |
 | 12 | PS-089 | INTERACT `kind` 6 MIX_RECORDS (6.11): a request for Emerald's record mixing between the two players (secret bases, TV shows, PokéNews, the Mauville old man, Dewford trends, the daycare mail swap, the Battle Tower record, the gift item, the Lilycove lady, apprentices, Ranking Hall records), prompted, routed and answered like TRADE; the exchange itself is the vanilla one over the PS-046 cable (`LINK_BLOCK`, 27 blocks of 200 bytes each way), and the received record is checked field by field before it is applied (design.md "Direct record mixing"). `PlayerSummary.summaryFlags` (5.1) bit 0 CAN_MIX_RECORDS = the Record Corner's unlock (`FLAG_VISITED_MAUVILLE_CITY`); the UI now rebuilds the summary once a second, so a badge or a Mauville visit goes out as `PLAYER_UPDATE` within a second. Version bumped to 12: a version-11 peer rejects kind 6 as malformed and reads the flag byte as 0. Worked example (10) updated to version 12. |
+| 13 | PS-110 | `TRAINER_CARD_DATA` (6.13) grows from 56 to 60 bytes: `startRegion` (an unknown value is read as 0xFF, "not known"), a reserved byte, and one badge mask per region of the region table (`MP_CARD_REGION_COUNT` = 2: HOENN, KANTO), so a partner's trainer card shows HOME and every region's badges on its badge page. Version bumped to 13: a version-12 peer would reject the longer card as OVERSIZED. Worked example (10) updated to version 13. |

@@ -21,6 +21,7 @@
 #include "main.h"
 #include "pokemon.h"
 #include "pokemon_summary_screen.h"
+#include "region.h" // PS-110
 #include "trainer_card.h"
 #include "constants/characters.h"
 #include "constants/easy_chat.h"
@@ -39,6 +40,8 @@
 STATIC_ASSERT(MP_TRAINER_CARD_PROFILE_WORDS == TRAINER_CARD_PROFILE_LENGTH, MpCardProfileWords);
 STATIC_ASSERT(MP_PLAYER_NAME_SIZE == PLAYER_NAME_LENGTH + 1, MpCardNameSize);
 STATIC_ASSERT(MP_CARD_EC_EMPTY_WORD == EC_EMPTY_WORD, MpCardEmptyWord);
+STATIC_ASSERT(MP_CARD_REGION_COUNT == REGIONS_COUNT, MpCardRegionCount); // PS-110: a new region is a protocol bump
+STATIC_ASSERT(MP_CARD_REGION_UNKNOWN == REGION_NONE, MpCardRegionUnknown);
 // PS-043: a mon travels as the raw struct Pokemon (the link trade format). Its layout is all
 // u8/u16/u32 fields at natural alignment with no pointers, so it is exactly 100 bytes on every
 // build (32/64-bit, Windows/Linux). If this ever fails, the wire format needs a real serialiser.
@@ -76,12 +79,14 @@ void MP_BuildLocalTrainerCard(struct MpTrainerCard *out)
     out->trainerId = (u16)(summary.trainerId & 0xFFFF);
     for (i = 0; i < MP_TRAINER_CARD_PROFILE_WORDS; i++)
         out->easyChatProfile[i] = EC_EMPTY_WORD;
+    out->startRegion = MP_CARD_REGION_UNKNOWN; // PS-110
     if (gSaveBlock1Ptr == NULL || gSaveBlock2Ptr == NULL)
         return; // no save loaded (cannot happen in a session, AD-11): name-only card
 
     memset(&link, 0, sizeof(link));
     TrainerCard_GenerateCardForLinkPlayer(&link);
     CopyTrainerCardData(&card, &link, VERSION_EMERALD);
+    TrainerCard_FillRegionData(&card); // PS-110: not part of the link layout
 
     out->stars = MpClamp8(card.stars, MP_CARD_MAX_STARS);
     out->hasPokedex = card.hasPokedex ? TRUE : FALSE;
@@ -109,6 +114,10 @@ void MP_BuildLocalTrainerCard(struct MpTrainerCard *out)
 
         out->easyChatProfile[i] = (word == EC_EMPTY_WORD || EC_GROUP(word) < EC_NUM_GROUPS) ? word : EC_EMPTY_WORD;
     }
+    // PS-110 (version 13): HOME and the badge page
+    out->startRegion = (card.startRegion < MP_CARD_REGION_COUNT) ? card.startRegion : MP_CARD_REGION_UNKNOWN;
+    for (i = 0; i < MP_CARD_REGION_COUNT; i++)
+        out->regionBadges[i] = card.regionBadges[i];
 }
 
 void MpPlayerData_ToTrainerCard(const struct MpTrainerCard *in, struct TrainerCard *out)
@@ -150,6 +159,11 @@ void MpPlayerData_ToTrainerCard(const struct MpTrainerCard *in, struct TrainerCa
     out->hasAllFrontierSymbols = in->hasAllFrontierSymbols ? TRUE : FALSE;
     out->frontierBP = MpClamp16(in->frontierBP, MP_CARD_MAX_COUNT_4);
     // unionRoomClass stays 0: it is only used inside the Union Room with a link open.
+    // PS-110: the start region (checked again: the card screen indexes the region table with it) and the badges
+    out->hasRegionData = TRUE;
+    out->startRegion = (in->startRegion < REGIONS_COUNT) ? in->startRegion : REGION_NONE;
+    for (i = 0; i < REGIONS_COUNT; i++)
+        out->regionBadges[i] = in->regionBadges[i];
 }
 
 void MpPlayerData_ShowTrainerCard(const struct MpTrainerCard *card, void (*callback)(void))
@@ -345,6 +359,10 @@ static void PdTestBuildCard(void)
     gSaveBlock1Ptr = &sPdSave1;
     gSaveBlock2Ptr = &sPdSave2;
     FlagSet(FLAG_SYS_POKEDEX_GET);
+    // PS-110: a Kanto game with Hoenn badge 1 and Kanto badge 3
+    sPdSave2.startRegion = REGION_KANTO;
+    FlagSet(GetRegionInfo(REGION_HOENN)->firstBadgeFlag);
+    FlagSet(GetRegionInfo(REGION_KANTO)->firstBadgeFlag + 2);
     memcpy(&sPdSnap1, &sPdSave1, sizeof(sPdSnap1));
     memcpy(&sPdSnap2, &sPdSave2, sizeof(sPdSnap2));
 
@@ -360,6 +378,8 @@ static void PdTestBuildCard(void)
     PD_CHECK(msg.card.easyChatProfile[0] == EC_WORD(EC_GROUP_PEOPLE, 3) && msg.card.easyChatProfile[1] == EC_EMPTY_WORD,
              "card easy chat profile (unknown group sent as empty)");
     PD_CHECK(MP_IsValidPlayerName(msg.card.name), "card name follows the wire rules");
+    PD_CHECK(msg.card.startRegion == REGION_KANTO, "card start region (PS-110)");
+    PD_CHECK(msg.card.regionBadges[REGION_HOENN] == 0x01 && msg.card.regionBadges[REGION_KANTO] == 0x04, "card badges per region (PS-110)");
 
     // What the builder makes always passes the receiver's parser, unchanged.
     msg.slot = 1;
@@ -400,6 +420,8 @@ static void PdTestToTrainerCard(void)
     in.easyChatProfile[0] = 0xFE00;
     in.easyChatProfile[1] = EC_WORD(EC_GROUP_PEOPLE, 1);
     memset(in.name, CHAR_A, sizeof(in.name)); // no EOS: the conversion terminates it
+    in.startRegion = 0x7F;      // PS-110: never passes the parser either
+    in.regionBadges[REGION_KANTO] = 0xA5;
     MpPlayerData_ToTrainerCard(&in, &out);
     PD_CHECK(out.version == VERSION_EMERALD, "converted card is an Emerald card");
     PD_CHECK(out.gender == MALE && out.stars == MP_CARD_MAX_STARS, "converted card: gender and stars are valid indices");
@@ -410,6 +432,8 @@ static void PdTestToTrainerCard(void)
     PD_CHECK(out.easyChatProfile[0] == EC_EMPTY_WORD && out.easyChatProfile[1] == EC_WORD(EC_GROUP_PEOPLE, 1),
              "converted card: easy chat words");
     PD_CHECK(out.unionRoomClass == 0 && out.linkPoints.frontier == 0, "converted card: link-only fields zero");
+    PD_CHECK(out.hasRegionData == TRUE && out.startRegion == REGION_NONE && out.regionBadges[REGION_KANTO] == 0xA5,
+             "converted card: region data, start region out of range not known (PS-110)");
     PdReport("conversion to struct TrainerCard", failuresBefore);
 }
 

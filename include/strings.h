@@ -2647,6 +2647,9 @@ extern const u8 gText_PokedollarVar1[];
 extern const u8 gText_EmptyString6[];
 extern const u8 gText_TrainerCardPokedex[];
 extern const u8 gText_TrainerCardTime[];
+extern const u8 gText_TrainerCardHome[];     // PS-110
+extern const u8 gText_TrainerCardHomeVar1[]; // PS-110
+extern const u8 gText_TrainerCardJohto[];    // PS-110
 extern const u8 gText_Colon2[];
 extern const u8 gText_Var1sTrainerCard[];
 extern const u8 gText_HallOfFameDebut[];

@@ -1,6 +1,8 @@
 #ifndef GUARD_TRAINER_CARD_H
 #define GUARD_TRAINER_CARD_H
 
+#include "constants/regions.h" // PS-110: REGIONS_COUNT
+
 #define TRAINER_CARD_PROFILE_LENGTH  4
 #define TRAINER_CARD_STICKER_TYPES   3
 
@@ -61,6 +63,13 @@ struct TrainerCard
              // which they use for a Wonder Card flag id instead (see CreateTrainerCardInBuffer)
     /*0x60*/ bool16 hasAllFrontierSymbols;
     /*0x62*/ u16 frontierBP;
+    // PS-110: Spectrum fields after the link layout. The cable and the Union Room exchange only the first 0x60
+    // bytes (TrainerCard_GenerateCardForLinkPlayer, CopyTrainerCardData), so a card from a cable has
+    // hasRegionData FALSE. The player's own card fills them from the save (TrainerCard_FillRegionData), a PS-042
+    // network card from the partner's message (protocol version 13).
+    /*0x64*/ bool8 hasRegionData;            // FALSE: HOME left blank, the badge page's boxes empty
+    /*0x65*/ u8 startRegion;                 // REGION_* the game started in (< REGIONS_COUNT), or REGION_NONE
+    /*0x66*/ u8 regionBadges[REGIONS_COUNT]; // per region: bit i = badge i (RegionInfo.firstBadgeFlag + i)
 };
 
 extern struct TrainerCard gTrainerCards[4];
@@ -71,5 +80,6 @@ void CopyTrainerCardData(struct TrainerCard *dst, struct TrainerCard *src, u8 ga
 void ShowPlayerTrainerCard(void (*callback)(void));
 void ShowTrainerCardInLink(u8 cardId, void (*callback)(void));
 void TrainerCard_GenerateCardForLinkPlayer(struct TrainerCard *trainerCard);
+void TrainerCard_FillRegionData(struct TrainerCard *trainerCard); // PS-110
 
 #endif // GUARD_TRAINER_CARD_H

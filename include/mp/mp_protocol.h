@@ -92,7 +92,7 @@
 #define MP_INTERACT_SIZE        8       // all three INTERACT_* messages
 #define MP_TRADE_COMMIT_SIZE    8       // PS-044: op, groupId, seq, reason; PS-050: tradeId
 #define MP_TRADE_RECOVER_SIZE   32      // PS-050
-#define MP_TRAINER_CARD_DATA_SIZE 56    // PS-042: 4-byte routing prefix + 52-byte card
+#define MP_TRAINER_CARD_DATA_SIZE (58 + MP_CARD_REGION_COUNT) // PS-042: 4-byte routing prefix + 52-byte card; PS-110 (version 13): + startRegion, reserved, one badge mask per region = 60
 // PS-043 PARTY_DATA: 8-byte prefix + monCount * 100. A whole party (601 bytes with a count)
 // does not fit in one 512-byte packet, so it is split into parts of up to 3 mons (312 bytes).
 #define MP_PARTY_DATA_PREFIX_SIZE   8
@@ -368,10 +368,11 @@ u8 MpProto_ParsePresence(const u8 *payload, u32 len, struct MpMsgPresence *out);
 // PS-042 TRAINER_CARD, since PS-043 VIEW_PARTY, since PS-089 MIX_RECORDS); RESPONSE result ACCEPTED..UNAVAILABLE.
 // The result byte of REQUEST / CANCEL and the reserved bytes 5..7 are ignored (parse as 0).
 u8 MpProto_ParseInteract(u8 type, const u8 *payload, u32 len, struct MpMsgInteract *out);
-// TRAINER_CARD_DATA (PS-042, protocol.md 6.13): exactly 56 bytes; slot < 4; epoch != 0;
+// TRAINER_CARD_DATA (PS-042, protocol.md 6.13): exactly MP_TRAINER_CARD_DATA_SIZE (60) bytes; slot < 4; epoch != 0;
 // gender 0/1, stars 0..4 and the name (5.1.1) or BAD_FIELD / BAD_SUMMARY. Counters are
 // clamped to the MP_CARD_MAX_* limits, easy chat words outside a valid group become
-// EC_EMPTY_WORD, reserved bytes and flag bits are ignored.
+// EC_EMPTY_WORD, reserved bytes and flag bits are ignored. PS-110: a start region of
+// MP_CARD_REGION_COUNT or more becomes MP_CARD_REGION_UNKNOWN; the badge masks take any value.
 u8 MpProto_ParseTrainerCardData(const u8 *payload, u32 len, struct MpMsgTrainerCardData *out);
 // PARTY_DATA (PS-043, protocol.md 6.14): the layout only. len >= 8; slot < 4; epoch != 0;
 // partyCount <= 6; partIndex < MP_PARTY_PART_COUNT(partyCount); monCount exactly

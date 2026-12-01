@@ -38,6 +38,17 @@
 #include "menu_helpers.h"
 #endif
 
+// PS-110: the card has three pages: the front, the badge page (one row of badges per region) and the back.
+// A flips forward (1 -> 2 -> 3 -> 1), B goes back to the front. FRLG cards (a FireRed / LeafGreen partner on a
+// cable) keep their two sides: the badge page is built from the Emerald card's tilemap.
+enum {
+    CARD_PAGE_FRONT,
+    CARD_PAGE_BADGES,
+    CARD_PAGE_BACK,
+};
+
+#define BADGE_PAGE_ROW_COUNT 3 // PS-110: sBadgePageRows: KANTO, JOHTO, HOENN
+
 enum {
     WIN_MSG,
     WIN_CARD_TEXT,
@@ -54,7 +65,8 @@ struct TrainerCardData
     bool8 isLink;
     u8 timeColonBlinkTimer;
     bool8 timeColonInvisible;
-    bool8 onBack;
+    u8 page;     // PS-110: CARD_PAGE_* shown (was bool8 onBack)
+    u8 nextPage; // PS-110: CARD_PAGE_* the running flip turns to
     bool8 allowDMACopy;
     bool8 hasPokedex;
     bool8 hasHofResult;
@@ -63,7 +75,6 @@ struct TrainerCardData
     bool8 unused_E;
     bool8 unused_F;
     bool8 hasTrades;
-    u8 badgeCount[NUM_BADGES];
     u8 easyChatProfile[TRAINER_CARD_PROFILE_LENGTH][13];
     u8 textPlayersCard[70];
     u8 textHofTime[70];
@@ -87,7 +98,8 @@ struct TrainerCardData
     u16 frontTilemap[600];
     u16 backTilemap[600];
     u16 bgTilemap[600];
-    u8 badgeTiles[0x80 * NUM_BADGES];
+    u16 badgePageTilemap[600]; // PS-110: page 2, built from the Emerald front (BuildBadgePageTilemap)
+    u8 badgeTiles[BADGE_PAGE_ROW_COUNT][0x80 * REGION_BADGE_COUNT]; // PS-110: one badge sheet per badge page row (was one, by card type)
     u8 stickerTiles[0x200];
     u8 cardTiles[0x2300];
     u16 cardTilemapBuffer[0x1000];
@@ -111,9 +123,9 @@ static void DrawTrainerCardWindow(u8);
 static void CreateTrainerCardTrainerPic(void);
 static void DrawCardScreenBackground(u16 *);
 static void DrawCardFrontOrBack(u16 *);
-static void DrawStarsAndBadgesOnCard(void);
+static void DrawStarsOnCard(void); // PS-110: the badges moved to the badge page
 static void PrintTimeOnCard(void);
-static void FlipTrainerCard(void);
+static void FlipTrainerCard(u8 page); // PS-110: the page to turn to
 static bool8 IsCardFlipTaskActive(void);
 static bool8 LoadCardGfx(void);
 static void CB2_InitTrainerCard(void);
@@ -137,7 +149,18 @@ static void PrintIdOnCard(void);
 static void PrintMoneyOnCard(void);
 static void PrintPokedexOnCard(void);
 static void PrintProfilePhraseOnCard(void);
-static void PrintRegionNameOnCard(void); // PS-071
+static void PrintHomeRegionOnCardFront(void); // PS-110 (replaces PS-071's PrintRegionNameOnCard)
+// PS-110: the badge page
+static u8 GetNextCardPage(u8 page);
+static bool8 PrintAllOnCardPage(u8 page);
+static bool8 PrintAllOnBadgePage(void);
+static void PrintHomeRegionOnBadgePage(void);
+static void PrintBadgePageRowName(u8 row);
+static u8 GetBadgePageRowMask(u8 row);
+static void DrawBadgePageOnCard(void);
+static void LoadBadgePagePalettes(void);
+static void BuildBadgePageTilemap(u16 *tilemap);
+static void ClearBadgeRowOnCardFront(u16 *tilemap);
 static bool8 PrintAllOnCardBack(void);
 static void PrintNameOnCardBack(void);
 static void PrintHofDebutTimeOnCard(void);
@@ -195,6 +218,61 @@ static const u16 sTrainerCardSticker3_Pal[]      = INCGFX_U16("graphics/trainer_
 static const u16 sTrainerCardSticker4_Pal[]      = INCGFX_U16("graphics/trainer_card/frlg/stickers4.pal", ".gbapal");
 static const u32 sHoennTrainerCardBadges_Gfx[]   = INCGFX_U32("graphics/trainer_card/badges.png", ".4bpp.lz");
 static const u32 sKantoTrainerCardBadges_Gfx[]   = INCGFX_U32("graphics/trainer_card/frlg/badges.png", ".4bpp.lz");
+
+// PS-110: the badge page, one row per region in generation order. A row of a region in the region table shows
+// that region's badges (the card's regionBadges mask: RegionInfo.firstBadgeFlag on the player's own card); a
+// placeholder row (REGION_NONE) draws its name and eight empty boxes, never a badge. Each badge sheet is
+// 8 badges of 2x2 tiles (128x16, like graphics/trainer_card/badges.png).
+struct BadgePageRow
+{
+    u8 region;                  // REGION_*, or REGION_NONE: a placeholder row
+    const u8 *placeholderName;  // a placeholder row's name (a region row uses RegionInfo.name)
+    const u32 *badgeGfx;        // NULL: no badges
+    const u16 *badgePal;
+    u16 tileOffset;             // BG3 tile the sheet is loaded at, from BG3's base tile (192)
+    u8 palSlot;                 // BG palette slot of the sheet
+};
+
+static const struct BadgePageRow sBadgePageRows[BADGE_PAGE_ROW_COUNT] =
+{
+    {
+        .region = REGION_KANTO,
+        .badgeGfx = sKantoTrainerCardBadges_Gfx,
+        .badgePal = sKantoTrainerCardBadges_Pal,
+        .tileOffset = 160, // BG3 tiles 352..383: free, between the FRLG stickers (320..351) and the trainer pic window (528..)
+        .palSlot = 5,      // a party icon palette, used on FRLG cards only (they have no badge page)
+    },
+    // Johto does not exist yet: a real Johto row is { .region = REGION_JOHTO, its badge sheet and palette, a free tileOffset and palSlot }.
+    {
+        .region = REGION_NONE,
+        .placeholderName = gText_TrainerCardJohto,
+    },
+    {
+        .region = REGION_HOENN,
+        .badgeGfx = sHoennTrainerCardBadges_Gfx,
+        .badgePal = sHoennTrainerCardBadges_Pal,
+        .tileOffset = 0,   // BG3 tiles 192..223, where the front's badge row had them
+        .palSlot = 3,
+    },
+};
+
+// PS-110: tilemap geometry (in tiles) of the Emerald card front (graphics/trainer_card/front.bin, 30x20): row 14
+// holds the "BADGES" heading (x 3..8), rows 15-16 the eight badge boxes (badge i at x 4 + 3i); x 2..27 is the
+// card's inside, x 0-1 and 28-29 its border.
+#define CARD_TILEMAP_WIDTH        30
+#define FRONT_BADGE_HEADING_ROW   14
+#define FRONT_BADGE_BOX_ROW       15
+#define CARD_INSIDE_LEFT          2
+#define CARD_INSIDE_RIGHT         27
+#define BADGE_BOX_X(badge)        (4 + 3 * (badge))
+// Badge page: rows 4..16 are plain card (the front's row 14 without the heading), under the front's header
+// (rows 0-3, "TRAINER CARD"). Badge page row n: its name on tile rows 5 + 4n and 6 + 4n, its boxes on 7 + 4n and
+// 8 + 4n (KANTO 5-8, JOHTO 9-12, HOENN 13-16: HOENN's boxes are where the front had them).
+#define BADGE_PAGE_PLAIN_FIRST    4
+#define BADGE_PAGE_PLAIN_LAST     16
+#define BADGE_PAGE_ROW_TOP(row)   (5 + 4 * (row))
+#define BADGE_PAGE_BOX_TOP(row)   (BADGE_PAGE_ROW_TOP(row) + 2)
+STATIC_ASSERT(BADGE_PAGE_BOX_TOP(BADGE_PAGE_ROW_COUNT - 1) + 1 <= BADGE_PAGE_PLAIN_LAST, BadgePageRowsFitOnTheCard);
 
 static const struct BgTemplate sTrainerCardBgTemplates[4] =
 {
@@ -418,7 +496,7 @@ static void Task_TrainerCard(u8 taskId)
         sData->mainState++;
         break;
     case 6:
-        DrawStarsAndBadgesOnCard();
+        DrawStarsOnCard(); // PS-110: the badges are on the badge page
         sData->mainState++;
         break;
     // Fade in
@@ -454,7 +532,7 @@ static void Task_TrainerCard(u8 taskId)
         }
         if (JOY_NEW(A_BUTTON))
         {
-            FlipTrainerCard();
+            FlipTrainerCard(GetNextCardPage(CARD_PAGE_FRONT)); // PS-110: the badge page (an FRLG card: the back)
             PlaySE(SE_RG_CARD_FLIP);
             sData->mainState = STATE_WAIT_FLIP_TO_BACK;
         }
@@ -478,7 +556,7 @@ static void Task_TrainerCard(u8 taskId)
             sData->mainState = STATE_HANDLE_INPUT_BACK;
         }
         break;
-    case STATE_HANDLE_INPUT_BACK:
+    case STATE_HANDLE_INPUT_BACK: // PS-110: the badge page or the back
         if (JOY_NEW(B_BUTTON))
         {
             if (gReceivedRemoteLinkPlayers && sData->isLink && InUnionRoom() == TRUE)
@@ -490,18 +568,38 @@ static void Task_TrainerCard(u8 taskId)
                 BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, sData->blendColor);
                 sData->mainState = STATE_CLOSE_CARD;
             }
+            else if (sData->page == CARD_PAGE_BACK && sData->cardType != CARD_TYPE_FRLG)
+            {
+                // PS-110: B steps back one page: the back turns to the badge page (user play-test 2026-12-01)
+                FlipTrainerCard(CARD_PAGE_BADGES);
+                sData->mainState = STATE_WAIT_FLIP_TO_BACK;
+                PlaySE(SE_RG_CARD_FLIP);
+            }
             else
             {
-                FlipTrainerCard();
+                FlipTrainerCard(CARD_PAGE_FRONT);
                 sData->mainState = STATE_WAIT_FLIP_TO_FRONT;
                 PlaySE(SE_RG_CARD_FLIP);
             }
         }
         else if (JOY_NEW(A_BUTTON))
         {
-           if (gReceivedRemoteLinkPlayers && sData->isLink && InUnionRoom() == TRUE)
+           // PS-110: A turns the badge page to the back, and (with no link open) the back to the front
+           if (sData->page == CARD_PAGE_BADGES)
+           {
+               FlipTrainerCard(CARD_PAGE_BACK);
+               PlaySE(SE_RG_CARD_FLIP);
+               sData->mainState = STATE_WAIT_FLIP_TO_BACK;
+           }
+           else if (gReceivedRemoteLinkPlayers && sData->isLink && InUnionRoom() == TRUE)
            {
                sData->mainState = STATE_WAIT_LINK_PARTNER;
+           }
+           else if (!gReceivedRemoteLinkPlayers)
+           {
+               FlipTrainerCard(CARD_PAGE_FRONT);
+               PlaySE(SE_RG_CARD_FLIP);
+               sData->mainState = STATE_WAIT_FLIP_TO_FRONT;
            }
            else
            {
@@ -540,6 +638,8 @@ static void Task_TrainerCard(u8 taskId)
 
 static bool8 LoadCardGfx(void)
 {
+    u32 i;
+
     switch (sData->gfxLoadState)
     {
     case 0:
@@ -558,9 +658,14 @@ static bool8 LoadCardGfx(void)
         if (!sData->isLink)
         {
             if (sData->cardType != CARD_TYPE_FRLG)
+            {
                 LZ77UnCompWram(gHoennTrainerCardFront_Tilemap, sData->frontTilemap);
+                ClearBadgeRowOnCardFront(sData->frontTilemap); // PS-110: the badges moved to the badge page
+            }
             else
+            {
                 LZ77UnCompWram(gKantoTrainerCardFront_Tilemap, sData->frontTilemap);
+            }
         }
         else
         {
@@ -571,10 +676,12 @@ static bool8 LoadCardGfx(void)
         }
         break;
     case 3:
-        if (sData->cardType != CARD_TYPE_FRLG)
-            LZ77UnCompWram(sHoennTrainerCardBadges_Gfx, sData->badgeTiles);
-        else
-            LZ77UnCompWram(sKantoTrainerCardBadges_Gfx, sData->badgeTiles);
+        // PS-110: every badge page row's sheet (was the card type's one sheet for the front)
+        for (i = 0; i < BADGE_PAGE_ROW_COUNT; i++)
+        {
+            if (sBadgePageRows[i].badgeGfx != NULL)
+                LZ77UnCompWram(sBadgePageRows[i].badgeGfx, sData->badgeTiles[i]);
+        }
         break;
     case 4:
         if (sData->cardType != CARD_TYPE_FRLG)
@@ -585,6 +692,14 @@ static bool8 LoadCardGfx(void)
     case 5:
         if (sData->cardType == CARD_TYPE_FRLG)
             LZ77UnCompWram(sTrainerCardStickers_Gfx, sData->stickerTiles);
+        break;
+    case 6:
+        // PS-110: the badge page, built from the Emerald front (an FRLG card has no badge page)
+        if (sData->cardType != CARD_TYPE_FRLG)
+        {
+            LZ77UnCompWram(gHoennTrainerCardFront_Tilemap, sData->badgePageTilemap);
+            BuildBadgePageTilemap(sData->badgePageTilemap);
+        }
         break;
     default:
         sData->gfxLoadState = 0;
@@ -771,6 +886,7 @@ static void TrainerCard_GenerateCardForPlayer(struct TrainerCard *trainerCard)
     memset(trainerCard, 0, sizeof(struct TrainerCard));
     trainerCard->version = GAME_VERSION;
     SetPlayerCardData(trainerCard, CARD_TYPE_EMERALD);
+    TrainerCard_FillRegionData(trainerCard); // PS-110: HOME and the badge page
     trainerCard->hasAllFrontierSymbols = HasAllFrontierSymbols();
     trainerCard->frontierBP = gSaveBlock2Ptr->frontier.cardBattlePoints;
     if (trainerCard->hasAllFrontierSymbols)
@@ -798,6 +914,25 @@ void TrainerCard_GenerateCardForLinkPlayer(struct TrainerCard *trainerCard)
         trainerCard->unionRoomClass = gUnionRoomFacilityClasses[trainerCard->trainerId % NUM_UNION_ROOM_CLASSES];
 }
 
+// PS-110: the Spectrum fields of a card from the loaded save: the start region and every region's badges
+// (bit i = RegionInfo.firstBadgeFlag + i). The player's own card and MP_BuildLocalTrainerCard (PS-042) use it.
+void TrainerCard_FillRegionData(struct TrainerCard *trainerCard)
+{
+    u32 region, badge;
+
+    trainerCard->hasRegionData = TRUE;
+    trainerCard->startRegion = (gSaveBlock2Ptr->startRegion < REGIONS_COUNT) ? gSaveBlock2Ptr->startRegion : REGION_NONE;
+    for (region = 0; region < REGIONS_COUNT; region++)
+    {
+        trainerCard->regionBadges[region] = 0;
+        for (badge = 0; badge < REGION_BADGE_COUNT; badge++)
+        {
+            if (IsRegionBadgeSet(region, badge))
+                trainerCard->regionBadges[region] |= 1 << badge;
+        }
+    }
+}
+
 void CopyTrainerCardData(struct TrainerCard *dst, struct TrainerCard *src, u8 gameVersion)
 {
     memset(dst, 0, sizeof(struct TrainerCard));
@@ -822,9 +957,6 @@ void CopyTrainerCardData(struct TrainerCard *dst, struct TrainerCard *src, u8 ga
 
 static void SetDataFromTrainerCard(void)
 {
-    u8 i;
-    u32 badgeFlag;
-
     sData->hasPokedex = FALSE;
     sData->hasHofResult = FALSE;
     sData->hasLinkResults = FALSE;
@@ -832,7 +964,6 @@ static void SetDataFromTrainerCard(void)
     sData->unused_E = FALSE;
     sData->unused_F = FALSE;
     sData->hasTrades = FALSE;
-    memset(sData->badgeCount, 0, sizeof(sData->badgeCount));
     if (sData->trainerCard.hasPokedex)
         sData->hasPokedex++;
 
@@ -848,12 +979,7 @@ static void SetDataFromTrainerCard(void)
     if (sData->trainerCard.battleTowerWins || sData->trainerCard.battleTowerStraightWins)
         sData->hasBattleTowerWins++;
 
-    // PS-071: the badge row shows the badges of the region the player is in (Hoenn: FLAG_BADGE01..08, as before)
-    for (i = 0, badgeFlag = GetRegionInfo(GetCurrentRegion())->firstBadgeFlag; i < NUM_BADGES; badgeFlag++, i++)
-    {
-        if (FlagGet(badgeFlag))
-            sData->badgeCount[i]++;
-    }
+    // PS-110: the badges come from the card itself (trainerCard.regionBadges, GetBadgePageRowMask)
 }
 
 static void InitGpuRegs(void)
@@ -951,7 +1077,7 @@ static bool8 PrintAllOnCardFront(void)
         PrintProfilePhraseOnCard();
         break;
     case 6:
-        PrintRegionNameOnCard(); // PS-071
+        PrintHomeRegionOnCardFront(); // PS-110 (was PS-071's region name over the badge row)
         break;
     default:
         sData->printState = 0;
@@ -1176,15 +1302,201 @@ static void PrintProfilePhraseOnCard(void)
     }
 }
 
-// PS-071: outside Hoenn the badge row belongs to the current region; name it above the row.
-// (Hoenn's card is unchanged: no name is printed.)
-static void PrintRegionNameOnCard(void)
+// PS-110: the name of the region the game started in (gSaveBlock2Ptr->startRegion; a partner's comes with its
+// PS-042 card), or NULL: not known (a card from a cable) or out of range.
+static const u8 *GetCardHomeRegionName(void)
 {
-    u8 region = GetCurrentRegion();
+    if (!sData->trainerCard.hasRegionData || sData->trainerCard.startRegion >= REGIONS_COUNT)
+        return NULL;
+    return GetRegionInfo(sData->trainerCard.startRegion)->name;
+}
 
-    if (region == REGION_HOENN || sData->isLink)
+// PS-110: the front's HOME row, where the badge row was (tile rows 14-16): "HOME" under MONEY / POKéDEX / TIME at
+// x 16 on their 16 px rhythm (y 105), the region's name right-aligned at x 128 like their values. The link front
+// has the profile phrase there: a link card shows HOME in the badge page's heading only.
+static void PrintHomeRegionOnCardFront(void)
+{
+    const u8 *name = GetCardHomeRegionName();
+
+    if (sData->isLink || sData->cardType == CARD_TYPE_FRLG || name == NULL)
         return;
-    AddTextPrinterParameterized3(WIN_CARD_TEXT, FONT_NORMAL, 20, 104, sTrainerCardTextColors, TEXT_SKIP_DRAW, GetRegionInfo(region)->name);
+    AddTextPrinterParameterized3(WIN_CARD_TEXT, FONT_NORMAL, 16, 105, sTrainerCardTextColors, TEXT_SKIP_DRAW, gText_TrainerCardHome);
+    AddTextPrinterParameterized3(WIN_CARD_TEXT, FONT_NORMAL, GetStringRightAlignXOffset(FONT_NORMAL, name, 128), 105, sTrainerCardTextColors, TEXT_SKIP_DRAW, name);
+}
+
+// PS-110: the page after `page` (A): front -> badges -> back -> front. An FRLG card has no badge page.
+static u8 GetNextCardPage(u8 page)
+{
+    switch (page)
+    {
+    case CARD_PAGE_FRONT:
+        return (sData->cardType != CARD_TYPE_FRLG) ? CARD_PAGE_BADGES : CARD_PAGE_BACK;
+    case CARD_PAGE_BADGES:
+        return CARD_PAGE_BACK;
+    default:
+        return CARD_PAGE_FRONT;
+    }
+}
+
+// PS-110: one print step per call for any page (the flip prints one step per frame while linked)
+static bool8 PrintAllOnCardPage(u8 page)
+{
+    switch (page)
+    {
+    case CARD_PAGE_FRONT:
+        return PrintAllOnCardFront();
+    case CARD_PAGE_BADGES:
+        return PrintAllOnBadgePage();
+    default:
+        return PrintAllOnCardBack();
+    }
+}
+
+static bool8 PrintAllOnBadgePage(void)
+{
+    if (sData->printState == 0)
+    {
+        PrintHomeRegionOnBadgePage();
+    }
+    else if (sData->printState <= BADGE_PAGE_ROW_COUNT)
+    {
+        PrintBadgePageRowName(sData->printState - 1);
+    }
+    else
+    {
+        sData->printState = 0;
+        return TRUE;
+    }
+    sData->printState++;
+    return FALSE;
+}
+
+// PS-110: the badge page's heading, right of the "TRAINER CARD" title where the front has the ID No.
+// (centred in x 120..215, y 9): "HOME: <region>", blank when not known.
+static void PrintHomeRegionOnBadgePage(void)
+{
+    const u8 *name = GetCardHomeRegionName();
+    s32 xPos;
+
+    if (name == NULL)
+        return;
+    StringCopy(gStringVar1, name);
+    StringExpandPlaceholders(gStringVar4, gText_TrainerCardHomeVar1);
+    xPos = GetStringCenterAlignXOffset(FONT_NORMAL, gStringVar4, 96) + 120;
+    AddTextPrinterParameterized3(WIN_CARD_TEXT, FONT_NORMAL, xPos, 9, sTrainerCardTextColors, TEXT_SKIP_DRAW, gStringVar4);
+}
+
+// PS-110: a badge page row's name, at x 16 (where the front's "BADGES" heading began) on the two tile rows
+// above the row's boxes.
+static void PrintBadgePageRowName(u8 row)
+{
+    const struct BadgePageRow *pageRow;
+    const u8 *name;
+    u8 y;
+
+    if (row >= BADGE_PAGE_ROW_COUNT)
+        return;
+    pageRow = &sBadgePageRows[row];
+    if (pageRow->region < REGIONS_COUNT)
+        name = GetRegionInfo(pageRow->region)->name;
+    else
+        name = pageRow->placeholderName;
+    if (name == NULL)
+        return;
+    y = (BADGE_PAGE_ROW_TOP(row) - sTrainerCardWindowTemplates[WIN_CARD_TEXT].tilemapTop) * 8;
+    AddTextPrinterParameterized3(WIN_CARD_TEXT, FONT_NORMAL, 16, y, sTrainerCardTextColors, TEXT_SKIP_DRAW, name);
+}
+
+// PS-110: the badges a badge page row shows (bit i = badge i). A placeholder row never shows one, and neither
+// does a card without region data (from a cable). Every index is checked: a partner's card came from the network.
+static u8 GetBadgePageRowMask(u8 row)
+{
+    u8 region;
+
+    if (row >= BADGE_PAGE_ROW_COUNT)
+        return 0;
+    region = sBadgePageRows[row].region;
+    if (region >= REGIONS_COUNT || sBadgePageRows[row].badgeGfx == NULL || !sData->trainerCard.hasRegionData)
+        return 0;
+    return sData->trainerCard.regionBadges[region];
+}
+
+// PS-110: the badges into the badge page's boxes (BG3, over the card), as the front drew its badge row before
+static void DrawBadgePageOnCard(void)
+{
+    u32 row, badge;
+    u16 tileNum;
+    u8 mask, x, y, palSlot;
+
+    for (row = 0; row < BADGE_PAGE_ROW_COUNT; row++)
+    {
+        mask = GetBadgePageRowMask(row);
+        tileNum = sTrainerCardBgTemplates[3].baseTile + sBadgePageRows[row].tileOffset;
+        palSlot = sBadgePageRows[row].palSlot;
+        y = BADGE_PAGE_BOX_TOP(row);
+        for (badge = 0; badge < REGION_BADGE_COUNT; badge++, tileNum += 2)
+        {
+            if (mask & (1 << badge))
+            {
+                x = BADGE_BOX_X(badge);
+                FillBgTilemapBufferRect(3, tileNum, x, y, 1, 1, palSlot);
+                FillBgTilemapBufferRect(3, tileNum + 1, x + 1, y, 1, 1, palSlot);
+                FillBgTilemapBufferRect(3, tileNum + 16, x, y + 1, 1, 1, palSlot);
+                FillBgTilemapBufferRect(3, tileNum + 17, x + 1, y + 1, 1, 1, palSlot);
+            }
+        }
+    }
+    CopyBgTilemapBufferToVram(3);
+}
+
+static void LoadBadgePagePalettes(void)
+{
+    u32 row;
+
+    for (row = 0; row < BADGE_PAGE_ROW_COUNT; row++)
+    {
+        if (sBadgePageRows[row].badgePal != NULL)
+            LoadPalette(sBadgePageRows[row].badgePal, BG_PLTT_ID(sBadgePageRows[row].palSlot), PLTT_SIZE_4BPP);
+    }
+}
+
+// PS-110: a plain card row of the Emerald front: its heading row (border tiles at x 0-1 and 28-29) with the
+// inside filled with the plain tile left of the "BADGES" heading (x 2).
+static void GetPlainCardRow(const u16 *front, u16 *row)
+{
+    u32 x;
+
+    memcpy(row, &front[FRONT_BADGE_HEADING_ROW * CARD_TILEMAP_WIDTH], CARD_TILEMAP_WIDTH * sizeof(u16));
+    for (x = CARD_INSIDE_LEFT; x <= CARD_INSIDE_RIGHT; x++)
+        row[x] = front[FRONT_BADGE_HEADING_ROW * CARD_TILEMAP_WIDTH + CARD_INSIDE_LEFT];
+}
+
+// PS-110: the front without the "BADGES" heading and the badge boxes (tile rows 14-16 become plain card)
+static void ClearBadgeRowOnCardFront(u16 *tilemap)
+{
+    u16 plain[CARD_TILEMAP_WIDTH];
+    u32 y;
+
+    GetPlainCardRow(tilemap, plain);
+    for (y = FRONT_BADGE_HEADING_ROW; y <= FRONT_BADGE_BOX_ROW + 1; y++)
+        memcpy(&tilemap[y * CARD_TILEMAP_WIDTH], plain, sizeof(plain));
+}
+
+// PS-110: the badge page from a copy of the Emerald front (no new art): the header (rows 0-3, "TRAINER CARD") and
+// the bottom border (rows 17-19) stay, rows 4-16 become plain card, and each badge page row gets a copy of the
+// front's two box rows (15-16) at BADGE_PAGE_BOX_TOP.
+static void BuildBadgePageTilemap(u16 *tilemap)
+{
+    u16 plain[CARD_TILEMAP_WIDTH];
+    u16 boxes[2 * CARD_TILEMAP_WIDTH];
+    u32 y, row;
+
+    GetPlainCardRow(tilemap, plain);
+    memcpy(boxes, &tilemap[FRONT_BADGE_BOX_ROW * CARD_TILEMAP_WIDTH], sizeof(boxes));
+    for (y = BADGE_PAGE_PLAIN_FIRST; y <= BADGE_PAGE_PLAIN_LAST; y++)
+        memcpy(&tilemap[y * CARD_TILEMAP_WIDTH], plain, sizeof(plain));
+    for (row = 0; row < BADGE_PAGE_ROW_COUNT; row++)
+        memcpy(&tilemap[BADGE_PAGE_BOX_TOP(row) * CARD_TILEMAP_WIDTH], boxes, sizeof(boxes));
 }
 
 static void BufferNameForCardBack(void)
@@ -1446,10 +1758,17 @@ static void DrawTrainerCardWindow(u8 windowId)
 
 static u8 SetCardBgsAndPals(void)
 {
+    u32 i;
+
     switch (sData->bgPalLoadState)
     {
     case 0:
-        LoadBgTiles(3, sData->badgeTiles, ARRAY_COUNT(sData->badgeTiles), 0);
+        // PS-110: every badge page row's sheet at its own tiles (was one sheet at 0)
+        for (i = 0; i < BADGE_PAGE_ROW_COUNT; i++)
+        {
+            if (sBadgePageRows[i].badgeGfx != NULL)
+                LoadBgTiles(3, sData->badgeTiles[i], sizeof(sData->badgeTiles[i]), sBadgePageRows[i].tileOffset);
+        }
         break;
     case 1:
         LoadBgTiles(0, sData->cardTiles, 0x1800, 0);
@@ -1470,6 +1789,8 @@ static u8 SetCardBgsAndPals(void)
                 LoadPalette(sKantoTrainerCardFemaleBg_Pal, BG_PLTT_ID(1), PLTT_SIZE_4BPP);
         }
         LoadPalette(sTrainerCardStar_Pal, BG_PLTT_ID(4), PLTT_SIZE_4BPP);
+        if (sData->cardType != CARD_TYPE_FRLG)
+            LoadBadgePagePalettes(); // PS-110: after the party icon palettes (LoadMonIconGfx): Kanto's badges borrow slot 5
         break;
     case 3:
         SetBgTilemapBuffer(0, sData->cardTilemapBuffer);
@@ -1522,29 +1843,12 @@ static void DrawCardFrontOrBack(u16 *ptr)
     CopyBgTilemapBufferToVram(0);
 }
 
-static void DrawStarsAndBadgesOnCard(void)
+// PS-110: the front's stars; its badge row moved to the badge page (DrawBadgePageOnCard)
+static void DrawStarsOnCard(void)
 {
     static const u8 yOffsets[] = {7, 7};
 
-    s16 i, x;
-    u16 tileNum = 192;
-    u8 palNum = 3;
-
     FillBgTilemapBufferRect(3, 143, 15, yOffsets[sData->isHoenn], sData->trainerCard.stars, 1, 4);
-    if (!sData->isLink)
-    {
-        x = 4;
-        for (i = 0; i < NUM_BADGES; i++, tileNum += 2, x += 3)
-        {
-            if (sData->badgeCount[i])
-            {
-                FillBgTilemapBufferRect(3, tileNum, x, 15, 1, 1, palNum);
-                FillBgTilemapBufferRect(3, tileNum + 1, x + 1, 15, 1, 1, palNum);
-                FillBgTilemapBufferRect(3, tileNum + 16, x, 16, 1, 1, palNum);
-                FillBgTilemapBufferRect(3, tileNum + 17, x + 1, 16, 1, 1, palNum);
-            }
-        }
-    }
     CopyBgTilemapBufferToVram(3);
 }
 
@@ -1610,9 +1914,13 @@ u8 GetTrainerCardStars(u8 cardId)
 #define tFlipState data[0]
 #define tCardTop   data[1]
 
-static void FlipTrainerCard(void)
+// PS-110: `page` is the CARD_PAGE_* to turn to (the card had two sides: the flip toggled onBack)
+static void FlipTrainerCard(u8 page)
 {
-    u8 taskId = CreateTask(Task_DoCardFlipTask, 0);
+    u8 taskId;
+
+    sData->nextPage = page;
+    taskId = CreateTask(Task_DoCardFlipTask, 0);
     Task_DoCardFlipTask(taskId);
     SetHBlankCallback(HblankCb_TrainerCard);
 }
@@ -1707,32 +2015,29 @@ static bool8 Task_DrawFlippedCardSide(struct Task *task)
             FillWindowPixelBuffer(WIN_CARD_TEXT, PIXEL_FILL(0));
             FillBgTilemapBufferRect_Palette0(3, 0, 0, 0, 0x20, 0x20);
             break;
+        // PS-110: draws sData->nextPage (the card had two sides: it drew the one opposite onBack)
         case 1:
-            if (!sData->onBack)
-            {
-                if (!PrintAllOnCardBack())
-                    return FALSE;
-            }
-            else
-            {
-                if (!PrintAllOnCardFront())
-                    return FALSE;
-            }
+            if (!PrintAllOnCardPage(sData->nextPage))
+                return FALSE;
             break;
         case 2:
-            if (!sData->onBack)
+            if (sData->nextPage == CARD_PAGE_BACK)
                 DrawCardFrontOrBack(sData->backTilemap);
+            else if (sData->nextPage == CARD_PAGE_BADGES)
+                DrawCardFrontOrBack(sData->badgePageTilemap);
             else
                 DrawTrainerCardWindow(WIN_CARD_TEXT);
             break;
         case 3:
-            if (!sData->onBack)
+            if (sData->nextPage == CARD_PAGE_BACK)
                 DrawCardBackStats();
+            else if (sData->nextPage == CARD_PAGE_BADGES)
+                DrawBadgePageOnCard();
             else
                 FillWindowPixelBuffer(WIN_TRAINER_PIC, PIXEL_FILL(0));
             break;
         case 4:
-            if (sData->onBack)
+            if (sData->nextPage == CARD_PAGE_FRONT)
                 CreateTrainerCardTrainerPic();
             break;
         default:
@@ -1751,16 +2056,16 @@ static bool8 Task_SetCardFlipped(struct Task *task)
 {
     sData->allowDMACopy = FALSE;
 
-    // If on back of card, draw front of card because its being flipped
-    if (sData->onBack)
+    // If flipping to the front, draw the front of the card (PS-110: from either other page)
+    if (sData->nextPage == CARD_PAGE_FRONT)
     {
         DrawTrainerCardWindow(WIN_TRAINER_PIC);
         DrawCardScreenBackground(sData->bgTilemap);
         DrawCardFrontOrBack(sData->frontTilemap);
-        DrawStarsAndBadgesOnCard();
+        DrawStarsOnCard();
     }
     DrawTrainerCardWindow(WIN_CARD_TEXT);
-    sData->onBack ^= 1;
+    sData->page = sData->nextPage; // PS-110 (was onBack ^= 1)
     task->tFlipState++;
     sData->allowDMACopy = TRUE;
     PlaySE(SE_RG_CARD_FLIPPING);
@@ -1864,7 +2169,8 @@ static void InitTrainerCardData(void)
     sData->mainState = 0;
     sData->timeColonBlinkTimer = gSaveBlock2Ptr->playTimeVBlanks;
     sData->timeColonInvisible = FALSE;
-    sData->onBack = FALSE;
+    sData->page = CARD_PAGE_FRONT; // PS-110
+    sData->nextPage = CARD_PAGE_FRONT;
     sData->flipBlendY = 0;
     sData->cardType = GetSetCardType();
     for (i = 0; i < TRAINER_CARD_PROFILE_LENGTH; i++)

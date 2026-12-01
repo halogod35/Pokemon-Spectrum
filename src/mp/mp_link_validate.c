@@ -207,6 +207,9 @@ bool8 MP_SanitizeTrainerCard(struct TrainerCard *card)
         MP_CLAMP_FIELD(card->monSpecies[i], NUM_SPECIES, SPECIES_NONE);
     for (i = 0; i < TRAINER_CARD_STICKER_TYPES; i++)
         MP_CLAMP_FIELD(card->stickers[i], 5, 0);  // 1..4 index paletteSlots[sticker - 1]
+    // PS-110: the start region names HOME (the region table); REGION_NONE is a valid "not known"
+    if (card->startRegion != REGION_NONE)
+        MP_CLAMP_FIELD(card->startRegion, REGIONS_COUNT, REGION_NONE);
     return !changed;
 }
 
