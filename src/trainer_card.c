@@ -1817,6 +1817,10 @@ static bool8 Task_EndCardFlip(struct Task *task)
     ShowBg(1);
     ShowBg(3);
     SetHBlankCallback(NULL);
+    // PS-108 (BUG-028): the flip's HBlank callback leaves BG0VOFS at the last value it wrote. On the GBA its last calls
+    // run in the VBlank lines 160..227, whose buffer entries are 0; the PC renderer calls it for lines 0..159 only, so the
+    // card's background stayed scrolled by line 159's offset (a few pixels up) after flipping back.
+    SetGpuReg(REG_OFFSET_BG0VOFS, 0);
     DestroyTask(FindTaskIdByFunc(Task_DoCardFlipTask));
     return FALSE;
 }
