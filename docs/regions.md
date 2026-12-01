@@ -93,7 +93,7 @@ their interiors (`tools/kanto_import/maps_ps094.txt`), PS-105 imported every map
 every NPC, trainer, sign, hidden item and trigger of Kanto, with pokefirered's Rock Smash rocks, cut trees
 and Strength boulders as Emerald's field-move objects (PS-096) and the two sailors of the boat as extras.
 FRLG-only systems are stubs and the real ports (Marowak ghost, S.S. Anne departure, credits, ...) are PS-107 (the Route 5 Day Care
-is ported: its own save slot, PS-105 round 2); trainer classes / pics are stand-ins until PS-106 (the PS-105 card lists them).
+is ported: its own save slot, PS-105 round 2); Kanto trainers show FireRed's own front pictures and classes (TEAM ROCKET, BOSS, RIVAL, ...; PS-106, `tools/kanto_import/README.md`).
 The imported story lives in its own namespace (`FLAG_KANTO_*`, `VAR_KANTO_*`, `TRAINER_KANTO_*`,
 `OBJ_EVENT_GFX_KANTO_*`, `Kanto*` labels and specials; the Kanto badges are `FLAG_BADGE09..16_GET`),
 with pokefirered's sprites and NPC palettes (u16 graphics ids, `RegionInfo.objectPaletteSet`), its

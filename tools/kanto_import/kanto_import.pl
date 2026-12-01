@@ -1377,7 +1377,7 @@ else
     # the converter owns every Kanto* / kanto_* directory: remove them so a smaller map list leaves no stale output
     for my $d (glob("$repo/data/maps/$PREFIX*"), glob("$repo/data/layouts/$PREFIX*"), glob("$repo/data/tilesets/primary/" . lc($PREFIX) . "_*"), glob("$repo/data/tilesets/secondary/" . lc($PREFIX) . "_*"),
                  "$repo/graphics/door_anims/" . lc($PREFIX), # PS-098: the door animation sheets
-                 (@eventMaps ? ("$repo/graphics/object_events/pics/" . lc($PREFIX), "$repo/src/data/object_events/" . lc($PREFIX), "$repo/graphics/" . lc($PREFIX) . "_field_specials") : ())) # PS-100: the imported sprites; PS-105: the League lighting palettes
+                 (@eventMaps ? ("$repo/graphics/object_events/pics/" . lc($PREFIX), "$repo/src/data/object_events/" . lc($PREFIX), "$repo/graphics/" . lc($PREFIX) . "_field_specials", "$repo/graphics/trainers/" . lc($PREFIX)) : ())) # PS-100: the imported sprites; PS-105: the League lighting palettes; PS-106: the trainer front pictures
     {
         remove_tree($d) if -d $d;
     }
