@@ -122,7 +122,7 @@ The Options menu scrolls: seven rows at a time, with arrows on the frame when th
 
 ### Kanto
 
-- **Start in Kanto.** NEW GAME asks where your story starts: **HOENN** (Professor Birch, Littleroot Town, as always) or **KANTO**. Kanto opens with Professor Oak's speech from FireRed: you name yourself and your rival, then wake up in your bedroom in Pallet Town.
+- **Start in Kanto.** NEW GAME asks where your story starts: **HOENN** (Professor Birch, Littleroot Town, as always) or **KANTO**. Kanto opens with Professor Oak's speech from FireRed: you name yourself and your rival, then wake up in your bedroom in Pallet Town. A game started in Kanto has FireRed's **KANTO Pokédex** (the 151 Kanto Pokémon) instead of Hoenn's.
 - **FireRed's story.** Kanto has FireRed's people, trainers, items, signs and events: Oak's lab and your rival, the eight gyms, Team Rocket, the S.S. Anne, Silph Co., the Safari Zone, the Pokémon League, and the rest. Kanto's eight badges are separate from Hoenn's, and FireRed's wild Pokémon live in its grass, caves and water.
 - **By boat.** After the Hall of Fame, a sailor in Slateport's harbour sails to Vermilion City, and one on Vermilion's pier sails back.
 - **Not finished yet.** Kanto's trainers borrow Hoenn's trainer classes and pictures for now (Team Rocket appears as Team Magma, the gym leaders wear Hoenn leaders' pictures). A few FireRed scenes are simplified: the old man's catching demo, the S.S. Anne sailing away, the ghost Marowak (a plain Marowak), the museum's fossil pictures, and the Trainer Fan Club. You play as Brendan or May in both regions.

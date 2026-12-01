@@ -6316,8 +6316,11 @@ u16 SpeciesToPokedexNum(u16 species)
     }
     else
     {
-        species = SpeciesToHoennPokedexNum(species);
-        if (species <= HOENN_DEX_COUNT)
+        // PS-109: the number in the player's regional dex (the start region's: Hoenn's, or Kanto's national 1..151)
+        const struct RegionalDexInfo *dex = GetRegionalDex();
+
+        species = dex->speciesToRegional(species);
+        if (species <= dex->count)
             return species;
         return 0xFFFF;
     }
@@ -6326,6 +6329,17 @@ u16 SpeciesToPokedexNum(u16 species)
 bool32 IsSpeciesInHoennDex(u16 species)
 {
     if (SpeciesToHoennPokedexNum(species) > HOENN_DEX_COUNT)
+        return FALSE;
+    else
+        return TRUE;
+}
+
+// PS-109: IsSpeciesInHoennDex for the player's regional dex (the start region's), e.g. the trade gate without the National Pokédex
+bool32 IsSpeciesInRegionalDex(u16 species)
+{
+    const struct RegionalDexInfo *dex = GetRegionalDex();
+
+    if (dex->speciesToRegional(species) > dex->count)
         return FALSE;
     else
         return TRUE;

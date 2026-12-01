@@ -26,6 +26,7 @@ dialogue) is never imported.
 | Met locations | `RegionInfo.metLocation` | See below. |
 | Region transit | `sRegionTransitDestinations[]` in `src/region.c`, `data/scripts/region_transit.inc` | Ferry/train helper for scripts. |
 | Multiplayer | `src/mp/mp_presence.c` `sMapGroupSizes` | Presence keys on map group/num; one table entry per new map group. See `docs/multiplayer/design.md`, "Regions". |
+| Pokédex (PS-109) | `RegionInfo.regionalDex` (`struct RegionalDexInfo`, `include/pokedex.h`) | The regional Pokédex of a game **started** in the region (`gSaveBlock2Ptr->startRegion`, not the region the player is in): Hoenn `gRegionalDex_Hoenn` (Emerald's HOENN dex), Kanto `gRegionalDex_Kanto` (FRLG's KANTO dex, national numbers 1..151, `DEX_MODE_KANTO`); NULL: Hoenn's. Until the National Pokédex is enabled it is the dex the Pokédex lists and counts, the number on the summary screen, the trade gate (`IsSpeciesInRegionalDex`), the trainer card count and star and the CONTINUE / save boxes; after that it is the MODE screen's regional row and the label next to the first SEEN / OWN counts (`seenOwnLabelAnim`, a sprite in `graphics/pokedex/interface.png`). Birch's rating (PC, PokéNav) always rates the Hoenn dex. A new regional dex: a `RegionalDexInfo` in `src/pokedex.c`, a `DEX_MODE_*` value, mode texts in `src/strings.c`, a label sprite. |
 
 ### Met locations (u8 in the save)
 
@@ -69,7 +70,7 @@ hold a section id above 0xFF. Rule (`GetMetLocationForMapSec`, `region.c`):
    `METLOC_REGION_START + n`), layout, graphics, Fly spots, `hasPokenavMap`, `popupTheme`,
    `firstBadgeFlag`, `objectPaletteSet`, `getRivalName`, `bedroomPcOffScript`; to start a game there (PS-104):
    `newGameDescription`, `startNewGameIntro` (the professor's speech, ending in `CB2_NewGame`), `newGameScript`
-   (its new-game flags / vars, run for every region on every new game), `newGameFieldCallback`, `newGameMap/X/Y`;
+   (its new-game flags / vars, run for every region on every new game), `newGameFieldCallback`, `newGameMap/X/Y`, `regionalDex` (PS-109: the Pokédex a game started there has);
    a third startable region also needs a third window in `src/main_menu.c` (`REGION_MENU_MAX_ENTRIES`).
 9. **Transit.** Add the region's hub(s) to `sRegionTransitDestinations[]` and give a ferry/train
    NPC the script from `data/scripts/region_transit.inc` (example in the file).

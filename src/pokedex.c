@@ -16,6 +16,7 @@
 #include "pokedex.h"
 #include "pokedex_area_screen.h"
 #include "pokedex_cry_screen.h"
+#include "region.h" // PS-109: the start region's regional Pokédex
 #include "scanline_effect.h"
 #include "sound.h"
 #include "sprite.h"
@@ -300,6 +301,8 @@ static void PrintSelectedSearchParameters(u8);
 static void DrawOrEraseSearchParameterBox(bool8);
 static void PrintSearchParameterText(u8);
 static u8 GetSearchModeSelection(u8 taskId, u8 option);
+static u8 GetValidDexMode(u8 mode); // PS-109
+static const struct SearchOptionText *GetSearchOptionTexts(u8 option); // PS-109
 static void SetDefaultSearchModeAndOrder(u8);
 static void CreateSearchParameterScrollArrows(u8);
 static void EraseAndPrintSearchTextBox(const u8 *);
@@ -479,6 +482,13 @@ static const union AnimCmd sSpriteAnim_NationalText[] =
     ANIMCMD_END
 };
 
+// PS-109: "KANTO", drawn like "HOENN" in the free tiles 200-207 of graphics/pokedex/interface.png
+static const union AnimCmd sSpriteAnim_KantoText[] =
+{
+    ANIMCMD_FRAME(200, 30),
+    ANIMCMD_END
+};
+
 static const union AnimCmd sSpriteAnim_HoennSeenOwnDigit0[] =
 {
     ANIMCMD_FRAME(128, 30),
@@ -634,10 +644,19 @@ static const union AnimCmd *const sSpriteAnimTable_SeenOwnText[] =
     sSpriteAnim_OwnText
 };
 
+// PS-109: anim numbers of sHoennNationalTextSpriteTemplate (RegionalDexInfo.seenOwnLabelAnim)
+enum
+{
+    DEX_LABEL_ANIM_HOENN,
+    DEX_LABEL_ANIM_NATIONAL,
+    DEX_LABEL_ANIM_KANTO,
+};
+
 static const union AnimCmd *const sSpriteAnimTable_HoennNationalText[] =
 {
-    sSpriteAnim_HoennText,
-    sSpriteAnim_NationalText
+    [DEX_LABEL_ANIM_HOENN]    = sSpriteAnim_HoennText,
+    [DEX_LABEL_ANIM_NATIONAL] = sSpriteAnim_NationalText,
+    [DEX_LABEL_ANIM_KANTO]    = sSpriteAnim_KantoText, // PS-109
 };
 
 static const union AnimCmd *const sSpriteAnimTable_HoennSeenOwnNumber[] =
@@ -1399,7 +1418,11 @@ static const struct SearchOptionText sDexSearchTypeOptions[NUMBER_OF_MON_TYPES +
     {},
 };
 
-static const u8 sPokedexModes[] = {DEX_MODE_HOENN, DEX_MODE_NATIONAL};
+// PS-109: the MODE option's rows are the player's regional dex (row 0, GetRegionalDex()) and NATIONAL (row 1);
+// sDexModeOptions holds Hoenn's texts, GetSearchOptionTexts() puts the regional dex's own in row 0.
+#define DEX_MODE_ROW_REGIONAL 0
+#define DEX_MODE_ROW_NATIONAL 1
+static struct SearchOptionText sRegionalDexModeOptions[ARRAY_COUNT(sDexModeOptions)];
 static const u8 sOrderOptions[] =
 {
     ORDER_NUMERICAL,
@@ -1443,6 +1466,31 @@ static const struct SearchOption sSearchOptions[] =
     [SEARCH_ORDER]      = {sDexOrderOptions,       4,  5, ARRAY_COUNT(sDexOrderOptions) - 1},
     [SEARCH_MODE]       = {sDexModeOptions,        2,  3, ARRAY_COUNT(sDexModeOptions) - 1},
 };
+
+// PS-109: the mode the Pokédex shows for a saved / chosen one: NATIONAL when it is chosen and the National Pokédex
+// is enabled, otherwise the player's regional dex (the start region's). Emerald's rule with "HOENN" generalised: a
+// Hoenn game only ever saves HOENN or NATIONAL, so it gets the same mode as before.
+static u8 GetValidDexMode(u8 mode)
+{
+    if (mode == DEX_MODE_NATIONAL && IsNationalPokedexEnabled())
+        return DEX_MODE_NATIONAL;
+    return GetRegionalDexMode();
+}
+
+// PS-109: an option list of the search screen. MODE's first row is the player's regional dex (HOENN DEX / KANTO DEX).
+static const struct SearchOptionText *GetSearchOptionTexts(u8 option)
+{
+    const struct RegionalDexInfo *dex;
+
+    if (option != SEARCH_MODE)
+        return sSearchOptions[option].texts;
+
+    dex = GetRegionalDex();
+    memcpy(sRegionalDexModeOptions, sDexModeOptions, sizeof(sRegionalDexModeOptions));
+    sRegionalDexModeOptions[DEX_MODE_ROW_REGIONAL].description = dex->modeDescription;
+    sRegionalDexModeOptions[DEX_MODE_ROW_REGIONAL].title = dex->modeTitle;
+    return sRegionalDexModeOptions;
+}
 
 static const struct BgTemplate sSearchMenu_BgTemplate[] =
 {
@@ -1507,7 +1555,7 @@ void ResetPokedex(void)
     sLastSelectedPokemon = 0;
     sPokeBallRotation = POKEBALL_ROTATION_TOP;
     gUnusedPokedexU8 = 0;
-    gSaveBlock2Ptr->pokedex.mode = DEX_MODE_HOENN;
+    gSaveBlock2Ptr->pokedex.mode = DEX_MODE_HOENN; // PS-109: read through GetValidDexMode(): a Kanto-start game shows KANTO
     gSaveBlock2Ptr->pokedex.order = 0;
     gSaveBlock2Ptr->pokedex.nationalMagic = 0;
     gSaveBlock2Ptr->pokedex.unknown2 = 0;
@@ -1615,17 +1663,15 @@ void CB2_OpenPokedex(void)
         sPokedexView = AllocZeroed(sizeof(struct PokedexView));
         ResetPokedexView(sPokedexView);
         CreateTask(Task_OpenPokedexMainPage, 0);
-        sPokedexView->dexMode = gSaveBlock2Ptr->pokedex.mode;
-        if (!IsNationalPokedexEnabled())
-            sPokedexView->dexMode = DEX_MODE_HOENN;
+        sPokedexView->dexMode = GetValidDexMode(gSaveBlock2Ptr->pokedex.mode); // PS-109: was HOENN without the National Pokédex
         sPokedexView->dexOrder = gSaveBlock2Ptr->pokedex.order;
         sPokedexView->selectedPokemon = sLastSelectedPokemon;
         sPokedexView->pokeBallRotation = sPokeBallRotation;
         sPokedexView->selectedScreen = AREA_SCREEN;
         if (!IsNationalPokedexEnabled())
         {
-            sPokedexView->seenCount = GetHoennPokedexCount(FLAG_GET_SEEN);
-            sPokedexView->ownCount = GetHoennPokedexCount(FLAG_GET_CAUGHT);
+            sPokedexView->seenCount = GetRegionalPokedexCount(FLAG_GET_SEEN); // PS-109: the start region's dex
+            sPokedexView->ownCount = GetRegionalPokedexCount(FLAG_GET_CAUGHT);
         }
         else
         {
@@ -1832,9 +1878,7 @@ static void Task_WaitForExitSearch(u8 taskId)
         {
             sPokedexView->pokeBallRotation = sPokedexView->pokeBallRotationBackup;
             sPokedexView->selectedPokemon = sPokedexView->selectedPokemonBackup;
-            sPokedexView->dexMode = sPokedexView->dexModeBackup;
-            if (!IsNationalPokedexEnabled())
-                sPokedexView->dexMode = DEX_MODE_HOENN;
+            sPokedexView->dexMode = GetValidDexMode(sPokedexView->dexModeBackup); // PS-109
             sPokedexView->dexOrder = sPokedexView->dexOrderBackup;
             gTasks[taskId].func = Task_OpenPokedexMainPage;
         }
@@ -1845,9 +1889,7 @@ static void Task_ClosePokedex(u8 taskId)
 {
     if (!gPaletteFade.active)
     {
-        gSaveBlock2Ptr->pokedex.mode = sPokedexView->dexMode;
-        if (!IsNationalPokedexEnabled())
-            gSaveBlock2Ptr->pokedex.mode = DEX_MODE_HOENN;
+        gSaveBlock2Ptr->pokedex.mode = GetValidDexMode(sPokedexView->dexMode); // PS-109
         gSaveBlock2Ptr->pokedex.order = sPokedexView->dexOrder;
         ClearMonSprites();
         FreeWindowAndBgBuffers();
@@ -2023,9 +2065,7 @@ static void Task_ReturnToPokedexFromSearchResults(u8 taskId)
     {
         sPokedexView->pokeBallRotation = sPokedexView->pokeBallRotationBackup;
         sPokedexView->selectedPokemon = sPokedexView->selectedPokemonBackup;
-        sPokedexView->dexMode = sPokedexView->dexModeBackup;
-        if (!IsNationalPokedexEnabled())
-            sPokedexView->dexMode = DEX_MODE_HOENN;
+        sPokedexView->dexMode = GetValidDexMode(sPokedexView->dexModeBackup); // PS-109
         sPokedexView->dexOrder = sPokedexView->dexOrderBackup;
         gTasks[taskId].func = Task_OpenPokedexMainPage;
         ClearMonSprites();
@@ -2039,9 +2079,7 @@ static void Task_ClosePokedexFromSearchResultsStartMenu(u8 taskId)
     {
         sPokedexView->pokeBallRotation = sPokedexView->pokeBallRotationBackup;
         sPokedexView->selectedPokemon = sPokedexView->selectedPokemonBackup;
-        sPokedexView->dexMode = sPokedexView->dexModeBackup;
-        if (!IsNationalPokedexEnabled())
-            sPokedexView->dexMode = DEX_MODE_HOENN;
+        sPokedexView->dexMode = GetValidDexMode(sPokedexView->dexModeBackup); // PS-109
         sPokedexView->dexOrder = sPokedexView->dexOrderBackup;
         gTasks[taskId].func = Task_ClosePokedex;
     }
@@ -2184,25 +2222,16 @@ static void CreatePokedexList(u8 dexMode, u8 order)
 
     sPokedexView->pokemonListCount = 0;
 
-    switch (dexMode)
+    // PS-109: "Hoenn" below is the player's regional dex (GetRegionalDex(): the start region's)
+    if (dexMode == DEX_MODE_NATIONAL && IsNationalPokedexEnabled())
     {
-    default:
-    case DEX_MODE_HOENN:
-        temp_dexCount = HOENN_DEX_COUNT;
+        temp_dexCount = NATIONAL_DEX_COUNT;
+        temp_isHoennDex = FALSE;
+    }
+    else
+    {
+        temp_dexCount = GetRegionalDex()->count;
         temp_isHoennDex = TRUE;
-        break;
-    case DEX_MODE_NATIONAL:
-        if (IsNationalPokedexEnabled())
-        {
-            temp_dexCount = NATIONAL_DEX_COUNT;
-            temp_isHoennDex = FALSE;
-        }
-        else
-        {
-            temp_dexCount = HOENN_DEX_COUNT;
-            temp_isHoennDex = TRUE;
-        }
-        break;
     }
 
     switch (order)
@@ -2212,7 +2241,7 @@ static void CreatePokedexList(u8 dexMode, u8 order)
         {
             for (i = 0; i < temp_dexCount; i++)
             {
-                temp_dexNum = HoennToNationalOrder(i + 1);
+                temp_dexNum = RegionalToNationalOrder(i + 1); // PS-109
                 sPokedexView->pokedexList[i].dexNum = temp_dexNum;
                 sPokedexView->pokedexList[i].seen = GetSetPokedexFlag(temp_dexNum, FLAG_GET_SEEN);
                 sPokedexView->pokedexList[i].owned = GetSetPokedexFlag(temp_dexNum, FLAG_GET_CAUGHT);
@@ -2245,7 +2274,7 @@ static void CreatePokedexList(u8 dexMode, u8 order)
         {
             temp_dexNum = gPokedexOrder_Alphabetical[i];
 
-            if (NationalToHoennOrder(temp_dexNum) <= temp_dexCount && GetSetPokedexFlag(temp_dexNum, FLAG_GET_SEEN))
+            if (NationalToRegionalOrder(temp_dexNum) <= temp_dexCount && GetSetPokedexFlag(temp_dexNum, FLAG_GET_SEEN)) // PS-109
             {
                 sPokedexView->pokedexList[sPokedexView->pokemonListCount].dexNum = temp_dexNum;
                 sPokedexView->pokedexList[sPokedexView->pokemonListCount].seen = TRUE;
@@ -2259,7 +2288,7 @@ static void CreatePokedexList(u8 dexMode, u8 order)
         {
             temp_dexNum = gPokedexOrder_Weight[i];
 
-            if (NationalToHoennOrder(temp_dexNum) <= temp_dexCount && GetSetPokedexFlag(temp_dexNum, FLAG_GET_CAUGHT))
+            if (NationalToRegionalOrder(temp_dexNum) <= temp_dexCount && GetSetPokedexFlag(temp_dexNum, FLAG_GET_CAUGHT)) // PS-109
             {
                 sPokedexView->pokedexList[sPokedexView->pokemonListCount].dexNum = temp_dexNum;
                 sPokedexView->pokedexList[sPokedexView->pokemonListCount].seen = TRUE;
@@ -2273,7 +2302,7 @@ static void CreatePokedexList(u8 dexMode, u8 order)
         {
             temp_dexNum = gPokedexOrder_Weight[i];
 
-            if (NationalToHoennOrder(temp_dexNum) <= temp_dexCount && GetSetPokedexFlag(temp_dexNum, FLAG_GET_CAUGHT))
+            if (NationalToRegionalOrder(temp_dexNum) <= temp_dexCount && GetSetPokedexFlag(temp_dexNum, FLAG_GET_CAUGHT)) // PS-109
             {
                 sPokedexView->pokedexList[sPokedexView->pokemonListCount].dexNum = temp_dexNum;
                 sPokedexView->pokedexList[sPokedexView->pokemonListCount].seen = TRUE;
@@ -2287,7 +2316,7 @@ static void CreatePokedexList(u8 dexMode, u8 order)
         {
             temp_dexNum = gPokedexOrder_Height[i];
 
-            if (NationalToHoennOrder(temp_dexNum) <= temp_dexCount && GetSetPokedexFlag(temp_dexNum, FLAG_GET_CAUGHT))
+            if (NationalToRegionalOrder(temp_dexNum) <= temp_dexCount && GetSetPokedexFlag(temp_dexNum, FLAG_GET_CAUGHT)) // PS-109
             {
                 sPokedexView->pokedexList[sPokedexView->pokemonListCount].dexNum = temp_dexNum;
                 sPokedexView->pokedexList[sPokedexView->pokemonListCount].seen = TRUE;
@@ -2301,7 +2330,7 @@ static void CreatePokedexList(u8 dexMode, u8 order)
         {
             temp_dexNum = gPokedexOrder_Height[i];
 
-            if (NationalToHoennOrder(temp_dexNum) <= temp_dexCount && GetSetPokedexFlag(temp_dexNum, FLAG_GET_CAUGHT))
+            if (NationalToRegionalOrder(temp_dexNum) <= temp_dexCount && GetSetPokedexFlag(temp_dexNum, FLAG_GET_CAUGHT)) // PS-109
             {
                 sPokedexView->pokedexList[sPokedexView->pokemonListCount].dexNum = temp_dexNum;
                 sPokedexView->pokedexList[sPokedexView->pokemonListCount].seen = TRUE;
@@ -2427,8 +2456,8 @@ static void CreateMonDexNum(u16 entryNum, u8 left, u8 top, u16 unused)
 
     memcpy(text, sText_No000, ARRAY_COUNT(text));
     dexNum = sPokedexView->pokedexList[entryNum].dexNum;
-    if (sPokedexView->dexMode == DEX_MODE_HOENN)
-        dexNum = NationalToHoennOrder(dexNum);
+    if (sPokedexView->dexMode != DEX_MODE_NATIONAL) // PS-109: the regional dex's number
+        dexNum = NationalToRegionalOrder(dexNum);
     text[2] = CHAR_0 + dexNum / 100;
     text[3] = CHAR_0 + (dexNum % 100) / 10;
     text[4] = CHAR_0 + (dexNum % 100) % 10;
@@ -2885,21 +2914,23 @@ static void CreateInterfaceSprites(u8 page)
             StartSpriteAnim(&gSprites[spriteId], 1);
 
             // Hoenn text (seen)
-            CreateSprite(&sHoennNationalTextSpriteTemplate, 17, 45, 1);
+            spriteId = CreateSprite(&sHoennNationalTextSpriteTemplate, 17, 45, 1);
+            StartSpriteAnim(&gSprites[spriteId], GetRegionalDex()->seenOwnLabelAnim); // PS-109: HOENN / KANTO
 
             // National text (seen)
             spriteId = CreateSprite(&sHoennNationalTextSpriteTemplate, 17, 55, 1);
             StartSpriteAnim(&gSprites[spriteId], 1);
 
             // Hoenn text (own)
-            CreateSprite(&sHoennNationalTextSpriteTemplate, 17, 81, 1);
+            spriteId = CreateSprite(&sHoennNationalTextSpriteTemplate, 17, 81, 1);
+            StartSpriteAnim(&gSprites[spriteId], GetRegionalDex()->seenOwnLabelAnim); // PS-109
 
             // National text (own)
             spriteId = CreateSprite(&sHoennNationalTextSpriteTemplate, 17, 91, 1);
             StartSpriteAnim(&gSprites[spriteId], 1);
 
             // Hoenn seen value - 100s
-            seenOwnedCount = GetHoennPokedexCount(FLAG_GET_SEEN);
+            seenOwnedCount = GetRegionalPokedexCount(FLAG_GET_SEEN); // PS-109
             drawNextDigit = FALSE;
             spriteId = CreateSprite(&sNationalDexSeenOwnNumberSpriteTemplate, 40, 45, 1);
             digitNum = seenOwnedCount / 100;
@@ -2945,7 +2976,7 @@ static void CreateInterfaceSprites(u8 page)
             digitNum = (sPokedexView->seenCount % 100) % 10;
             StartSpriteAnim(&gSprites[spriteId], digitNum);
 
-            seenOwnedCount = GetHoennPokedexCount(FLAG_GET_CAUGHT);
+            seenOwnedCount = GetRegionalPokedexCount(FLAG_GET_CAUGHT); // PS-109
 
             // Hoenn owned value - 100s
             drawNextDigit = FALSE;
@@ -3274,7 +3305,7 @@ static void Task_LoadInfoScreen(u8 taskId)
         gMain.state++;
         break;
     case 4:
-        PrintMonInfo(sPokedexListItem->dexNum, sPokedexView->dexMode == DEX_MODE_HOENN ? FALSE : TRUE, sPokedexListItem->owned, 0);
+        PrintMonInfo(sPokedexListItem->dexNum, sPokedexView->dexMode != DEX_MODE_NATIONAL ? FALSE : TRUE, sPokedexListItem->owned, 0); // PS-109: the regional number unless NATIONAL
         if (!sPokedexListItem->owned)
             LoadPalette(&gPlttBufferUnfaded[BG_PLTT_ID(0) + 1], BG_PLTT_ID(3) + 1, PLTT_SIZEOF(16 - 1));
         CopyWindowToVram(WIN_INFO, COPYWIN_FULL);
@@ -4115,7 +4146,7 @@ static void PrintMonInfo(u32 num, u32 value, u32 owned, u32 newEntry)
     if (newEntry)
         PrintInfoScreenText(gText_PokedexRegistration, GetStringCenterAlignXOffset(FONT_NORMAL, gText_PokedexRegistration, DISPLAY_WIDTH), 0);
     if (value == 0)
-        value = NationalToHoennOrder(num);
+        value = NationalToRegionalOrder(num); // PS-109: the regional dex's number
     else
         value = num;
     ConvertIntToDecimalStringN(StringCopy(str, gText_NumberClear01), value, STR_CONV_MODE_LEADING_ZEROS, 3);
@@ -4409,6 +4440,107 @@ bool8 HasAllKantoMons(void)
     for (i = 0; i < KANTO_DEX_COUNT - 1; i++)
     {
         if (!GetSetPokedexFlag(i + 1, FLAG_GET_CAUGHT))
+            return FALSE;
+    }
+    return TRUE;
+}
+
+// PS-109: the regional Pokédexes (RegionInfo.regionalDex). Kanto's numbers are the national ones (FRLG's 1..151).
+static u16 KantoDexToNationalOrder(u16 kantoNum)
+{
+    return kantoNum;
+}
+
+static u16 NationalToKantoDexOrder(u16 nationalNum)
+{
+    return nationalNum; // above KANTO_DEX_COUNT: not in the Kanto dex
+}
+
+const struct RegionalDexInfo gRegionalDex_Hoenn =
+{
+    .mode = DEX_MODE_HOENN,
+    .seenOwnLabelAnim = DEX_LABEL_ANIM_HOENN,
+    .count = HOENN_DEX_COUNT,
+    .completeCount = HOENN_DEX_COUNT - 2, // HasAllHoennMons: Jirachi and Deoxys are not needed
+    .toNational = HoennToNationalOrder,
+    .fromNational = NationalToHoennOrder,
+    .speciesToRegional = SpeciesToHoennPokedexNum,
+    .modeTitle = gText_DexHoennTitle,
+    .modeDescription = gText_DexHoennDescription,
+};
+
+const struct RegionalDexInfo gRegionalDex_Kanto =
+{
+    .mode = DEX_MODE_KANTO,
+    .seenOwnLabelAnim = DEX_LABEL_ANIM_KANTO,
+    .count = KANTO_DEX_COUNT,
+    .completeCount = KANTO_DEX_COUNT - 1, // HasAllKantoMons (FRLG's diploma): Mew is not needed
+    .toNational = KantoDexToNationalOrder,
+    .fromNational = NationalToKantoDexOrder,
+    .speciesToRegional = SpeciesToNationalPokedexNum,
+    .modeTitle = gText_DexKantoTitle,
+    .modeDescription = gText_DexKantoDescription,
+};
+
+// PS-109: the player's regional Pokédex: the START region's (gSaveBlock2Ptr->startRegion), whatever region the
+// player is in now, until the National Pokédex is enabled (and as the regional MODE after that).
+const struct RegionalDexInfo *GetRegionalDex(void)
+{
+    const struct RegionalDexInfo *dex = GetRegionInfo(gSaveBlock2Ptr->startRegion)->regionalDex;
+
+    if (dex == NULL)
+        dex = &gRegionalDex_Hoenn;
+    return dex;
+}
+
+u8 GetRegionalDexMode(void)
+{
+    return GetRegionalDex()->mode;
+}
+
+u16 RegionalToNationalOrder(u16 regionalNum)
+{
+    return GetRegionalDex()->toNational(regionalNum);
+}
+
+u16 NationalToRegionalOrder(u16 nationalNum)
+{
+    return GetRegionalDex()->fromNational(nationalNum);
+}
+
+// PS-109: GetHoennPokedexCount for the player's regional dex
+u16 GetRegionalPokedexCount(u8 caseID)
+{
+    const struct RegionalDexInfo *dex = GetRegionalDex();
+    u16 count = 0;
+    u16 i;
+
+    for (i = 0; i < dex->count; i++)
+    {
+        switch (caseID)
+        {
+        case FLAG_GET_SEEN:
+            if (GetSetPokedexFlag(dex->toNational(i + 1), FLAG_GET_SEEN))
+                count++;
+            break;
+        case FLAG_GET_CAUGHT:
+            if (GetSetPokedexFlag(dex->toNational(i + 1), FLAG_GET_CAUGHT))
+                count++;
+            break;
+        }
+    }
+    return count;
+}
+
+// PS-109: HasAllHoennMons for the player's regional dex (the trainer card's star)
+bool16 HasAllRegionalMons(void)
+{
+    const struct RegionalDexInfo *dex = GetRegionalDex();
+    u16 i;
+
+    for (i = 0; i < dex->completeCount; i++)
+    {
+        if (!GetSetPokedexFlag(dex->toNational(i + 1), FLAG_GET_CAUGHT))
             return FALSE;
     }
     return TRUE;
@@ -5025,9 +5157,7 @@ static void Task_HandleSearchMenuInput(u8 taskId)
                 sPokedexView->pokeBallRotationBackup = POKEBALL_ROTATION_TOP;
                 sLastSelectedPokemon = 0;
                 sPokedexView->selectedPokemonBackup = 0;
-                gSaveBlock2Ptr->pokedex.mode = GetSearchModeSelection(taskId, SEARCH_MODE);
-                if (!IsNationalPokedexEnabled())
-                    gSaveBlock2Ptr->pokedex.mode = DEX_MODE_HOENN;
+                gSaveBlock2Ptr->pokedex.mode = GetValidDexMode(GetSearchModeSelection(taskId, SEARCH_MODE)); // PS-109
                 sPokedexView->dexModeBackup = gSaveBlock2Ptr->pokedex.mode;
                 gSaveBlock2Ptr->pokedex.order = GetSearchModeSelection(taskId, SEARCH_ORDER);
                 sPokedexView->dexOrderBackup = gSaveBlock2Ptr->pokedex.order;
@@ -5167,7 +5297,7 @@ static void Task_HandleSearchParameterInput(u8 taskId)
     bool8 moved;
 
     menuItem = gTasks[taskId].tMenuItem;
-    texts = sSearchOptions[menuItem].texts;
+    texts = GetSearchOptionTexts(menuItem); // PS-109
     cursorPos = &gTasks[taskId].data[sSearchOptions[menuItem].taskDataCursorPos];
     scrollOffset = &gTasks[taskId].data[sSearchOptions[menuItem].taskDataScrollOffset];
     maxOption = sSearchOptions[menuItem].numOptions - 1;
@@ -5437,7 +5567,7 @@ static void PrintSelectedSearchParameters(u8 taskId)
     if (IsNationalPokedexEnabled())
     {
         searchParamId = gTasks[taskId].tCursorPos_Mode + gTasks[taskId].tScrollOffset_Mode;
-        PrintSearchText(sDexModeOptions[searchParamId].title, 0x2D, 0x51);
+        PrintSearchText(GetSearchOptionTexts(SEARCH_MODE)[searchParamId].title, 0x2D, 0x51); // PS-109
     }
 }
 
@@ -5478,7 +5608,7 @@ static void DrawOrEraseSearchParameterBox(bool8 erase)
 // and the currently selected search parameter description in the bottom text box
 static void PrintSearchParameterText(u8 taskId)
 {
-    const struct SearchOptionText *texts = sSearchOptions[gTasks[taskId].tMenuItem].texts;
+    const struct SearchOptionText *texts = GetSearchOptionTexts(gTasks[taskId].tMenuItem); // PS-109
     const u16 *cursorPos = &gTasks[taskId].data[sSearchOptions[gTasks[taskId].tMenuItem].taskDataCursorPos];
     const u16 *scrollOffset = &gTasks[taskId].data[sSearchOptions[gTasks[taskId].tMenuItem].taskDataScrollOffset];
     u16 i;
@@ -5503,7 +5633,7 @@ static u8 GetSearchModeSelection(u8 taskId, u8 option)
     default:
         return 0;
     case SEARCH_MODE:
-        return sPokedexModes[id];
+        return (id == DEX_MODE_ROW_NATIONAL) ? DEX_MODE_NATIONAL : GetRegionalDexMode(); // PS-109
     case SEARCH_ORDER:
         return sOrderOptions[id];
     case SEARCH_NAME:
@@ -5526,16 +5656,11 @@ static void SetDefaultSearchModeAndOrder(u8 taskId)
 {
     u16 selected;
 
-    switch (sPokedexView->dexModeBackup)
-    {
-    default:
-    case DEX_MODE_HOENN:
-        selected = DEX_MODE_HOENN;
-        break;
-    case DEX_MODE_NATIONAL:
-        selected = DEX_MODE_NATIONAL;
-        break;
-    }
+    // PS-109: the MODE rows are the regional dex and NATIONAL (DEX_MODE_ROW_*)
+    if (sPokedexView->dexModeBackup == DEX_MODE_NATIONAL)
+        selected = DEX_MODE_ROW_NATIONAL;
+    else
+        selected = DEX_MODE_ROW_REGIONAL;
     gTasks[taskId].tCursorPos_Mode = selected;
 
     switch (sPokedexView->dexOrderBackup)

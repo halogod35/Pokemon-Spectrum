@@ -8,6 +8,8 @@
 // graphics and layout, Fly spots, PokéNav map availability, badge flags, popup theme.
 // See docs/regions.md for the "add a region" checklist.
 
+struct RegionalDexInfo; // PS-109: pokedex.h
+
 #define REGION_MAP_WIDTH  28 // cells of the region map that the cursor can visit
 #define REGION_MAP_HEIGHT 15
 
@@ -48,6 +50,7 @@ struct RegionInfo
     s16 newGameX;                                  // ... and where (-1, -1: the map's default position, like Hoenn's truck)
     s16 newGameY;
     bool8 newGameStartsClock;                      // PS-105: TRUE: a new game started here sets the game clock to the computer's time (Kanto: FRLG has no clock and no wall clock scene); FALSE: the region's own story sets it (Hoenn: the bedroom wall clock)
+    const struct RegionalDexInfo *regionalDex;      // PS-109: the regional Pokédex of a game STARTED here (until the National Pokédex): Hoenn gRegionalDex_Hoenn, Kanto gRegionalDex_Kanto (pokedex.h); NULL: Hoenn's
 };
 
 // PS-100: NPC object palette sets (slots PALSLOT_NPC_1..4 and their reflections), see InitObjectEventPalettes()

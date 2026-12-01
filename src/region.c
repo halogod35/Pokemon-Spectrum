@@ -10,6 +10,7 @@
 #include "field_screen_effect.h"
 #include "map_name_popup.h"
 #include "overworld.h"
+#include "pokedex.h" // PS-109: the regional Pokédexes
 #include "region_map.h"
 #include "string_util.h"
 #include "strings.h"
@@ -76,6 +77,7 @@ static const struct RegionInfo sRegions[REGIONS_COUNT] =
         .newGameMap = MAP_INSIDE_OF_TRUCK,                    // PS-104: was WarpToTruck()
         .newGameX = -1,
         .newGameY = -1,
+        .regionalDex = &gRegionalDex_Hoenn,                   // PS-109: Emerald's HOENN Pokédex
     },
     [REGION_KANTO] = // PS-093/PS-094: Kanto, map data imported from pret/pokefirered (docs/regions.md, tools/kanto_import)
     {
@@ -104,6 +106,7 @@ static const struct RegionInfo sRegions[REGIONS_COUNT] =
         .newGameX = 6,
         .newGameY = 6,
         .newGameStartsClock = TRUE,                           // PS-105: day/night, berries and daily events from the first frame (user ruling 2026-11-30)
+        .regionalDex = &gRegionalDex_Kanto,                   // PS-109: FRLG's KANTO Pokédex (national numbers 1..151) until Oak's National upgrade
     },
 };
 
