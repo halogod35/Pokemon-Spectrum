@@ -151,7 +151,6 @@ static void PrintIdOnCard(void);
 static void PrintMoneyOnCard(void);
 static void PrintPokedexOnCard(void);
 static void PrintProfilePhraseOnCard(void);
-static void PrintHomeRegionOnCardFront(void); // PS-110 (replaces PS-071's PrintRegionNameOnCard)
 // PS-110: the badge page
 static u8 GetNextCardPage(u8 page);
 static bool8 PrintAllOnCardPage(u8 page);
@@ -1114,9 +1113,6 @@ static bool8 PrintAllOnCardFront(void)
     case 5:
         PrintProfilePhraseOnCard();
         break;
-    case 6:
-        PrintHomeRegionOnCardFront(); // PS-110 (was PS-071's region name over the badge row)
-        break;
     default:
         sData->printState = 0;
         return TRUE;
@@ -1349,19 +1345,7 @@ static const u8 *GetCardHomeRegionName(void)
     return GetRegionInfo(sData->trainerCard.startRegion)->name;
 }
 
-// PS-110: the front's HOME row, where the badge row was (tile rows 14-16): "HOME" under MONEY / POKéDEX / TIME at
-// x 16 on their 16 px rhythm (y 105), the region's name right-aligned at x 128 like their values. The link front
-// has the profile phrase there: a link card shows HOME in the badge page's heading only (PS-111: the top bar was
-// tried and overlapped its TRAINER CARD label; user ruling 2026-12-01: page 2 only).
-static void PrintHomeRegionOnCardFront(void)
-{
-    const u8 *name = GetCardHomeRegionName();
-
-    if (sData->isLink || sData->cardType == CARD_TYPE_FRLG || name == NULL)
-        return;
-    AddTextPrinterParameterized3(WIN_CARD_TEXT, FONT_NORMAL, 16, 105, sTrainerCardTextColors, TEXT_SKIP_DRAW, gText_TrainerCardHome);
-    AddTextPrinterParameterized3(WIN_CARD_TEXT, FONT_NORMAL, GetStringRightAlignXOffset(FONT_NORMAL, name, 128), 105, sTrainerCardTextColors, TEXT_SKIP_DRAW, name);
-}
+// PS-111: no HOME line on the front (user ruling 2026-12-01): HOME shows in the badge page's heading only.
 
 // PS-110: the page after `page` (A): front -> badges -> back -> front. An FRLG card has no badge page.
 static u8 GetNextCardPage(u8 page)
