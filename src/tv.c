@@ -1861,7 +1861,7 @@ void TryPutTodaysRivalTrainerOnAir(void)
         if (IsNationalPokedexEnabled())
             show->rivalTrainer.dexCount = GetNationalPokedexCount(FLAG_GET_CAUGHT);
         else
-            show->rivalTrainer.dexCount = GetHoennPokedexCount(FLAG_GET_CAUGHT);
+            show->rivalTrainer.dexCount = GetRegionalPokedexCount(FLAG_GET_CAUGHT); // PS-109: the start region's dex
         show->rivalTrainer.location = GetMetLocationForMapSec(gMapHeader.regionMapSectionId); // PS-071
         show->rivalTrainer.mapLayoutId = gMapHeader.mapLayoutId;
         show->rivalTrainer.nSilverSymbols = 0;

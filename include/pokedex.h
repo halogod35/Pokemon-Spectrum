@@ -7,7 +7,8 @@ extern void (*gPokedexVBlankCB)(void);
 enum
 {
     DEX_MODE_HOENN,
-    DEX_MODE_NATIONAL
+    DEX_MODE_NATIONAL,
+    DEX_MODE_KANTO, // PS-109: the KANTO regional Pokédex of a game started in Kanto (pokedex.mode is a u8: no layout change)
 };
 
 enum
@@ -16,6 +17,23 @@ enum
     FLAG_GET_CAUGHT,
     FLAG_SET_SEEN,
     FLAG_SET_CAUGHT
+};
+
+// PS-109: a regional Pokédex. The player has the one of the START region (RegionInfo.regionalDex of
+// gSaveBlock2Ptr->startRegion) until the National Pokédex is enabled; it is also what the summary screen numbers,
+// the trade gate, the trainer card and the save boxes count. Hoenn: gRegionalDex_Hoenn (Emerald's), Kanto:
+// gRegionalDex_Kanto (FRLG's: national numbers 1..KANTO_DEX_COUNT).
+struct RegionalDexInfo
+{
+    u8 mode;                                    // DEX_MODE_* shown (and saved in pokedex.mode) while this dex is selected
+    u8 seenOwnLabelAnim;                        // the label sprite next to its SEEN / OWN counts once the National Pokédex is on (pokedex.c)
+    u16 count;                                  // regional numbers 1..count
+    u16 completeCount;                          // HasAllRegionalMons: regional numbers 1..completeCount owned (Hoenn: no Jirachi / Deoxys, Kanto: no Mew)
+    u16 (*toNational)(u16 regionalNum);         // regional number -> national number
+    u16 (*fromNational)(u16 nationalNum);       // national number -> regional number, above count when the species is not in this dex
+    u16 (*speciesToRegional)(u16 species);      // species -> regional number, above count when not in this dex
+    const u8 *modeTitle;                        // the search screen's MODE option ("HOENN DEX")
+    const u8 *modeDescription;
 };
 
 struct PokedexEntry
@@ -44,5 +62,15 @@ bool8 HasAllKantoMons(void); // PS-105: the Kanto diploma (pokedex.c had it unde
 void ResetPokedexScrollPositions(void);
 bool16 HasAllMons(void);
 void CB2_OpenPokedex(void);
+
+// PS-109: the player's regional Pokédex (see struct RegionalDexInfo)
+extern const struct RegionalDexInfo gRegionalDex_Hoenn;
+extern const struct RegionalDexInfo gRegionalDex_Kanto;
+const struct RegionalDexInfo *GetRegionalDex(void);
+u8 GetRegionalDexMode(void);
+u16 RegionalToNationalOrder(u16 regionalNum);
+u16 NationalToRegionalOrder(u16 nationalNum);
+u16 GetRegionalPokedexCount(u8 caseID);
+bool16 HasAllRegionalMons(void);
 
 #endif // GUARD_POKEDEX_H

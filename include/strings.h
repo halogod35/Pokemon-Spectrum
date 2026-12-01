@@ -1244,6 +1244,7 @@ extern const u8 gText_ListByBodyColor[];
 extern const u8 gText_ListByType[];
 extern const u8 gText_ExecuteSearchSwitch[];
 extern const u8 gText_DexHoennTitle[];
+extern const u8 gText_DexKantoTitle[]; // PS-109
 extern const u8 gText_DexNatTitle[];
 extern const u8 gText_DexSortNumericalTitle[];
 extern const u8 gText_DexSortAtoZTitle[];
@@ -1271,6 +1272,7 @@ extern const u8 gText_DexSearchColorGray[];
 extern const u8 gText_DexSearchColorWhite[];
 extern const u8 gText_DexSearchColorPink[];
 extern const u8 gText_DexHoennDescription[];
+extern const u8 gText_DexKantoDescription[]; // PS-109
 extern const u8 gText_DexNatDescription[];
 extern const u8 gText_DexSortNumericalDescription[];
 extern const u8 gText_DexSortAtoZDescription[];
