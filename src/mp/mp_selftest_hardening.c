@@ -666,9 +666,11 @@ static void TestCardMailText(void)
     memset(card.playerName, CHAR_A, sizeof(card.playerName));
     card.monSpecies[3] = 0xFFFF;
     card.stickers[1] = 9;
+    card.startRegion = 0x7F; // PS-110
     MP_SanitizeTrainerCard(&card);
     H_CHECK(card.stars <= 4 && card.gender <= FEMALE, "trainer card stars / gender clamped");
     H_CHECK(card.playerName[PLAYER_NAME_LENGTH] == EOS && card.monSpecies[3] == SPECIES_NONE && card.stickers[1] == 0, "trainer card name, icon species and sticker clamped");
+    H_CHECK(card.startRegion == REGION_NONE, "trainer card start region clamped (PS-110)");
     card.stars = 3;
     card.gender = FEMALE;
     MP_SanitizeTrainerCard(&card);

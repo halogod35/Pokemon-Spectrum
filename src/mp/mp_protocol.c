@@ -705,6 +705,14 @@ u8 MpProto_ParseTrainerCardData(const u8 *payload, u32 len, struct MpMsgTrainerC
     for (i = 0; i < MP_TRAINER_CARD_PROFILE_WORDS; i++)
         c->easyChatProfile[i] = MpSanitizeEasyChatWord(MpReadU16(&r));
     MpReadBytes(&r, c->name, MP_PLAYER_NAME_SIZE);
+    // PS-110 (version 13): the start region (an unknown one is shown as no HOME, never used as an index) and
+    // one badge mask per region
+    c->startRegion = MpReadU8(&r);
+    if (c->startRegion >= MP_CARD_REGION_COUNT)
+        c->startRegion = MP_CARD_REGION_UNKNOWN;
+    MpReadU8(&r);                                   // reserved
+    for (i = 0; i < MP_CARD_REGION_COUNT; i++)
+        c->regionBadges[i] = MpReadU8(&r);
 
     if (r.error || MpReader_Remaining(&r) != 0)
     {
@@ -782,6 +790,10 @@ u16 MpProto_WriteTrainerCardData(u8 *buf, u16 cap, const struct MpMsgTrainerCard
     for (i = 0; i < MP_TRAINER_CARD_PROFILE_WORDS; i++)
         MpWriteU16(&w, c->easyChatProfile[i]);
     MpWriteBytes(&w, c->name, MP_PLAYER_NAME_SIZE);
+    MpWriteU8(&w, c->startRegion);                  // PS-110
+    MpWriteU8(&w, 0);
+    for (i = 0; i < MP_CARD_REGION_COUNT; i++)
+        MpWriteU8(&w, c->regionBadges[i]);
     return MpFinishWrite(&w);
 }
 

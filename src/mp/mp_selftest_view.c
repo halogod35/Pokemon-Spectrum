@@ -91,6 +91,9 @@ static void FixtureCard(struct MpTrainerCard *c, u8 variant)
     c->name[1] = CHAR_A + variant;
     c->name[2] = CHAR_R;
     c->name[3] = CHAR_D;
+    c->startRegion = variant % MP_CARD_REGION_COUNT; // PS-110
+    for (i = 0; i < MP_CARD_REGION_COUNT; i++)
+        c->regionBadges[i] = (u8)(0x81 + i + variant);
 }
 
 // Field by field: struct copies need not preserve padding bytes.
@@ -107,7 +110,8 @@ static bool8 SameCard(const struct MpTrainerCard *a, const struct MpTrainerCard 
         && a->contestsWithFriends == b->contestsWithFriends && a->pokeblocksWithFriends == b->pokeblocksWithFriends
         && a->pokemonTrades == b->pokemonTrades && a->frontierBP == b->frontierBP && a->money == b->money
         && memcmp(a->easyChatProfile, b->easyChatProfile, sizeof(a->easyChatProfile)) == 0
-        && memcmp(a->name, b->name, sizeof(a->name)) == 0;
+        && memcmp(a->name, b->name, sizeof(a->name)) == 0
+        && a->startRegion == b->startRegion && memcmp(a->regionBadges, b->regionBadges, sizeof(a->regionBadges)) == 0;
 }
 
 static void FixtureCardMsg(struct MpMsgTrainerCardData *m)
@@ -137,6 +141,8 @@ static void FixtureCardMsg(struct MpMsgTrainerCardData *m)
 #define CARD_OFS_MONEY      36
 #define CARD_OFS_EC0        40
 #define CARD_OFS_NAME       48
+#define CARD_OFS_START_REGION 56 // PS-110
+#define CARD_OFS_BADGES     58
 
 static bool8 CardInRange(const struct MpMsgTrainerCardData *m)
 {
@@ -160,6 +166,8 @@ static bool8 CardInRange(const struct MpMsgTrainerCardData *m)
         if (c->easyChatProfile[i] != MP_CARD_EC_EMPTY_WORD && EC_GROUP(c->easyChatProfile[i]) >= EC_NUM_GROUPS)
             return FALSE;
     }
+    if (c->startRegion >= MP_CARD_REGION_COUNT && c->startRegion != MP_CARD_REGION_UNKNOWN) // PS-110
+        return FALSE;
     if (c->name[0] == EOS || c->name[MP_PLAYER_NAME_SIZE - 1] != EOS)
         return FALSE;
     for (i = 0; i < MP_PLAYER_NAME_SIZE && c->name[i] != EOS; i++)
@@ -242,6 +250,13 @@ static void TestCardParser(void)
     V_CHECK(ParseWith(payload, CARD_OFS_GENDER, 0xFF, &out) == MP_PARSE_ERR_BAD_FIELD, "CARD gender 0xFF rejected");
     V_CHECK(ParseWith(payload, CARD_OFS_STARS, MP_CARD_MAX_STARS + 1, &out) == MP_PARSE_ERR_BAD_FIELD, "CARD stars 5 rejected");
     V_CHECK(ParseWith(payload, CARD_OFS_STARS, MP_CARD_MAX_STARS, &out) == MP_PARSE_OK && out.card.stars == MP_CARD_MAX_STARS, "CARD stars 4 accepted");
+    // PS-110: a start region out of the region table is not known (HOME blank), never an error; masks take any value
+    V_CHECK(ParseWith(payload, CARD_OFS_START_REGION, MP_CARD_REGION_COUNT, &out) == MP_PARSE_OK && out.card.startRegion == MP_CARD_REGION_UNKNOWN, "CARD start region past the table becomes unknown");
+    V_CHECK(ParseWith(payload, CARD_OFS_START_REGION, 0x7F, &out) == MP_PARSE_OK && out.card.startRegion == MP_CARD_REGION_UNKNOWN, "CARD start region 0x7F becomes unknown");
+    V_CHECK(ParseWith(payload, CARD_OFS_START_REGION, MP_CARD_REGION_UNKNOWN, &out) == MP_PARSE_OK && out.card.startRegion == MP_CARD_REGION_UNKNOWN, "CARD unknown start region kept");
+    V_CHECK(ParseWith(payload, CARD_OFS_START_REGION, MP_CARD_REGION_COUNT - 1, &out) == MP_PARSE_OK && out.card.startRegion == MP_CARD_REGION_COUNT - 1, "CARD last start region accepted");
+    V_CHECK(ParseWith(payload, CARD_OFS_START_REGION + 1, 0xFF, &out) == MP_PARSE_OK, "CARD reserved byte after the start region ignored");
+    V_CHECK(ParseWith(payload, CARD_OFS_BADGES + MP_CARD_REGION_COUNT - 1, 0xFF, &out) == MP_PARSE_OK && out.card.regionBadges[MP_CARD_REGION_COUNT - 1] == 0xFF, "CARD badge mask takes any value");
     V_CHECK(ParseWith(payload, CARD_OFS_NAME, EOS, &out) == MP_PARSE_ERR_BAD_SUMMARY, "CARD empty name rejected");
     V_CHECK(ParseWith(payload, CARD_OFS_NAME + 1, 0xFC, &out) == MP_PARSE_ERR_BAD_SUMMARY, "CARD name with 0xFC rejected");
     V_CHECK(ParseWith(payload, CARD_OFS_NAME + 1, 0xFD, &out) == MP_PARSE_ERR_BAD_SUMMARY, "CARD name with 0xFD rejected");

@@ -23,7 +23,7 @@
 // Constants
 // ---------------------------------------------------------------------------
 
-#define MP_PROTOCOL_VERSION      12      // Wire protocol version. Bump on ANY wire change. Max 255. 2 = INTERACT_* (PS-041), 3 = LINK_* (PS-046), 4 = trainer card (PS-042), 5 = view party (PS-043), 6 = TRADE_COMMIT (PS-044), 7 = trade journal recovery (PS-050), 8 = INTERACT kind BATTLE_DOUBLE (PS-045), 9 = LINK_DONE + END reason DONE (PS-051), 10 = LINK_BLOCK fast cable (PS-052), 11 = reconnect token, RESUME, PLAYER_STATUS (PS-054), 12 = INTERACT kind MIX_RECORDS + summaryFlags bit CAN_MIX_RECORDS (PS-089).
+#define MP_PROTOCOL_VERSION      13      // Wire protocol version. Bump on ANY wire change. Max 255. 2 = INTERACT_* (PS-041), 3 = LINK_* (PS-046), 4 = trainer card (PS-042), 5 = view party (PS-043), 6 = TRADE_COMMIT (PS-044), 7 = trade journal recovery (PS-050), 8 = INTERACT kind BATTLE_DOUBLE (PS-045), 9 = LINK_DONE + END reason DONE (PS-051), 10 = LINK_BLOCK fast cable (PS-052), 11 = reconnect token, RESUME, PLAYER_STATUS (PS-054), 12 = INTERACT kind MIX_RECORDS + summaryFlags bit CAN_MIX_RECORDS (PS-089), 13 = trainer card start region + per-region badges (PS-110).
 #define MP_BUILD_ID_MAX_LEN      15      // Longest build id string (excluding NUL).
 #define MP_MAX_PLAYERS           4       // AD-8. Slot 0 is always the host.
 #define MP_MAX_REMOTE_AVATARS    3       // AD-8. Budget for PS-031.
@@ -524,6 +524,10 @@ bool8 MP_HasIncomingInteract(void);
 // Remote data lives in session memory only and is NEVER written into the save (AD-10).
 
 #define MP_TRAINER_CARD_PROFILE_WORDS 4 // = TRAINER_CARD_PROFILE_LENGTH (checked in mp_playerdata.c)
+// PS-110: one badge mask per region of the region table (= REGIONS_COUNT, checked in mp_playerdata.c). A new
+// region (Johto) makes this 3: TRAINER_CARD_DATA grows by a byte, so it is a protocol bump.
+#define MP_CARD_REGION_COUNT    2
+#define MP_CARD_REGION_UNKNOWN  0xFF    // = REGION_NONE: the start region is not known (HOME left blank)
 
 // A trainer card as it travels on the wire, already validated and clamped (protocol.md 6.12).
 struct MpTrainerCard
@@ -552,6 +556,8 @@ struct MpTrainerCard
     u32 money;                      // <= 999999
     u16 easyChatProfile[MP_TRAINER_CARD_PROFILE_WORDS]; // EC_EMPTY_WORD or a word in a valid group
     u8 name[MP_PLAYER_NAME_SIZE];   // protocol.md 5.1.1 rules, EOS padded
+    u8 startRegion;                 // PS-110: REGION_* the game started in (< MP_CARD_REGION_COUNT) or MP_CARD_REGION_UNKNOWN
+    u8 regionBadges[MP_CARD_REGION_COUNT]; // PS-110: per region (region table order): bit i = badge i
 };
 
 // The local player's card, built from the loaded save (read only; src/mp/mp_playerdata.c).
