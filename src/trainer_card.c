@@ -1351,13 +1351,19 @@ static const u8 *GetCardHomeRegionName(void)
 
 // PS-110: the front's HOME row, where the badge row was (tile rows 14-16): "HOME" under MONEY / POKéDEX / TIME at
 // x 16 on their 16 px rhythm (y 105), the region's name right-aligned at x 128 like their values. The link front
-// has the profile phrase there: a link card shows HOME in the badge page's heading only.
+// has the profile phrase there: PS-111: a link card shows the region's name in the top bar instead, at x 16 on the
+// ID No. line (y 9; the ID is centred in x 120..216), user choice 2026-12-01.
 static void PrintHomeRegionOnCardFront(void)
 {
     const u8 *name = GetCardHomeRegionName();
 
-    if (sData->isLink || sData->cardType == CARD_TYPE_FRLG || name == NULL)
+    if (sData->cardType == CARD_TYPE_FRLG || name == NULL)
         return;
+    if (sData->isLink)
+    {
+        AddTextPrinterParameterized3(WIN_CARD_TEXT, FONT_NORMAL, 16, 9, sTrainerCardTextColors, TEXT_SKIP_DRAW, name);
+        return;
+    }
     AddTextPrinterParameterized3(WIN_CARD_TEXT, FONT_NORMAL, 16, 105, sTrainerCardTextColors, TEXT_SKIP_DRAW, gText_TrainerCardHome);
     AddTextPrinterParameterized3(WIN_CARD_TEXT, FONT_NORMAL, GetStringRightAlignXOffset(FONT_NORMAL, name, 128), 105, sTrainerCardTextColors, TEXT_SKIP_DRAW, name);
 }

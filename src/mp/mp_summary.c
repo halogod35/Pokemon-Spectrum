@@ -229,8 +229,6 @@ void MP_BuildPlayerSummary(struct MpPlayerSummary *out)
         // PS-111: the number of badges of every region (was a bitfield of the eight Hoenn badges)
         for (i = 0; i < REGIONS_COUNT; i++)
             out->badges += GetRegionBadgeCount(i);
-|= (u8)(1 << i);
-        }
         // PS-089: the Record Corner's unlock, so a partner knows whether MIX RECORDS can be asked.
         if (FlagGet(FLAG_VISITED_MAUVILLE_CITY))
             out->summaryFlags |= MP_SUMMARY_FLAG_CAN_MIX_RECORDS;
