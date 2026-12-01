@@ -568,6 +568,13 @@ static void Task_TrainerCard(u8 taskId)
                 BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, sData->blendColor);
                 sData->mainState = STATE_CLOSE_CARD;
             }
+            else if (sData->page == CARD_PAGE_BACK && sData->cardType != CARD_TYPE_FRLG)
+            {
+                // PS-110: B steps back one page: the back turns to the badge page (user play-test 2026-12-01)
+                FlipTrainerCard(CARD_PAGE_BADGES);
+                sData->mainState = STATE_WAIT_FLIP_TO_BACK;
+                PlaySE(SE_RG_CARD_FLIP);
+            }
             else
             {
                 FlipTrainerCard(CARD_PAGE_FRONT);
