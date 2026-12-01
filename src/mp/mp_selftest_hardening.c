@@ -27,6 +27,7 @@
 #include "string_util.h"
 #include "task.h"
 #include "trainer_card.h"
+#include "constants/regions.h" // PS-111
 #include "constants/abilities.h" // ABILITIES_COUNT
 #include "constants/battle.h" // BUG-006 replay
 #include "constants/battle_anim.h"
@@ -676,6 +677,28 @@ static void TestCardMailText(void)
     MP_SanitizeTrainerCard(&card);
     H_CHECK(card.stars == 3 && card.gender == FEMALE, "valid stars / gender kept");
     Report("trainer card stars / gender / FRLG fields", failuresBefore);
+
+    // PS-111: a cable / Union Room card carries HOME and the badge masks in its filler
+    failuresBefore = sFail;
+    {
+        struct TrainerCard link, got;
+
+        memset(&link, 0, sizeof(link));
+        link.filler[0] = TRAINER_CARD_LINK_REGION_MARKER;
+        link.filler[TRAINER_CARD_LINK_REGION_START] = REGION_KANTO;
+        link.filler[TRAINER_CARD_LINK_REGION_BADGES + REGION_HOENN] = 0x81;
+        link.filler[TRAINER_CARD_LINK_REGION_BADGES + REGION_KANTO] = 0x07;
+        CopyTrainerCardData(&got, &link, VERSION_EMERALD);
+        H_CHECK(got.hasRegionData && got.startRegion == REGION_KANTO, "link card: start region read (PS-111)");
+        H_CHECK(got.regionBadges[REGION_HOENN] == 0x81 && got.regionBadges[REGION_KANTO] == 0x07, "link card: badge masks read (PS-111)");
+        link.filler[TRAINER_CARD_LINK_REGION_START] = 0x40;
+        CopyTrainerCardData(&got, &link, VERSION_EMERALD);
+        H_CHECK(got.hasRegionData && got.startRegion == REGION_NONE, "link card: a start region out of range is REGION_NONE (PS-111)");
+        link.filler[0] = 0;
+        CopyTrainerCardData(&got, &link, VERSION_EMERALD);
+        H_CHECK(!got.hasRegionData && got.regionBadges[REGION_HOENN] == 0, "link card without the marker: no region data (PS-111)");
+    }
+    Report("link trainer card region data", failuresBefore);
 
     failuresBefore = sFail;
     ClearMail(&mail);

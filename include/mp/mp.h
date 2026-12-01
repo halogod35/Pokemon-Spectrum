@@ -23,7 +23,7 @@
 // Constants
 // ---------------------------------------------------------------------------
 
-#define MP_PROTOCOL_VERSION      13      // Wire protocol version. Bump on ANY wire change. Max 255. 2 = INTERACT_* (PS-041), 3 = LINK_* (PS-046), 4 = trainer card (PS-042), 5 = view party (PS-043), 6 = TRADE_COMMIT (PS-044), 7 = trade journal recovery (PS-050), 8 = INTERACT kind BATTLE_DOUBLE (PS-045), 9 = LINK_DONE + END reason DONE (PS-051), 10 = LINK_BLOCK fast cable (PS-052), 11 = reconnect token, RESUME, PLAYER_STATUS (PS-054), 12 = INTERACT kind MIX_RECORDS + summaryFlags bit CAN_MIX_RECORDS (PS-089), 13 = trainer card start region + per-region badges (PS-110).
+#define MP_PROTOCOL_VERSION      14      // Wire protocol version. Bump on ANY wire change. Max 255. 2 = INTERACT_* (PS-041), 3 = LINK_* (PS-046), 4 = trainer card (PS-042), 5 = view party (PS-043), 6 = TRADE_COMMIT (PS-044), 7 = trade journal recovery (PS-050), 8 = INTERACT kind BATTLE_DOUBLE (PS-045), 9 = LINK_DONE + END reason DONE (PS-051), 10 = LINK_BLOCK fast cable (PS-052), 11 = reconnect token, RESUME, PLAYER_STATUS (PS-054), 12 = INTERACT kind MIX_RECORDS + summaryFlags bit CAN_MIX_RECORDS (PS-089), 13 = trainer card start region + per-region badges (PS-110), 14 = summary badges is a count of every region's badges, link trainer cards carry HOME (PS-111).
 #define MP_BUILD_ID_MAX_LEN      15      // Longest build id string (excluding NUL).
 #define MP_MAX_PLAYERS           4       // AD-8. Slot 0 is always the host.
 #define MP_MAX_REMOTE_AVATARS    3       // AD-8. Budget for PS-031.
@@ -95,8 +95,8 @@ struct MpPlayerSummary
     u8 name[MP_PLAYER_NAME_SIZE]; // Game charset. Always contains EOS; bytes after it are EOS.
     u8 gender;                    // MALE or FEMALE.
     u8 avatarStyle;               // MP_AVATAR_STYLE_*.
-    u8 badges;                    // Bitfield: bit i set = FLAG_BADGE01_GET + i obtained (i = 0..7).
-                                  // UI derives the count (popcount); there is no count field.
+    u8 badges;                    // PS-111 (protocol 14): the number of badges of every region (0..MP_CARD_REGION_COUNT * 8),
+                                  // shown in the PLAYERS list (was a bitfield of the eight Hoenn badges).
     u8 summaryFlags;              // MP_SUMMARY_FLAG_* bits (PS-089, protocol 12); unknown bits read as 0.
     u32 trainerId;                // Full 32-bit ID: low 16 bits = public TID, high 16 = secret ID.
 };

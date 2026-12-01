@@ -5,13 +5,15 @@
 // and holds the --name override (MP_SetNameOverride, declared in mp.h).
 //
 // AD-10: this file NEVER writes to a save block. It only reads gSaveBlock2Ptr
-// (playerName, playerGender, playerTrainerId) and the badge flags via FlagGet().
+// (playerName, playerGender, playerTrainerId) and the badge flags via FlagGet() (every region's, PS-111).
 // MP_ReadPlayerSummary is a pure function (protocol.md 8.3): no global state, no I/O.
 
 #include "global.h"
 #include "event_data.h"
 #include "constants/characters.h"
 #include "constants/flags.h"
+#include "constants/regions.h"
+#include "region.h"
 #include "mp/mp.h"
 #include "mp/mp_summary.h"
 #include "mp/mp_wire.h"
@@ -27,7 +29,7 @@
 // protocol.md 5.1.1: bytes 0xF7..0xFE are text control codes and are rejected before EOS.
 #define MP_NAME_FIRST_CONTROL_CHAR CHAR_DYNAMIC // 0xF7
 
-#define MP_NUM_BADGES 8 // FLAG_BADGE01_GET .. FLAG_BADGE08_GET are consecutive.
+#define MP_SUMMARY_MAX_BADGES (MP_CARD_REGION_COUNT * REGION_BADGE_COUNT) // PS-111: the count covers every region
 
 static bool8 sHasNameOverride = FALSE;
 static u8 sNameOverride[MP_PLAYER_NAME_SIZE];
@@ -224,10 +226,10 @@ void MP_BuildPlayerSummary(struct MpPlayerSummary *out)
     // FlagGet only reads gSaveBlock1Ptr->flags for these ids (< SPECIAL_FLAGS_START).
     if (gSaveBlock1Ptr != NULL)
     {
-        for (i = 0; i < MP_NUM_BADGES; i++)
-        {
-            if (FlagGet((u16)(FLAG_BADGE01_GET + i)))
-                out->badges |= (u8)(1 << i);
+        // PS-111: the number of badges of every region (was a bitfield of the eight Hoenn badges)
+        for (i = 0; i < REGIONS_COUNT; i++)
+            out->badges += GetRegionBadgeCount(i);
+|= (u8)(1 << i);
         }
         // PS-089: the Record Corner's unlock, so a partner knows whether MIX RECORDS can be asked.
         if (FlagGet(FLAG_VISITED_MAUVILLE_CITY))
@@ -276,7 +278,8 @@ static bool8 MpParsePlayerSummary(const u8 *buf, u32 len, struct MpPlayerSummary
     MpCopyNameEosPadded(tmp->name, &buf[SUMMARY_OFS_NAME]);
     tmp->gender = buf[SUMMARY_OFS_GENDER];
     tmp->avatarStyle = buf[SUMMARY_OFS_AVATAR_STYLE];
-    tmp->badges = buf[SUMMARY_OFS_BADGES];   // Any value.
+    // PS-111: a count; more than every region's badges is read as that many
+    tmp->badges = (buf[SUMMARY_OFS_BADGES] > MP_SUMMARY_MAX_BADGES) ? MP_SUMMARY_MAX_BADGES : buf[SUMMARY_OFS_BADGES];
     tmp->summaryFlags = buf[SUMMARY_OFS_FLAGS] & MP_SUMMARY_FLAGS_MASK; // PS-089: known bits; unknown bits ignored (read as 0).
     MpReader_Init(&r, &buf[SUMMARY_OFS_TRAINER_ID], 4);
     tmp->trainerId = MpReadU32(&r);          // Any value.
@@ -391,7 +394,7 @@ static void MpSelfTestReport(const char *group, u32 failuresBefore)
         DBGPRINTF("[MP] selftest summary: %s FAILED (%u)\n", group, (unsigned)(sSelfTestFailures - failuresBefore));
 }
 
-// "ASH", male, badges 1-3, TID 12345, SID 5 (protocol.md section 10).
+// "ASH", male, 7 badges, TID 12345, SID 5 (protocol.md section 10).
 static void MpMakeFixtureSummary(struct MpPlayerSummary *s)
 {
     memset(s, 0, sizeof(*s));
@@ -411,7 +414,7 @@ static const u8 sFixtureWire[MP_PLAYER_SUMMARY_WIRE_SIZE] =
     0xBB, 0xCD, 0xC2, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, // name "ASH" + EOS padding
     0x00,                                           // gender MALE
     0x00,                                           // avatarStyle PLAYER
-    0x07,                                           // badges 0b00000111
+    0x07,                                           // badges: 7
     0x00,                                           // summaryFlags
     0x39, 0x30, 0x05, 0x00,                         // trainerId 0x00053039
 };
@@ -571,8 +574,10 @@ static void MpSelfTestTargeted(void)
     SELFTEST_CHECK(!MpReadFixtureWith(SUMMARY_OFS_AVATAR_STYLE, MP_AVATAR_STYLE_COUNT, &r));
     SELFTEST_CHECK(!MpReadFixtureWith(SUMMARY_OFS_AVATAR_STYLE, 0xFF, &r));
 
-    // Badges: any value. summaryFlags: the known bits are kept, unknown bits read as 0 (PS-089).
-    SELFTEST_CHECK(MpReadFixtureWith(SUMMARY_OFS_BADGES, 0xFF, &r) && r.badges == 0xFF);
+    // Badges: a count up to MP_SUMMARY_MAX_BADGES; more reads as the maximum (PS-111). summaryFlags: the known bits are kept, unknown bits read as 0 (PS-089).
+    SELFTEST_CHECK(MpReadFixtureWith(SUMMARY_OFS_BADGES, 0xFF, &r) && r.badges == MP_SUMMARY_MAX_BADGES);
+    SELFTEST_CHECK(MpReadFixtureWith(SUMMARY_OFS_BADGES, MP_SUMMARY_MAX_BADGES, &r) && r.badges == MP_SUMMARY_MAX_BADGES);
+    SELFTEST_CHECK(MpReadFixtureWith(SUMMARY_OFS_BADGES, 0, &r) && r.badges == 0);
     SELFTEST_CHECK(MpReadFixtureWith(SUMMARY_OFS_FLAGS, 0xFF, &r) && r.summaryFlags == MP_SUMMARY_FLAGS_MASK);
     SELFTEST_CHECK(MpReadFixtureWith(SUMMARY_OFS_FLAGS, MP_SUMMARY_FLAG_CAN_MIX_RECORDS, &r) && r.summaryFlags == MP_SUMMARY_FLAG_CAN_MIX_RECORDS);
     SELFTEST_CHECK(MpReadFixtureWith(SUMMARY_OFS_FLAGS, 0xFE, &r) && r.summaryFlags == 0);
@@ -810,6 +815,7 @@ static void MpSelfTestBuild(void)
     MpSetTestFlag(FLAG_BADGE01_GET);
     MpSetTestFlag(FLAG_BADGE03_GET);
     MpSetTestFlag(FLAG_BADGE08_GET);
+    MpSetTestFlag(GetRegionInfo(REGION_KANTO)->firstBadgeFlag + 1); // PS-111: a Kanto badge counts too
     gSaveBlock1Ptr = &sTestSave1;
     gSaveBlock2Ptr = &sTestSave2;
 
@@ -817,7 +823,7 @@ static void MpSelfTestBuild(void)
     SELFTEST_CHECK(s.name[0] == CHAR_M && s.name[1] == CHAR_a && s.name[2] == CHAR_y && s.name[3] == EOS);
     SELFTEST_CHECK(s.gender == FEMALE);
     SELFTEST_CHECK(s.avatarStyle == MP_AVATAR_STYLE_PLAYER);
-    SELFTEST_CHECK(s.badges == 0x85);
+    SELFTEST_CHECK(s.badges == 4); // PS-111: three Hoenn badges and one Kanto badge
     SELFTEST_CHECK(s.summaryFlags == 0);
     SELFTEST_CHECK(s.trainerId == 0x80053039);
 
@@ -825,7 +831,7 @@ static void MpSelfTestBuild(void)
     SELFTEST_CHECK(MP_SetNameOverride("Bob"));
     MpSelfTestBuildFromCurrentSave(&s);
     SELFTEST_CHECK(s.name[0] == CHAR_B && s.name[1] == CHAR_o && s.name[2] == CHAR_b && s.name[3] == EOS);
-    SELFTEST_CHECK(s.gender == FEMALE && s.badges == 0x85);
+    SELFTEST_CHECK(s.gender == FEMALE && s.badges == 4);
     sHasNameOverride = FALSE;
 
     // Sanitizing: empty name -> "PLAYER"; control code -> truncated; no EOS -> 7 chars;

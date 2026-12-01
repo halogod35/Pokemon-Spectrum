@@ -277,7 +277,7 @@ void MpSession_LogTable(void)
         if (!s->slotUsed[i])
             continue;
         MP_NameToAscii(s->players[i].summary.name, name, sizeof(name));
-        MP_SLOG("  slot %u epoch %u %-7s gender %u badges 0x%02X tid 0x%08X%s%s\n",
+        MP_SLOG("  slot %u epoch %u %-7s gender %u badges %u tid 0x%08X%s%s\n",
                 (unsigned)i, (unsigned)s->players[i].epoch, name,
                 (unsigned)s->players[i].summary.gender, (unsigned)s->players[i].summary.badges,
                 (unsigned)s->players[i].summary.trainerId,
