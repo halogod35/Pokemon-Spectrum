@@ -403,18 +403,6 @@ static EWRAM_DATA u8 sMpPlayerListWindowId = 0;
 static EWRAM_DATA bool8 sMpPlayerListShown = FALSE;
 static EWRAM_DATA u8 sMpPlayerListTimer = 0;
 
-static u8 MpUi_CountBadges(u8 badges)
-{
-    u8 count = 0;
-
-    while (badges != 0)
-    {
-        count += badges & 1;
-        badges >>= 1;
-    }
-    return count;
-}
-
 // Region map section name of the player's map, or "---" (not in the field / unknown map).
 static void MpUi_BufferLocation(u8 *dest, const struct MpPlayer *player)
 {
@@ -472,7 +460,7 @@ static void MpUi_PrintPlayerList(void)
         MpUi_BufferLocation(text, player);
         AddTextPrinterParameterized(windowId, FONT_NARROW, text, PLAYER_LIST_COL_LOCATION, y, TEXT_SKIP_DRAW, NULL);
 
-        ConvertIntToDecimalStringN(text, MpUi_CountBadges(player->summary.badges), STR_CONV_MODE_LEFT_ALIGN, 1);
+        ConvertIntToDecimalStringN(text, player->summary.badges, STR_CONV_MODE_LEFT_ALIGN, 2); // PS-111: every region's badges (a count, was a Hoenn bitfield)
         AddTextPrinterParameterized(windowId, FONT_NORMAL, text, PLAYER_LIST_COL_BADGES, y, TEXT_SKIP_DRAW, NULL);
 
         if (player->isHost)

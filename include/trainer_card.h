@@ -52,7 +52,7 @@ struct TrainerCard
                 u32 frontier;
              } linkPoints; // This field is used differently by FRLG vs Emerald
     /*0x40*/ u32 unionRoomNum;
-    /*0x44*/ u8 filler[8];
+    /*0x44*/ u8 filler[8]; // PS-111: a link card carries HOME and the badge masks here (TRAINER_CARD_LINK_REGION_*)
     /*0x4C*/ bool8 shouldDrawStickers; // FRLG only
     /*0x4D*/ u8 unused;
     /*0x4E*/ u8 monIconTint; // FRLG only
@@ -64,13 +64,19 @@ struct TrainerCard
     /*0x60*/ bool16 hasAllFrontierSymbols;
     /*0x62*/ u16 frontierBP;
     // PS-110: Spectrum fields after the link layout. The cable and the Union Room exchange only the first 0x60
-    // bytes (TrainerCard_GenerateCardForLinkPlayer, CopyTrainerCardData), so a card from a cable has
-    // hasRegionData FALSE. The player's own card fills them from the save (TrainerCard_FillRegionData), a PS-042
-    // network card from the partner's message (protocol version 13).
+    // bytes (TrainerCard_GenerateCardForLinkPlayer, CopyTrainerCardData); PS-111: those carry the region data in
+    // filler (TrainerCard_GenerateCardForLinkPlayer writes it, CopyTrainerCardData reads it back into these).
+    // The player's own card fills them from the save (TrainerCard_FillRegionData), a PS-042 network card from the
+    // partner's message (protocol version 13).
     /*0x64*/ bool8 hasRegionData;            // FALSE: HOME left blank, the badge page's boxes empty
     /*0x65*/ u8 startRegion;                 // REGION_* the game started in (< REGIONS_COUNT), or REGION_NONE
     /*0x66*/ u8 regionBadges[REGIONS_COUNT]; // per region: bit i = badge i (RegionInfo.firstBadgeFlag + i)
 };
+
+// PS-111: the region data in a link card's filler: a marker byte, the start region, one badge mask per region
+#define TRAINER_CARD_LINK_REGION_MARKER  0x5A // filler[0]: any other value: the card has no region data
+#define TRAINER_CARD_LINK_REGION_START   1    // filler[1]: REGION_* or REGION_NONE
+#define TRAINER_CARD_LINK_REGION_BADGES  2    // filler[2 + region]: bit i = badge i
 
 extern struct TrainerCard gTrainerCards[4];
 

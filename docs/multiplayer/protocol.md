@@ -1,7 +1,7 @@
 # Pokémon Spectrum — Multiplayer Wire Protocol
 
 - **Card:** PS-010 (spec), implemented by PS-011 (transport), PS-012 (session), PS-013 (summary), PS-030 (presence), PS-041 (interaction requests), PS-046 (virtual link cable), PS-042 (trainer card), PS-043 (view party), PS-110 (trainer card regions)
-- **Protocol version:** `MP_PROTOCOL_VERSION = 13` (2 = `INTERACT_*`, PS-041; 3 = `LINK_*`, PS-046; 4 = `TRAINER_CARD_DATA`, PS-042; 5 = `PARTY_DATA`, PS-043; 6 = `TRADE_COMMIT`, PS-044; 7 = `TRADE_RECOVER`, PS-050; 8 = INTERACT kind BATTLE_DOUBLE, PS-045; 9 = `LINK_DONE`, PS-051; 10 = `LINK_BLOCK`, PS-052; 11 = reconnect token, `RESUME`, `PLAYER_STATUS`, PS-054; 12 = INTERACT kind MIX_RECORDS and `summaryFlags` bit 0, PS-089; 13 = `TRAINER_CARD_DATA` start region and per-region badges, PS-110; see section 11)
+- **Protocol version:** `MP_PROTOCOL_VERSION = 14` (2 = `INTERACT_*`, PS-041; 3 = `LINK_*`, PS-046; 4 = `TRAINER_CARD_DATA`, PS-042; 5 = `PARTY_DATA`, PS-043; 6 = `TRADE_COMMIT`, PS-044; 7 = `TRADE_RECOVER`, PS-050; 8 = INTERACT kind BATTLE_DOUBLE, PS-045; 9 = `LINK_DONE`, PS-051; 10 = `LINK_BLOCK`, PS-052; 11 = reconnect token, `RESUME`, `PLAYER_STATUS`, PS-054; 12 = INTERACT kind MIX_RECORDS and `summaryFlags` bit 0, PS-089; 13 = `TRAINER_CARD_DATA` start region and per-region badges, PS-110; 14 = `PlayerSummary.badges` counts every region's badges, link-layout trainer cards carry HOME, PS-111; see section 11)
 - **Status:** draft for Director approval
 - **Companion docs:** `design.md` (modules, API, build), `include/mp/mp.h` (public API)
 
@@ -148,7 +148,7 @@ Built from the local save by PS-013 (`MP_BuildPlayerSummary`, `MP_WritePlayerSum
 | 0 | 8 | u8[8] | `name` | `gSaveBlock2Ptr->playerName` | see 5.1.1 |
 | 8 | 1 | u8 | `gender` | `gSaveBlock2Ptr->playerGender` | `0` (MALE) or `1` (FEMALE) |
 | 9 | 1 | u8 | `avatarStyle` | `MP_AVATAR_STYLE_PLAYER` (0) in M1 | `< MP_AVATAR_STYLE_COUNT` (= 1) |
-| 10 | 1 | u8 | `badges` | **bitfield**: bit *i* = `FlagGet(FLAG_BADGE01_GET + i)`, i = 0..7. There is no count on the wire; the UI (PS-033) shows the popcount. | any value |
+| 10 | 1 | u8 | `badges` | PS-111 (version 14): the **number** of badges of every region of the region table (`RegionInfo.firstBadgeFlag + i`, i = 0..7 per region), 0..16 with `MP_CARD_REGION_COUNT` = 2; the PLAYERS list shows it. Before version 14 it was a bitfield of the eight Hoenn badges. | any value; more than `MP_CARD_REGION_COUNT * 8` is read as that maximum |
 | 11 | 1 | u8 | `summaryFlags` | bit 0 `MP_SUMMARY_FLAG_CAN_MIX_RECORDS` = `FlagGet(FLAG_VISITED_MAUVILLE_CITY)` (PS-089, version 12: the Cable Club's unlock of the Record Corner; MIX RECORDS is only asked / accepted when both have it). Bits 1–7 reserved, sender writes 0 | known bits kept; unknown bits ignored (read as 0) |
 | 12 | 4 | u32 | `trainerId` | `GetTrainerId(gSaveBlock2Ptr->playerTrainerId)`: `id[0] \| id[1]<<8 \| id[2]<<16 \| id[3]<<24`. Low 16 bits = public TID, high 16 = secret ID. | any value |
 
@@ -1307,14 +1307,14 @@ fail to connect.
 
 ## 10. Worked example: HELLO
 
-Client "ASH" (game charset `BB CD C2`), male, badges 1–3, TID 12345 (0x3039), SID 5, clean tree.
+Client "ASH" (game charset `BB CD C2`), male, 7 badges, TID 12345 (0x3039), SID 5, clean tree.
 The build hash `0x12345678` is an illustrative value (a real one is an FNV-1a result, 9.2).
 Packet = 36 bytes:
 
 ```
-01 0D 20 00                 header: type HELLO, version 13, length 32
+01 0E 20 00                 header: type HELLO, version 14, length 32
 50 53 4D 50                 magic "PSMP"
-0D 00                       protocolVersion 13
+0E 00                       protocolVersion 14
 00 00                       reserved
 78 56 34 12                 buildHash 0x12345678
 00                          buildFlags
@@ -1322,7 +1322,7 @@ Packet = 36 bytes:
 BB CD C2 FF FF FF FF FF     name "ASH" + EOS padding
 00                          gender MALE
 00                          avatarStyle PLAYER
-07                          badges 0b00000111
+07                          badges: 7 (PS-111: a count)
 00                          summaryFlags (01 once ASH has visited Mauville, PS-089)
 39 30 05 00                 trainerId 0x00053039
 ```
@@ -1347,3 +1347,4 @@ BB CD C2 FF FF FF FF FF     name "ASH" + EOS padding
 | 11 | PS-054 | Survive dropouts (7.6). `WELCOME` grows to 12 + 20·N: byte 3 is `flags` (bit 0 RESUMED), bytes 4–11 a random reconnect `token` (never zero). New `RESUME` (0x0A, 40 bytes, 6.17: HELLO's layout + slot, epoch, token) and `PLAYER_STATUS` (0x0B, 4 bytes, 6.18: a player's connection LOST / ONLINE). `PlayerEntry` flag bit 1 LOST (WELCOME only). REJECT reasons 5 RESUME_REFUSED and 6 RESUME_MISMATCH. A lost connection (ENet timeout, now 4000 / 7000 ms, or idle) no longer frees the slot at once: the host holds it for 35 s, the client retries for 30 s. Host peer count 6. Version bumped to 11: a version-10 peer would read the token as player entries. Worked example (10) updated to version 11. |
 | 12 | PS-089 | INTERACT `kind` 6 MIX_RECORDS (6.11): a request for Emerald's record mixing between the two players (secret bases, TV shows, PokéNews, the Mauville old man, Dewford trends, the daycare mail swap, the Battle Tower record, the gift item, the Lilycove lady, apprentices, Ranking Hall records), prompted, routed and answered like TRADE; the exchange itself is the vanilla one over the PS-046 cable (`LINK_BLOCK`, 27 blocks of 200 bytes each way), and the received record is checked field by field before it is applied (design.md "Direct record mixing"). `PlayerSummary.summaryFlags` (5.1) bit 0 CAN_MIX_RECORDS = the Record Corner's unlock (`FLAG_VISITED_MAUVILLE_CITY`); the UI now rebuilds the summary once a second, so a badge or a Mauville visit goes out as `PLAYER_UPDATE` within a second. Version bumped to 12: a version-11 peer rejects kind 6 as malformed and reads the flag byte as 0. Worked example (10) updated to version 12. |
 | 13 | PS-110 | `TRAINER_CARD_DATA` (6.13) grows from 56 to 60 bytes: `startRegion` (an unknown value is read as 0xFF, "not known"), a reserved byte, and one badge mask per region of the region table (`MP_CARD_REGION_COUNT` = 2: HOENN, KANTO), so a partner's trainer card shows HOME and every region's badges on its badge page. Version bumped to 13: a version-12 peer would reject the longer card as OVERSIZED. Worked example (10) updated to version 13. |
+| 14 | PS-111 | `PlayerSummary.badges` (5.1) is the number of badges of every region (0..`MP_CARD_REGION_COUNT * 8`, larger values read as the maximum) instead of a bitfield of the eight Hoenn badges, so the PLAYERS list counts Kanto badges too. The vanilla link-layout trainer card (the first 0x60 bytes, sent over the PS-046 cable in the Cable Club and the Union Room inside `LINK_BLOCK`) carries HOME and one badge mask per region in its unused `filler` (0x44: marker 0x5A, start region, the masks; an unknown start region reads as "not known"), so a card from the cable shows its badge page. Version bumped to 14: a version-13 peer would read the count as a bitfield. Worked example (10) updated to version 14. |

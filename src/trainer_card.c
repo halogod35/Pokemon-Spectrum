@@ -135,6 +135,8 @@ static u8 GetRubyTrainerStars(struct TrainerCard *);
 static u16 GetCaughtMonsCount(void);
 static void SetPlayerCardData(struct TrainerCard *, u8);
 static void TrainerCard_GenerateCardForPlayer(struct TrainerCard *);
+static void WriteLinkCardRegionData(struct TrainerCard *trainerCard); // PS-111
+static void ReadLinkCardRegionData(struct TrainerCard *dst, const struct TrainerCard *src); // PS-111
 static u8 VersionToCardType(u8);
 static void SetDataFromTrainerCard(void);
 static void InitGpuRegs(void);
@@ -149,7 +151,6 @@ static void PrintIdOnCard(void);
 static void PrintMoneyOnCard(void);
 static void PrintPokedexOnCard(void);
 static void PrintProfilePhraseOnCard(void);
-static void PrintHomeRegionOnCardFront(void); // PS-110 (replaces PS-071's PrintRegionNameOnCard)
 // PS-110: the badge page
 static u8 GetNextCardPage(u8 page);
 static bool8 PrintAllOnCardPage(u8 page);
@@ -898,6 +899,39 @@ static void TrainerCard_GenerateCardForPlayer(struct TrainerCard *trainerCard)
         trainerCard->unionRoomClass = gUnionRoomFacilityClasses[trainerCard->trainerId % NUM_UNION_ROOM_CLASSES];
 }
 
+// PS-111: the region data of a link card, in its filler (the cable and the Union Room send the first 0x60 bytes;
+// the bytes after them are used by the Union Room's Wonder Card id). Only the first 0x60 bytes are written: the
+// cable's send buffer is a link-layout card.
+STATIC_ASSERT(TRAINER_CARD_LINK_REGION_BADGES + REGIONS_COUNT <= sizeof(((struct TrainerCard *)0)->filler), LinkCardRegionDataFitsInFiller);
+
+static void WriteLinkCardRegionData(struct TrainerCard *trainerCard)
+{
+    struct TrainerCard full;
+    u32 region;
+
+    TrainerCard_FillRegionData(&full);
+    trainerCard->filler[0] = TRAINER_CARD_LINK_REGION_MARKER;
+    trainerCard->filler[TRAINER_CARD_LINK_REGION_START] = full.startRegion;
+    for (region = 0; region < REGIONS_COUNT; region++)
+        trainerCard->filler[TRAINER_CARD_LINK_REGION_BADGES + region] = full.regionBadges[region];
+}
+
+// PS-111: reads a received link card's region data back into the Spectrum fields. The partner is untrusted: a start
+// region out of range is REGION_NONE (HOME left blank); a badge mask takes any value (bit i = badge i of 8).
+static void ReadLinkCardRegionData(struct TrainerCard *dst, const struct TrainerCard *src)
+{
+    u32 region;
+    u8 startRegion;
+
+    if (src->filler[0] != TRAINER_CARD_LINK_REGION_MARKER)
+        return; // hasRegionData stays FALSE
+    startRegion = src->filler[TRAINER_CARD_LINK_REGION_START];
+    dst->hasRegionData = TRUE;
+    dst->startRegion = (startRegion < REGIONS_COUNT) ? startRegion : REGION_NONE;
+    for (region = 0; region < REGIONS_COUNT; region++)
+        dst->regionBadges[region] = src->filler[TRAINER_CARD_LINK_REGION_BADGES + region];
+}
+
 void TrainerCard_GenerateCardForLinkPlayer(struct TrainerCard *trainerCard)
 {
     memset(trainerCard, 0, 0x60);
@@ -912,6 +946,8 @@ void TrainerCard_GenerateCardForLinkPlayer(struct TrainerCard *trainerCard)
         trainerCard->unionRoomClass = gUnionRoomFacilityClasses[(trainerCard->trainerId % NUM_UNION_ROOM_CLASSES) + NUM_UNION_ROOM_CLASSES];
     else
         trainerCard->unionRoomClass = gUnionRoomFacilityClasses[trainerCard->trainerId % NUM_UNION_ROOM_CLASSES];
+
+    WriteLinkCardRegionData(trainerCard); // PS-111: HOME and the badge page travel with the cable / Union Room card
 }
 
 // PS-110: the Spectrum fields of a card from the loaded save: the start region and every region's badges
@@ -951,6 +987,7 @@ void CopyTrainerCardData(struct TrainerCard *dst, struct TrainerCard *src, u8 ga
         dst->linkPoints.frontier = 0;
         dst->hasAllFrontierSymbols = src->linkHasAllFrontierSymbols;
         dst->frontierBP = *((u16 *)&src->linkPoints.frontier);
+        ReadLinkCardRegionData(dst, src); // PS-111
         break;
     }
 }
@@ -1075,9 +1112,6 @@ static bool8 PrintAllOnCardFront(void)
         break;
     case 5:
         PrintProfilePhraseOnCard();
-        break;
-    case 6:
-        PrintHomeRegionOnCardFront(); // PS-110 (was PS-071's region name over the badge row)
         break;
     default:
         sData->printState = 0;
@@ -1311,18 +1345,7 @@ static const u8 *GetCardHomeRegionName(void)
     return GetRegionInfo(sData->trainerCard.startRegion)->name;
 }
 
-// PS-110: the front's HOME row, where the badge row was (tile rows 14-16): "HOME" under MONEY / POKéDEX / TIME at
-// x 16 on their 16 px rhythm (y 105), the region's name right-aligned at x 128 like their values. The link front
-// has the profile phrase there: a link card shows HOME in the badge page's heading only.
-static void PrintHomeRegionOnCardFront(void)
-{
-    const u8 *name = GetCardHomeRegionName();
-
-    if (sData->isLink || sData->cardType == CARD_TYPE_FRLG || name == NULL)
-        return;
-    AddTextPrinterParameterized3(WIN_CARD_TEXT, FONT_NORMAL, 16, 105, sTrainerCardTextColors, TEXT_SKIP_DRAW, gText_TrainerCardHome);
-    AddTextPrinterParameterized3(WIN_CARD_TEXT, FONT_NORMAL, GetStringRightAlignXOffset(FONT_NORMAL, name, 128), 105, sTrainerCardTextColors, TEXT_SKIP_DRAW, name);
-}
+// PS-111: no HOME line on the front (user ruling 2026-12-01): HOME shows in the badge page's heading only.
 
 // PS-110: the page after `page` (A): front -> badges -> back -> front. An FRLG card has no badge page.
 static u8 GetNextCardPage(u8 page)
