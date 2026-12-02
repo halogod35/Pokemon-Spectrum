@@ -10,6 +10,7 @@
 // is marked `// PS-107:` and asks IsPokedudeBattle(). The scripted bag and party menu are in item_menu.c / party_menu.c.
 #include "global.h"
 #include "battle.h"
+#include "battle_anim.h"
 #include "battle_controllers.h"
 #include "battle_gfx_sfx_util.h"
 #include "battle_main.h"
