@@ -59,6 +59,7 @@
 #include "constants/mystery_gift.h"
 #include "constants/slot_machine.h"
 #include "kanto_specials.h" // PS-105: KantoElevator_GetFloorSelectPos
+#include "kanto_oak_speech.h" // PS-114: Kanto_GetRivalName (the Saffron fan club)
 #include "constants/songs.h"
 #include "constants/moves.h"
 #include "constants/party_menu.h"
@@ -134,9 +135,13 @@ static void WaitForDeoxysRockMovement(u8);
 static void Task_LinkRetireStatusWithBattleTowerPartner(u8);
 static void Task_LoopWingFlapSE(u8);
 static void Task_CloseBattlePikeCurtain(u8);
-static u8 DidPlayerGetFirstFans(void);
-static void SetInitialFansOfPlayer(void);
-static u16 PlayerGainRandomTrainerFan(void);
+struct TrainerFanClub; // PS-114: the fan clubs (Lilycove, Saffron)
+static bool8 DidPlayerGetFirstFans(const struct TrainerFanClub *club);
+static void SetInitialFansOfPlayer(const struct TrainerFanClub *club);
+static u16 PlayerGainRandomTrainerFan(const struct TrainerFanClub *club);
+static u16 FanClubGetNumFans(const struct TrainerFanClub *club); // PS-114
+static void FanClubTryLoseFansFromPlayTime(const struct TrainerFanClub *club); // PS-114
+static void FanClubSetPlayerGotFirstFans(const struct TrainerFanClub *club); // PS-114
 static void BufferFanClubTrainerName_(struct LinkBattleRecords *, u8, u8);
 
 void Special_ShowDiploma(void)
@@ -4008,7 +4013,46 @@ bool8 InPokemonCenter(void)
       2: Player has met their initial fans
 */
 
-#define FANCLUB_BITFIELD (gSaveBlock1Ptr->vars[VAR_FANCLUB_FAN_COUNTER - VARS_START])
+// PS-114: the same logic runs two clubs: Emerald's Lilycove club and pokefirered's Saffron Pokemon Trainer Fan Club
+// (trainer_fan_club.c, whose struct TrainerFanClub is exactly the bit layout above). Each club has its own vars and flags
+// (Saffron's are the Kanto import's VAR_KANTO_FANCLUB_* / FLAG_KANTO_HIDE_SAFFRON_FAN_CLUB_*); the order in which members
+// become / stop being fans and the first three fans are each game's own. Lilycove's entry is Emerald's behaviour unchanged.
+struct TrainerFanClub
+{
+    u16 fanCounterVar;                         // the bitfield described above
+    u16 loseFanTimerVar;                       // play time hours of the next fan loss
+    u16 stateVar;                              // 0: not champion, 1: meet the first fans, 2: met them
+    u8 gainOrder[NUM_TRAINER_FAN_CLUB_MEMBERS]; // PlayerGainRandomTrainerFan's order
+    u8 loseOrder[NUM_TRAINER_FAN_CLUB_MEMBERS]; // PlayerLoseRandomTrainerFan's order
+    u8 firstFans[3];                           // SetInitialFansOfPlayer
+    u16 newMemberFlags[5];                     // FLAG_HIDE_* cleared at the game clear (0: none)
+};
+
+static const struct TrainerFanClub sLilycoveFanClub =
+{
+    .fanCounterVar = VAR_FANCLUB_FAN_COUNTER,
+    .loseFanTimerVar = VAR_FANCLUB_LOSE_FAN_TIMER,
+    .stateVar = VAR_LILYCOVE_FAN_CLUB_STATE,
+    .gainOrder = {FANCLUB_MEMBER1, FANCLUB_MEMBER2, FANCLUB_MEMBER3, FANCLUB_MEMBER4, FANCLUB_MEMBER5, FANCLUB_MEMBER6, FANCLUB_MEMBER7, FANCLUB_MEMBER8},
+    .loseOrder = {FANCLUB_MEMBER1, FANCLUB_MEMBER6, FANCLUB_MEMBER7, FANCLUB_MEMBER4, FANCLUB_MEMBER3, FANCLUB_MEMBER5, FANCLUB_MEMBER8, FANCLUB_MEMBER2},
+    .firstFans = {FANCLUB_MEMBER6, FANCLUB_MEMBER1, FANCLUB_MEMBER3},
+    .newMemberFlags = {FLAG_HIDE_FANCLUB_OLD_LADY, FLAG_HIDE_FANCLUB_BOY, FLAG_HIDE_FANCLUB_LITTLE_BOY, FLAG_HIDE_FANCLUB_LADY, FLAG_HIDE_LILYCOVE_FAN_CLUB_INTERVIEWER},
+};
+
+// PS-114: pokefirered's trainer_fan_club.c values (its FANCLUB_MEMBERn is our FANCLUB_MEMBERn, one bit higher up the var)
+static const struct TrainerFanClub sSaffronFanClub =
+{
+    .fanCounterVar = VAR_KANTO_FANCLUB_FAN_COUNTER,
+    .loseFanTimerVar = VAR_KANTO_FANCLUB_LOSE_FAN_TIMER,
+    .stateVar = VAR_KANTO_MAP_SCENE_SAFFRON_CITY_POKEMON_TRAINER_FAN_CLUB,
+    .gainOrder = {FANCLUB_MEMBER2, FANCLUB_MEMBER4, FANCLUB_MEMBER6, FANCLUB_MEMBER1, FANCLUB_MEMBER8, FANCLUB_MEMBER7, FANCLUB_MEMBER5, FANCLUB_MEMBER3},
+    .loseOrder = {FANCLUB_MEMBER6, FANCLUB_MEMBER7, FANCLUB_MEMBER4, FANCLUB_MEMBER8, FANCLUB_MEMBER5, FANCLUB_MEMBER2, FANCLUB_MEMBER1, FANCLUB_MEMBER3},
+    .firstFans = {FANCLUB_MEMBER1, FANCLUB_MEMBER2, FANCLUB_MEMBER3},
+    .newMemberFlags = {FLAG_KANTO_HIDE_SAFFRON_FAN_CLUB_BLACK_BELT, FLAG_KANTO_HIDE_SAFFRON_FAN_CLUB_ROCKER, FLAG_KANTO_HIDE_SAFFRON_FAN_CLUB_WOMAN, FLAG_KANTO_HIDE_SAFFRON_FAN_CLUB_BEAUTY, 0},
+};
+
+#define FANCLUB_BITFIELD (*GetVarPointer(club->fanCounterVar)) // PS-114: was VAR_FANCLUB_FAN_COUNTER's slot
+#define FANCLUB_LOSE_FAN_TIMER (*GetVarPointer(club->loseFanTimerVar)) // PS-114: was VAR_FANCLUB_LOSE_FAN_TIMER's slot
 #define FANCLUB_COUNTER    0x007F
 
 #define GET_TRAINER_FAN_CLUB_FLAG(flag)  (FANCLUB_BITFIELD >> (flag) & 1)
@@ -4026,35 +4070,48 @@ void ResetFanClub(void)
     gSaveBlock1Ptr->vars[VAR_FANCLUB_LOSE_FAN_TIMER - VARS_START] = 0;
 }
 
+static void FanClubTryLoseFansFromPlayTimeAfterLinkBattle(const struct TrainerFanClub *club)
+{
+    if (DidPlayerGetFirstFans(club))
+    {
+        FanClubTryLoseFansFromPlayTime(club);
+        FANCLUB_LOSE_FAN_TIMER = gSaveBlock2Ptr->playTimeHours;
+    }
+}
+
 void TryLoseFansFromPlayTimeAfterLinkBattle(void)
 {
-    if (DidPlayerGetFirstFans())
+    FanClubTryLoseFansFromPlayTimeAfterLinkBattle(&sLilycoveFanClub); // PS-114
+}
+
+static void FanClubUpdateGameClear(const struct TrainerFanClub *club)
+{
+    u32 i;
+
+    if (!GET_TRAINER_FAN_CLUB_FLAG(FANCLUB_GOT_FIRST_FANS))
     {
-        TryLoseFansFromPlayTime();
-        gSaveBlock1Ptr->vars[VAR_FANCLUB_LOSE_FAN_TIMER - VARS_START] = gSaveBlock2Ptr->playTimeHours;
+        FanClubSetPlayerGotFirstFans(club);
+        SetInitialFansOfPlayer(club);
+        FANCLUB_LOSE_FAN_TIMER = gSaveBlock2Ptr->playTimeHours;
+        for (i = 0; i < ARRAY_COUNT(club->newMemberFlags); i++)
+        {
+            if (club->newMemberFlags[i] != 0)
+                FlagClear(club->newMemberFlags[i]);
+        }
+        VarSet(club->stateVar, 1);
     }
 }
 
 void UpdateTrainerFanClubGameClear(void)
 {
-    if (!GET_TRAINER_FAN_CLUB_FLAG(FANCLUB_GOT_FIRST_FANS))
-    {
-        SetPlayerGotFirstFans();
-        SetInitialFansOfPlayer();
-        gSaveBlock1Ptr->vars[VAR_FANCLUB_LOSE_FAN_TIMER - VARS_START] = gSaveBlock2Ptr->playTimeHours;
-        FlagClear(FLAG_HIDE_FANCLUB_OLD_LADY);
-        FlagClear(FLAG_HIDE_FANCLUB_BOY);
-        FlagClear(FLAG_HIDE_FANCLUB_LITTLE_BOY);
-        FlagClear(FLAG_HIDE_FANCLUB_LADY);
-        FlagClear(FLAG_HIDE_LILYCOVE_FAN_CLUB_INTERVIEWER);
-        VarSet(VAR_LILYCOVE_FAN_CLUB_STATE, 1);
-    }
+    FanClubUpdateGameClear(&sLilycoveFanClub); // PS-114
 }
 
 // If the player has < 3 fans, gain a new fan whenever the counter reaches 20+
 // Defeating Drake or participating in a Contest increments the counter by 2
 // Participating at Battle Tower or in a Secret Base battle increments the counter by 1
-u8 TryGainNewFanFromCounter(u8 incrementId)
+// PS-114: Saffron: defeating Lance (incrementId 0, pokefirered's sCounterIncrements are the same)
+static u8 FanClubTryGainNewFanFromCounter(const struct TrainerFanClub *club, u8 incrementId)
 {
     static const u8 sCounterIncrements[] =
     {
@@ -4064,13 +4121,13 @@ u8 TryGainNewFanFromCounter(u8 incrementId)
         [FANCOUNTER_USED_BATTLE_TOWER] = 1
     };
 
-    if (VarGet(VAR_LILYCOVE_FAN_CLUB_STATE) == 2)
+    if (VarGet(club->stateVar) == 2)
     {
         if (GET_TRAINER_FAN_CLUB_COUNTER + sCounterIncrements[incrementId] > 19)
         {
-            if (GetNumFansOfPlayerInTrainerFanClub() < 3)
+            if (FanClubGetNumFans(club) < 3)
             {
-                PlayerGainRandomTrainerFan();
+                PlayerGainRandomTrainerFan(club);
                 CLEAR_TRAINER_FAN_CLUB_COUNTER;
             }
             else
@@ -4087,87 +4144,70 @@ u8 TryGainNewFanFromCounter(u8 incrementId)
     return GET_TRAINER_FAN_CLUB_COUNTER;
 }
 
+u8 TryGainNewFanFromCounter(u8 incrementId)
+{
+    return FanClubTryGainNewFanFromCounter(&sLilycoveFanClub, incrementId); // PS-114
+}
+
 
 // Loop through the fan club members, and if theyre not a fan of the player there is a 50% chance for them to become a fan
 // Stops when a fan is gained
 // If no new fan was gained while looping, the last non-fan in the list becomes a fan
 // If all the members are already fans of the player then this redundantly sets the first fan in the list to be a fan
-static u16 PlayerGainRandomTrainerFan(void)
+// PS-114: the list is the club's gainOrder
+static u16 PlayerGainRandomTrainerFan(const struct TrainerFanClub *club)
 {
-    static const u8 sFanClubMemberIds[NUM_TRAINER_FAN_CLUB_MEMBERS] =
-    {
-        FANCLUB_MEMBER1,
-        FANCLUB_MEMBER2,
-        FANCLUB_MEMBER3,
-        FANCLUB_MEMBER4,
-        FANCLUB_MEMBER5,
-        FANCLUB_MEMBER6,
-        FANCLUB_MEMBER7,
-        FANCLUB_MEMBER8
-    };
-
     u8 i;
     u8 idx = 0;
 
-    for (i = 0; i < ARRAY_COUNT(sFanClubMemberIds); i++)
+    for (i = 0; i < ARRAY_COUNT(club->gainOrder); i++)
     {
-        if (!GET_TRAINER_FAN_CLUB_FLAG(sFanClubMemberIds[i]))
+        if (!GET_TRAINER_FAN_CLUB_FLAG(club->gainOrder[i]))
         {
             idx = i;
             if (Random() & 1)
             {
-                SET_TRAINER_FAN_CLUB_FLAG(sFanClubMemberIds[idx]);
+                SET_TRAINER_FAN_CLUB_FLAG(club->gainOrder[idx]);
                 return idx;
             }
         }
     }
-    SET_TRAINER_FAN_CLUB_FLAG(sFanClubMemberIds[idx]);
+    SET_TRAINER_FAN_CLUB_FLAG(club->gainOrder[idx]);
     return idx;
 }
 
 // Loops through the fan club members, and if theyre a fan of the player there is a 50% chance for them to stop being a fan
 // Stops if a fan is removed, or if the player has only one fan left
 // If no fan was lost while looping, the last current fan in the list will stop being a fan
-static u16 PlayerLoseRandomTrainerFan(void)
+// PS-114: the list is the club's loseOrder
+static u16 PlayerLoseRandomTrainerFan(const struct TrainerFanClub *club)
 {
-    static const u8 sFanClubMemberIds[NUM_TRAINER_FAN_CLUB_MEMBERS] =
-    {
-        FANCLUB_MEMBER1,
-        FANCLUB_MEMBER6,
-        FANCLUB_MEMBER7,
-        FANCLUB_MEMBER4,
-        FANCLUB_MEMBER3,
-        FANCLUB_MEMBER5,
-        FANCLUB_MEMBER8,
-        FANCLUB_MEMBER2
-    };
-
     u8 i;
     u8 idx = 0;
 
-    if (GetNumFansOfPlayerInTrainerFanClub() == 1)
+    if (FanClubGetNumFans(club) == 1)
         return 0;
 
-    for (i = 0; i < ARRAY_COUNT(sFanClubMemberIds); i++)
+    for (i = 0; i < ARRAY_COUNT(club->loseOrder); i++)
     {
-        if (GET_TRAINER_FAN_CLUB_FLAG(sFanClubMemberIds[i]))
+        if (GET_TRAINER_FAN_CLUB_FLAG(club->loseOrder[i]))
         {
             idx = i;
             if (Random() & 1)
             {
-                FLIP_TRAINER_FAN_CLUB_FLAG(sFanClubMemberIds[idx]);
+                FLIP_TRAINER_FAN_CLUB_FLAG(club->loseOrder[idx]);
                 return idx;
             }
         }
     }
 
-    if (GET_TRAINER_FAN_CLUB_FLAG(sFanClubMemberIds[idx]))
-        FLIP_TRAINER_FAN_CLUB_FLAG(sFanClubMemberIds[idx]);
+    if (GET_TRAINER_FAN_CLUB_FLAG(club->loseOrder[idx]))
+        FLIP_TRAINER_FAN_CLUB_FLAG(club->loseOrder[idx]);
 
     return idx;
 }
 
-u16 GetNumFansOfPlayerInTrainerFanClub(void)
+static u16 FanClubGetNumFans(const struct TrainerFanClub *club)
 {
     u8 i;
     u8 numFans = 0;
@@ -4181,44 +4221,60 @@ u16 GetNumFansOfPlayerInTrainerFanClub(void)
     return numFans;
 }
 
+u16 GetNumFansOfPlayerInTrainerFanClub(void)
+{
+    return FanClubGetNumFans(&sLilycoveFanClub); // PS-114
+}
+
 // If the player has > 5 fans in the Trainer Fan Club, then lose 1 fan for every 12 hours since the last fan loss / timer reset
-void TryLoseFansFromPlayTime(void)
+static void FanClubTryLoseFansFromPlayTime(const struct TrainerFanClub *club)
 {
     u8 i = 0;
     if (gSaveBlock2Ptr->playTimeHours < 999)
     {
         while (TRUE)
         {
-            if (GetNumFansOfPlayerInTrainerFanClub() < 5)
+            if (FanClubGetNumFans(club) < 5)
             {
-                gSaveBlock1Ptr->vars[VAR_FANCLUB_LOSE_FAN_TIMER - VARS_START] = gSaveBlock2Ptr->playTimeHours;
+                FANCLUB_LOSE_FAN_TIMER = gSaveBlock2Ptr->playTimeHours;
                 break;
             }
             else if (i == NUM_TRAINER_FAN_CLUB_MEMBERS)
             {
                 break;
             }
-            else if (gSaveBlock2Ptr->playTimeHours - gSaveBlock1Ptr->vars[VAR_FANCLUB_LOSE_FAN_TIMER - VARS_START] < 12)
+            else if (gSaveBlock2Ptr->playTimeHours - FANCLUB_LOSE_FAN_TIMER < 12)
             {
                 return;
             }
-            PlayerLoseRandomTrainerFan();
-            gSaveBlock1Ptr->vars[VAR_FANCLUB_LOSE_FAN_TIMER - VARS_START] += 12;
+            PlayerLoseRandomTrainerFan(club);
+            FANCLUB_LOSE_FAN_TIMER += 12;
             i++;
         }
     }
 }
 
-bool16 IsFanClubMemberFanOfPlayer(void)
+void TryLoseFansFromPlayTime(void)
+{
+    FanClubTryLoseFansFromPlayTime(&sLilycoveFanClub); // PS-114
+}
+
+static bool16 FanClubIsMemberFanOfPlayer(const struct TrainerFanClub *club)
 {
     return GET_TRAINER_FAN_CLUB_FLAG(gSpecialVar_0x8004);
 }
 
-static void SetInitialFansOfPlayer(void)
+bool16 IsFanClubMemberFanOfPlayer(void)
 {
-    SET_TRAINER_FAN_CLUB_FLAG(FANCLUB_MEMBER6);
-    SET_TRAINER_FAN_CLUB_FLAG(FANCLUB_MEMBER1);
-    SET_TRAINER_FAN_CLUB_FLAG(FANCLUB_MEMBER3);
+    return FanClubIsMemberFanOfPlayer(&sLilycoveFanClub); // PS-114
+}
+
+static void SetInitialFansOfPlayer(const struct TrainerFanClub *club)
+{
+    u32 i;
+
+    for (i = 0; i < ARRAY_COUNT(club->firstFans); i++) // PS-114: the club's first three fans
+        SET_TRAINER_FAN_CLUB_FLAG(club->firstFans[i]);
 }
 
 void BufferFanClubTrainerName(void)
@@ -4295,30 +4351,107 @@ static void BufferFanClubTrainerName_(struct LinkBattleRecords *linkRecords, u8 
     }
 }
 
-void UpdateTrainerFansAfterLinkBattle(void)
+static void FanClubUpdateAfterLinkBattle(const struct TrainerFanClub *club)
 {
-    if (VarGet(VAR_LILYCOVE_FAN_CLUB_STATE) == 2)
+    if (VarGet(club->stateVar) == 2)
     {
-        TryLoseFansFromPlayTimeAfterLinkBattle();
+        FanClubTryLoseFansFromPlayTimeAfterLinkBattle(club);
         if (gBattleOutcome == B_OUTCOME_WON)
-            PlayerGainRandomTrainerFan();
+            PlayerGainRandomTrainerFan(club);
         else
-            PlayerLoseRandomTrainerFan();
+            PlayerLoseRandomTrainerFan(club);
     }
 }
 
-static bool8 DidPlayerGetFirstFans(void)
+void UpdateTrainerFansAfterLinkBattle(void)
+{
+    FanClubUpdateAfterLinkBattle(&sLilycoveFanClub);
+    FanClubUpdateAfterLinkBattle(&sSaffronFanClub); // PS-114: pokefirered's link battles update the Saffron club (once the player has met its first fans)
+}
+
+static bool8 DidPlayerGetFirstFans(const struct TrainerFanClub *club)
 {
     return GET_TRAINER_FAN_CLUB_FLAG(FANCLUB_GOT_FIRST_FANS);
 }
 
-void SetPlayerGotFirstFans(void)
+static void FanClubSetPlayerGotFirstFans(const struct TrainerFanClub *club)
 {
     SET_TRAINER_FAN_CLUB_FLAG(FANCLUB_GOT_FIRST_FANS);
+}
+
+void SetPlayerGotFirstFans(void)
+{
+    FanClubSetPlayerGotFirstFans(&sLilycoveFanClub); // PS-114
 }
 
 // return value is always ignored
 u16 Script_TryGainNewFanFromCounter(void)
 {
     return TryGainNewFanFromCounter(gSpecialVar_0x8004);
+}
+
+// PS-114: pokefirered's Saffron Pokemon Trainer Fan Club specials (trainer_fan_club.c), registered in data/specials.inc and
+// named by tools/kanto_import/specials.tsv. VAR_0x8004 holds a member (Emerald's FANCLUB_MEMBER1..8) or a counter id.
+static const u8 sText_FanClubLtSurge[] = _("LT. SURGE"); // pokefirered gText_LtSurge
+static const u8 sText_FanClubKoga[] = _("KOGA");         // pokefirered gText_Koga
+
+void KantoBufferFanClubTrainerName(void)
+{
+    const struct LinkBattleRecords *linkRecords = &gSaveBlock1Ptr->linkBattleRecords;
+    u8 whichLinkTrainer = 0;
+    const u8 *npcName = Kanto_GetRivalName();
+
+    // pokefirered's Script_BufferFanClubTrainerName: the link opponent a member admires, else the rival, LT. SURGE or KOGA
+    switch (gSpecialVar_0x8004)
+    {
+    case FANCLUB_MEMBER5:
+        npcName = sText_FanClubLtSurge;
+        break;
+    case FANCLUB_MEMBER6:
+        whichLinkTrainer = 1;
+        break;
+    case FANCLUB_MEMBER7:
+        whichLinkTrainer = 1;
+        npcName = sText_FanClubKoga;
+        break;
+    }
+    if (linkRecords->entries[whichLinkTrainer].name[0] == EOS)
+    {
+        StringCopy(gStringVar1, npcName);
+    }
+    else
+    {
+        StringCopyN(gStringVar1, linkRecords->entries[whichLinkTrainer].name, PLAYER_NAME_LENGTH);
+        gStringVar1[PLAYER_NAME_LENGTH] = EOS;
+        ConvertInternationalString(gStringVar1, linkRecords->languages[whichLinkTrainer]);
+    }
+}
+
+u16 KantoGetNumFansOfPlayerInTrainerFanClub(void)
+{
+    return FanClubGetNumFans(&sSaffronFanClub);
+}
+
+bool16 KantoIsFanClubMemberFanOfPlayer(void)
+{
+    if (gSpecialVar_0x8004 < FANCLUB_MEMBER1 || gSpecialVar_0x8004 > FANCLUB_MEMBER8) // only a member's bit
+        return FALSE;
+    return FanClubIsMemberFanOfPlayer(&sSaffronFanClub);
+}
+
+void KantoTryLoseFansFromPlayTime(void)
+{
+    FanClubTryLoseFansFromPlayTime(&sSaffronFanClub);
+}
+
+void KantoUpdateTrainerFanClubGameClear(void)
+{
+    FanClubUpdateGameClear(&sSaffronFanClub);
+}
+
+u16 KantoTryGainNewFanFromCounter(void)
+{
+    if (gSpecialVar_0x8004 > FANCOUNTER_USED_BATTLE_TOWER) // pokefirered's four counter ids
+        return 0;
+    return FanClubTryGainNewFanFromCounter(&sSaffronFanClub, gSpecialVar_0x8004);
 }

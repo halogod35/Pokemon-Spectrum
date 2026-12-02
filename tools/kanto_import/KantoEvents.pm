@@ -1320,6 +1320,9 @@ my @ENGINE_GRAPHICS = (
     [ 'graphics/teachy_tv/title.bin',                     'graphics/kanto_field_specials/teachy_tv_title.bin' ],
     [ 'graphics/trainers/back_pics/pokedude_back_pic.png', 'graphics/kanto_field_specials/pokedude_back_pic.png' ],
     [ 'graphics/trainers/palettes/pokedude_back_pic.pal',  'graphics/kanto_field_specials/pokedude_back_pic.pal' ],
+    # PS-114: the picture of an unidentified Pokemon Tower GHOST (src/battle_gfx_sfx_util.c DecompressGhostFrontPic; the palette
+    # is the picture's own)
+    [ 'graphics/pokemon/ghost/front.png',                 'graphics/kanto_field_specials/ghost_front.png' ],
 );
 
 # PS-107 round 2: pokefirered sprites the engine uses although no imported map does (the Teachy TV's POKé DUDE walks on its

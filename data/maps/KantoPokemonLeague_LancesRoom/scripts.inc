@@ -142,7 +142,7 @@ KantoPokemonLeague_LancesRoom_EventScript_PostBattle::
 
 KantoPokemonLeague_LancesRoom_EventScript_DefeatedLance::
 	setvar VAR_0x8004, 0
-	special Script_TryGainNewFanFromCounter
+	special KantoTryGainNewFanFromCounter
 	setflag FLAG_KANTO_DEFEATED_LANCE
 	call KantoPokemonLeague_EventScript_OpenDoorLance
 	msgbox KantoPokemonLeague_LancesRoom_Text_PostBattle

@@ -21,7 +21,9 @@
 #include "battle.h" // PS-106 round 2: gBattleTypeFlags (the region's battle music)
 #include "battle_setup.h"
 #include "data.h"
+#include "item.h" // PS-114: CheckBagHasItem (the region's ghost unveiling item)
 #include "constants/battle.h"
+#include "constants/items.h"
 #include "constants/opponents.h"
 #include "constants/songs.h"
 #include "constants/trainers.h"
@@ -94,6 +96,25 @@ static const struct RegionBattleMusic sKantoBattleMusic =
     .encounterMusic = sKantoTrainerEncounterMusic,
 };
 
+// PS-114: pokefirered's CheckSilphScopeInPokemonTower (battle_setup.c): the Pokémon Tower's seven floors, the SILPH SCOPE
+static const u16 sKantoHauntedMaps[] =
+{
+    MAP_KANTO_POKEMON_TOWER_1F,
+    MAP_KANTO_POKEMON_TOWER_2F,
+    MAP_KANTO_POKEMON_TOWER_3F,
+    MAP_KANTO_POKEMON_TOWER_4F,
+    MAP_KANTO_POKEMON_TOWER_5F,
+    MAP_KANTO_POKEMON_TOWER_6F,
+    MAP_KANTO_POKEMON_TOWER_7F,
+};
+
+static const struct RegionGhostMaps sKantoGhostMaps =
+{
+    .maps = sKantoHauntedMaps,
+    .mapCount = ARRAY_COUNT(sKantoHauntedMaps),
+    .unveilItem = ITEM_SILPH_SCOPE,
+};
+
 static const struct RegionInfo sRegions[REGIONS_COUNT] =
 {
     [REGION_HOENN] =
@@ -153,6 +174,7 @@ static const struct RegionInfo sRegions[REGIONS_COUNT] =
         .newGameStartsClock = TRUE,                           // PS-105: day/night, berries and daily events from the first frame (user ruling 2026-11-30)
         .regionalDex = &gRegionalDex_Kanto,                   // PS-109: FRLG's KANTO Pokédex (national numbers 1..151) until Oak's National upgrade
         .battleMusic = &sKantoBattleMusic,                    // PS-106 round 2: FireRed's battle, victory and trainer encounter music
+        .ghostMaps = &sKantoGhostMaps,                        // PS-114: the Pokémon Tower's ghosts and the SILPH SCOPE
     },
 };
 
@@ -214,6 +236,33 @@ u16 GetRegionTrainerEncounterMusic(u8 encounterMusicId)
     if (music == NULL || music->encounterMusic == NULL || encounterMusicId >= TRAINER_ENCOUNTER_MUSIC_COUNT)
         return 0;
     return music->encounterMusic[encounterMusicId];
+}
+
+// PS-114: pokefirered's CheckSilphScopeInPokemonTower, from the region table
+bool8 IsHauntedMapWithoutUnveilItem(u8 mapGroup, u8 mapNum)
+{
+    const struct RegionGhostMaps *ghosts = GetRegionInfo(GetRegionOfMap(mapGroup, mapNum))->ghostMaps;
+    u16 mapId = (mapGroup << 8) | mapNum;
+    u32 i;
+
+    if (ghosts == NULL)
+        return FALSE;
+    for (i = 0; i < ghosts->mapCount; i++)
+    {
+        if (ghosts->maps[i] == mapId)
+            return !CheckBagHasItem(ghosts->unveilItem, 1);
+    }
+    return FALSE;
+}
+
+// PS-114: TRUE when the region has no ghosts or the player carries its unveiling item (the Pokémon Tower Marowak)
+bool8 PlayerHasGhostUnveilItem(u8 region)
+{
+    const struct RegionGhostMaps *ghosts = GetRegionInfo(region)->ghostMaps;
+
+    if (ghosts == NULL)
+        return TRUE;
+    return CheckBagHasItem(ghosts->unveilItem, 1);
 }
 
 const struct RegionInfo *GetRegionInfo(u8 region)

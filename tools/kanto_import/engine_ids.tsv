@@ -1,3 +1,5 @@
 # PS-105: pokefirered flags / vars that no imported script names but the engine's C code uses; they are allocated like the
 # scripts' ids (FLAG_KANTO_* / VAR_KANTO_* in kanto_ids.tsv, append-only). Columns: FRLG name, who uses it here.
 VAR_MAGIKARP_SIZE_RECORD	src/pokemon_size_record.c: KantoCompareMagikarpSize / KantoGetMagikarpSizeRecordInfo (the Route 12 fishing guru), initialised by InitMagikarpSizeRecord at a new game
+VAR_FANCLUB_FAN_COUNTER	PS-114: src/field_specials.c, the Saffron Pokémon Trainer Fan Club (members' fan bits, the counter of KantoTryGainNewFanFromCounter, the first-fans bit)
+VAR_FANCLUB_LOSE_FAN_TIMER	PS-114: src/field_specials.c, the Saffron club's lose-a-fan timer (play time hours)

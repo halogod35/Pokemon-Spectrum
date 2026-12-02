@@ -350,7 +350,7 @@ KantoSilphCo_8F_EventScript_Scientist::
 KantoEventScript_SetDefeatedEliteFourFlagsVars::
 	clearflag FLAG_KANTO_HIDE_POSTGAME_GOSSIPERS
 	call KantoEventScript_ResetEliteFour
-	special KantoStub_Nop
+	special KantoUpdateTrainerFanClubGameClear
 	specialvar VAR_RESULT, KantoIsNationalPokedexEnabled
 	call_if_eq VAR_RESULT, FALSE, KantoEventScript_SetReadyTryGiveNationalDexScene
 	call KantoEventScript_ResetLegendaries

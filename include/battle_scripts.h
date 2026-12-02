@@ -219,6 +219,10 @@ extern const u8 BattleScript_WallyBallThrow[];
 extern const u8 BattleScript_PokedudeCaughtMessage[]; // PS-107: the Teachy TV's POKé DUDE battles
 extern const u8 BattleScript_ShakeBallThrow[];
 extern const u8 BattleScript_TrainerBallBlock[];
+extern const u8 BattleScript_GhostBallDodge[];      // PS-114: pokefirered's ghost battles (Pokémon Tower)
+extern const u8 BattleScript_TooScaredToMove[];     // PS-114
+extern const u8 BattleScript_GhostGetOutGetOut[];   // PS-114
+extern const u8 BattleScript_SilphScopeUnveiled[];  // PS-114
 extern const u8 BattleScript_RunByUsingItem[];
 extern const u8 BattleScript_ActionWatchesCarefully[];
 extern const u8 BattleScript_ActionGetNear[];

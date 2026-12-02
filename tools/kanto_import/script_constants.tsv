@@ -38,15 +38,8 @@ SEAGALLOP_CINNABAR_ISLAND	8
 SEAGALLOP_NAVEL_ROCK	9
 SEAGALLOP_BIRTH_ISLAND	10
 SEAGALLOP_MORE	254
-FANCLUB_MEMBER1	0	Trainer Fan Club members (the stubbed specials ignore them): pokefirered's values
-FANCLUB_MEMBER2	1
-FANCLUB_MEMBER3	2
-FANCLUB_MEMBER4	3
-FANCLUB_MEMBER5	4
-FANCLUB_MEMBER6	5
-FANCLUB_MEMBER7	6
-FANCLUB_MEMBER8	7
-NUM_TRAINER_FAN_CLUB_MEMBERS	8
+# PS-114: FANCLUB_MEMBER1..8 and NUM_TRAINER_FAN_CLUB_MEMBERS are Emerald's own (include/constants/field_specials.h: the member's bit
+# in the fan club var, 8..15), the values Emerald's fan club logic reads from VAR_0x8004; pokefirered's 0..7 index the same bits.
 MON_ICON_TINT_NORMAL	0	the Celadon photo booth's print types (UpdateTrainerCardPhotoIcons is a stub): pokefirered's values
 MON_ICON_TINT_BLACK	1
 MON_ICON_TINT_PINK	2
