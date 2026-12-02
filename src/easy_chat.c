@@ -1,4 +1,5 @@
 #include "global.h"
+#include "region.h" // PS-116: the player's look
 #include "malloc.h"
 #include "bard_music.h"
 #include "bg.h"
@@ -5039,7 +5040,7 @@ static void TryAddInterviewObjectEvents(void)
 
     // Add object for player (facing right)
     spriteId = CreateObjectGraphicsSprite(
-        gSaveBlock2Ptr->playerGender == MALE ? OBJ_EVENT_GFX_RIVAL_BRENDAN_NORMAL : OBJ_EVENT_GFX_RIVAL_MAY_NORMAL,
+        GetPlayerLookNpcGfx(GetPlayerLook(), gSaveBlock2Ptr->playerGender), // PS-116: the player's look
         SpriteCallbackDummy,
         52,
         40,

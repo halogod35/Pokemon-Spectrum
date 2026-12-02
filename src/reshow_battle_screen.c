@@ -16,6 +16,7 @@
 #include "battle_interface.h"
 #include "battle_anim.h"
 #include "data.h"
+#include "region.h" // PS-116: the player's look
 
 // this file's functions
 static void CB2_ReshowBattleScreenAfterMenu(void);
@@ -196,7 +197,7 @@ static bool8 LoadBattlerSpriteGfx(u8 battler)
                 BattleLoadSubstituteOrMonSpriteGfx(battler, FALSE);
         }
         else if (gBattleTypeFlags & BATTLE_TYPE_SAFARI && battler == B_POSITION_PLAYER_LEFT) // Should be checking position, not battler.
-            DecompressTrainerBackPic(gSaveBlock2Ptr->playerGender, battler);
+            DecompressTrainerBackPic(GetPlayerLookBackPic(GetPlayerLook(), gSaveBlock2Ptr->playerGender), battler); // PS-116: the player's look
         else if (gBattleTypeFlags & BATTLE_TYPE_WALLY_TUTORIAL && battler == B_POSITION_PLAYER_LEFT) // Should be checking position, not battler.
             DecompressTrainerBackPic(IsOldManTutorialBattle() ? TRAINER_BACK_PIC_KANTO_OLD_MAN : TRAINER_BACK_PIC_WALLY, battler); // PS-107: the old man's catch demo
         else if (!gBattleSpritesDataPtr->battlerData[battler].behindSubstitute)
@@ -240,9 +241,11 @@ static void CreateBattlerSprite(u8 battler)
         }
         else if (gBattleTypeFlags & BATTLE_TYPE_SAFARI && battler == B_POSITION_PLAYER_LEFT)
         {
-            SetMultiuseSpriteTemplateToTrainerBack(gSaveBlock2Ptr->playerGender, GetBattlerPosition(B_POSITION_PLAYER_LEFT));
+            u16 backPic = GetPlayerLookBackPic(GetPlayerLook(), gSaveBlock2Ptr->playerGender); // PS-116: the player's look
+
+            SetMultiuseSpriteTemplateToTrainerBack(backPic, GetBattlerPosition(B_POSITION_PLAYER_LEFT));
             gBattlerSpriteIds[battler] = CreateSprite(&gMultiuseSpriteTemplate, 0x50,
-                                                (8 - gTrainerBackPicCoords[gSaveBlock2Ptr->playerGender].size) * 4 + 80,
+                                                (8 - gTrainerBackPicCoords[backPic].size) * 4 + 80,
                                                  GetBattlerSpriteSubpriority(0));
             gSprites[gBattlerSpriteIds[battler]].oam.paletteNum = battler;
             gSprites[gBattlerSpriteIds[battler]].callback = SpriteCallbackDummy;

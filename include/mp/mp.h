@@ -23,7 +23,7 @@
 // Constants
 // ---------------------------------------------------------------------------
 
-#define MP_PROTOCOL_VERSION      14      // Wire protocol version. Bump on ANY wire change. Max 255. 2 = INTERACT_* (PS-041), 3 = LINK_* (PS-046), 4 = trainer card (PS-042), 5 = view party (PS-043), 6 = TRADE_COMMIT (PS-044), 7 = trade journal recovery (PS-050), 8 = INTERACT kind BATTLE_DOUBLE (PS-045), 9 = LINK_DONE + END reason DONE (PS-051), 10 = LINK_BLOCK fast cable (PS-052), 11 = reconnect token, RESUME, PLAYER_STATUS (PS-054), 12 = INTERACT kind MIX_RECORDS + summaryFlags bit CAN_MIX_RECORDS (PS-089), 13 = trainer card start region + per-region badges (PS-110), 14 = summary badges is a count of every region's badges, link trainer cards carry HOME (PS-111).
+#define MP_PROTOCOL_VERSION      15      // Wire protocol version. Bump on ANY wire change. Max 255. 2 = INTERACT_* (PS-041), 3 = LINK_* (PS-046), 4 = trainer card (PS-042), 5 = view party (PS-043), 6 = TRADE_COMMIT (PS-044), 7 = trade journal recovery (PS-050), 8 = INTERACT kind BATTLE_DOUBLE (PS-045), 9 = LINK_DONE + END reason DONE (PS-051), 10 = LINK_BLOCK fast cable (PS-052), 11 = reconnect token, RESUME, PLAYER_STATUS (PS-054), 12 = INTERACT kind MIX_RECORDS + summaryFlags bit CAN_MIX_RECORDS (PS-089), 13 = trainer card start region + per-region badges (PS-110), 14 = summary badges is a count of every region's badges, link trainer cards carry HOME (PS-111), 15 = summary avatarStyle KANTO (Red / Leaf), the LinkPlayer carries the avatar style (PS-116).
 #define MP_BUILD_ID_MAX_LEN      15      // Longest build id string (excluding NUL).
 #define MP_MAX_PLAYERS           4       // AD-8. Slot 0 is always the host.
 #define MP_MAX_REMOTE_AVATARS    3       // AD-8. Budget for PS-031.
@@ -86,7 +86,8 @@ enum
 
 enum
 {
-    MP_AVATAR_STYLE_PLAYER,     // Brendan / May by gender (default, M1).
+    MP_AVATAR_STYLE_PLAYER,     // Brendan / May by gender (default, M1): a game started in Hoenn.
+    MP_AVATAR_STYLE_KANTO,      // PS-116 (protocol 15): FireRed's Red / Leaf by gender: a game started in Kanto (RegionPlayerLook.mpAvatarStyle).
     MP_AVATAR_STYLE_COUNT,
 };
 

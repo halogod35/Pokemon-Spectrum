@@ -1255,3 +1255,157 @@ static const struct SpriteFrameImage sPicTable_KantoTeachyTVHost[] = {
     overworld_frame(gObjectEventPic_KantoTeachyTVHost, 2, 4, 7),
     overworld_frame(gObjectEventPic_KantoTeachyTVHost, 2, 4, 8),
 };
+
+static const struct SpriteFrameImage sPicTable_KantoGreenBike[] = {
+    overworld_frame(gObjectEventPic_KantoGreenBike, 4, 4, 0),
+    overworld_frame(gObjectEventPic_KantoGreenBike, 4, 4, 1),
+    overworld_frame(gObjectEventPic_KantoGreenBike, 4, 4, 2),
+    overworld_frame(gObjectEventPic_KantoGreenBike, 4, 4, 3),
+    overworld_frame(gObjectEventPic_KantoGreenBike, 4, 4, 4),
+    overworld_frame(gObjectEventPic_KantoGreenBike, 4, 4, 5),
+    overworld_frame(gObjectEventPic_KantoGreenBike, 4, 4, 6),
+    overworld_frame(gObjectEventPic_KantoGreenBike, 4, 4, 7),
+    overworld_frame(gObjectEventPic_KantoGreenBike, 4, 4, 8),
+};
+
+static const struct SpriteFrameImage sPicTable_KantoGreenItem[] = {
+    overworld_frame(gObjectEventPic_KantoGreenItem, 2, 4, 0),
+    overworld_frame(gObjectEventPic_KantoGreenItem, 2, 4, 1),
+    overworld_frame(gObjectEventPic_KantoGreenItem, 2, 4, 2),
+    overworld_frame(gObjectEventPic_KantoGreenItem, 2, 4, 3),
+    overworld_frame(gObjectEventPic_KantoGreenItem, 2, 4, 4),
+    overworld_frame(gObjectEventPic_KantoGreenItem, 2, 4, 5),
+    overworld_frame(gObjectEventPic_KantoGreenItem, 2, 4, 6),
+    overworld_frame(gObjectEventPic_KantoGreenItem, 2, 4, 7),
+    overworld_frame(gObjectEventPic_KantoGreenItem, 2, 4, 8),
+};
+
+static const struct SpriteFrameImage sPicTable_KantoGreenFish[] = {
+    overworld_frame(gObjectEventPic_KantoGreenFish, 4, 4, 0),
+    overworld_frame(gObjectEventPic_KantoGreenFish, 4, 4, 1),
+    overworld_frame(gObjectEventPic_KantoGreenFish, 4, 4, 2),
+    overworld_frame(gObjectEventPic_KantoGreenFish, 4, 4, 3),
+    overworld_frame(gObjectEventPic_KantoGreenFish, 4, 4, 4),
+    overworld_frame(gObjectEventPic_KantoGreenFish, 4, 4, 5),
+    overworld_frame(gObjectEventPic_KantoGreenFish, 4, 4, 6),
+    overworld_frame(gObjectEventPic_KantoGreenFish, 4, 4, 7),
+    overworld_frame(gObjectEventPic_KantoGreenFish, 4, 4, 8),
+    overworld_frame(gObjectEventPic_KantoGreenFish, 4, 4, 9),
+    overworld_frame(gObjectEventPic_KantoGreenFish, 4, 4, 10),
+    overworld_frame(gObjectEventPic_KantoGreenFish, 4, 4, 11),
+};
+
+static const struct SpriteFrameImage sPicTable_KantoGreenNormal[] = {
+    overworld_frame(gObjectEventPic_KantoGreenNormal, 2, 4, 0),
+    overworld_frame(gObjectEventPic_KantoGreenNormal, 2, 4, 1),
+    overworld_frame(gObjectEventPic_KantoGreenNormal, 2, 4, 2),
+    overworld_frame(gObjectEventPic_KantoGreenNormal, 2, 4, 3),
+    overworld_frame(gObjectEventPic_KantoGreenNormal, 2, 4, 4),
+    overworld_frame(gObjectEventPic_KantoGreenNormal, 2, 4, 5),
+    overworld_frame(gObjectEventPic_KantoGreenNormal, 2, 4, 6),
+    overworld_frame(gObjectEventPic_KantoGreenNormal, 2, 4, 7),
+    overworld_frame(gObjectEventPic_KantoGreenNormal, 2, 4, 8),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 3),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 4),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 5),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 6),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 7),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 8),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 9),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 10),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 11),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 12),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 13),
+};
+
+static const struct SpriteFrameImage sPicTable_KantoGreenSurf[] = {
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 0),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 1),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 2),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 0),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 0),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 1),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 1),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 2),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 2),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 0),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 1),
+    overworld_frame(gObjectEventPic_KantoGreenSurfRun, 2, 4, 2),
+};
+
+static const struct SpriteFrameImage sPicTable_KantoRedBike[] = {
+    overworld_frame(gObjectEventPic_KantoRedBike, 4, 4, 0),
+    overworld_frame(gObjectEventPic_KantoRedBike, 4, 4, 1),
+    overworld_frame(gObjectEventPic_KantoRedBike, 4, 4, 2),
+    overworld_frame(gObjectEventPic_KantoRedBike, 4, 4, 3),
+    overworld_frame(gObjectEventPic_KantoRedBike, 4, 4, 4),
+    overworld_frame(gObjectEventPic_KantoRedBike, 4, 4, 5),
+    overworld_frame(gObjectEventPic_KantoRedBike, 4, 4, 6),
+    overworld_frame(gObjectEventPic_KantoRedBike, 4, 4, 7),
+    overworld_frame(gObjectEventPic_KantoRedBike, 4, 4, 8),
+};
+
+static const struct SpriteFrameImage sPicTable_KantoRedItem[] = {
+    overworld_frame(gObjectEventPic_KantoRedItem, 2, 4, 0),
+    overworld_frame(gObjectEventPic_KantoRedItem, 2, 4, 1),
+    overworld_frame(gObjectEventPic_KantoRedItem, 2, 4, 2),
+    overworld_frame(gObjectEventPic_KantoRedItem, 2, 4, 3),
+    overworld_frame(gObjectEventPic_KantoRedItem, 2, 4, 4),
+    overworld_frame(gObjectEventPic_KantoRedItem, 2, 4, 5),
+    overworld_frame(gObjectEventPic_KantoRedItem, 2, 4, 6),
+    overworld_frame(gObjectEventPic_KantoRedItem, 2, 4, 7),
+    overworld_frame(gObjectEventPic_KantoRedItem, 2, 4, 8),
+};
+
+static const struct SpriteFrameImage sPicTable_KantoRedFish[] = {
+    overworld_frame(gObjectEventPic_KantoRedFish, 4, 4, 0),
+    overworld_frame(gObjectEventPic_KantoRedFish, 4, 4, 1),
+    overworld_frame(gObjectEventPic_KantoRedFish, 4, 4, 2),
+    overworld_frame(gObjectEventPic_KantoRedFish, 4, 4, 3),
+    overworld_frame(gObjectEventPic_KantoRedFish, 4, 4, 4),
+    overworld_frame(gObjectEventPic_KantoRedFish, 4, 4, 5),
+    overworld_frame(gObjectEventPic_KantoRedFish, 4, 4, 6),
+    overworld_frame(gObjectEventPic_KantoRedFish, 4, 4, 7),
+    overworld_frame(gObjectEventPic_KantoRedFish, 4, 4, 8),
+    overworld_frame(gObjectEventPic_KantoRedFish, 4, 4, 9),
+    overworld_frame(gObjectEventPic_KantoRedFish, 4, 4, 10),
+    overworld_frame(gObjectEventPic_KantoRedFish, 4, 4, 11),
+};
+
+static const struct SpriteFrameImage sPicTable_KantoRedNormal[] = {
+    overworld_frame(gObjectEventPic_KantoRedNormal, 2, 4, 0),
+    overworld_frame(gObjectEventPic_KantoRedNormal, 2, 4, 1),
+    overworld_frame(gObjectEventPic_KantoRedNormal, 2, 4, 2),
+    overworld_frame(gObjectEventPic_KantoRedNormal, 2, 4, 3),
+    overworld_frame(gObjectEventPic_KantoRedNormal, 2, 4, 4),
+    overworld_frame(gObjectEventPic_KantoRedNormal, 2, 4, 5),
+    overworld_frame(gObjectEventPic_KantoRedNormal, 2, 4, 6),
+    overworld_frame(gObjectEventPic_KantoRedNormal, 2, 4, 7),
+    overworld_frame(gObjectEventPic_KantoRedNormal, 2, 4, 8),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 3),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 4),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 5),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 6),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 7),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 8),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 9),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 10),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 11),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 12),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 13),
+};
+
+static const struct SpriteFrameImage sPicTable_KantoRedSurf[] = {
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 0),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 1),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 2),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 0),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 0),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 1),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 1),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 2),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 2),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 0),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 1),
+    overworld_frame(gObjectEventPic_KantoRedSurfRun, 2, 4, 2),
+};

@@ -75,6 +75,7 @@ struct MpAvatar
     u8 mapNum;
     u8 avatarState;         // MP_AVATAR_* currently shown
     u8 gender;
+    u8 avatarStyle;         // PS-116: MP_AVATAR_STYLE_* of its player (Brendan / May or Red / Leaf)
     u8 blobSpriteId;        // surf blob, MP_BLOB_NONE if none
     u8 lastStepId;          // stepId of the last update the avatar finished
     bool8 hasPending;
@@ -547,7 +548,7 @@ static void MpSetAvatarState(u8 slot, struct MpAvatar *av, u8 avatarState)
         avatarState = MP_AVATAR_ON_FOOT;
     if (avatarState != av->avatarState)
     {
-        ObjectEventSetGraphicsId(obj, MpAvatar_GraphicsId(av->gender, avatarState));
+        ObjectEventSetGraphicsId(obj, MpAvatar_GraphicsId(av->avatarStyle, av->gender, avatarState)); // PS-116: the player's look
         ObjectEventTurn(obj, obj->facingDirection);
         av->avatarState = avatarState;
     }
@@ -567,7 +568,7 @@ static bool8 MpSpawn(u8 slot, struct MpAvatar *av, const struct MpPlayer *player
 
     memset(&template, 0, sizeof(template)); // flagId 0, script NULL, trainer type NONE
     template.localId = MpAvatar_LocalIdForSlot(slot);
-    template.graphicsId = MpAvatar_GraphicsId(player->summary.gender, avatarState);
+    template.graphicsId = MpAvatar_GraphicsId(player->summary.avatarStyle, player->summary.gender, avatarState); // PS-116
     template.kind = OBJ_KIND_NORMAL;
     template.x = p->x;
     template.y = p->y;
@@ -587,6 +588,7 @@ static bool8 MpSpawn(u8 slot, struct MpAvatar *av, const struct MpPlayer *player
     av->mapGroup = (u8)gSaveBlock1Ptr->location.mapGroup;
     av->mapNum = (u8)gSaveBlock1Ptr->location.mapNum;
     av->gender = player->summary.gender;
+    av->avatarStyle = player->summary.avatarStyle; // PS-116
     av->avatarState = avatarState;
     av->lastStepId = p->stepId;
     ObjectEventTurn(&gObjectEvents[id], MpFacingOf(p));

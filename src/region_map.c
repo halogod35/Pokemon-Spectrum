@@ -1551,6 +1551,12 @@ void CreateRegionMapPlayerIcon(u16 tileTag, u16 paletteTag)
         sheet.data = sRegionMapPlayerIcon_MayGfx;
         palette.data = sRegionMapPlayerIcon_MayPal;
     }
+    // PS-116: the player's look has its own head (Red / Leaf in a game started in Kanto)
+    if (GetPlayerLook()->mapIconGfx[gSaveBlock2Ptr->playerGender == FEMALE ? FEMALE : MALE] != NULL)
+    {
+        sheet.data = GetPlayerLook()->mapIconGfx[gSaveBlock2Ptr->playerGender == FEMALE ? FEMALE : MALE];
+        palette.data = GetPlayerLook()->mapIconPal[gSaveBlock2Ptr->playerGender == FEMALE ? FEMALE : MALE];
+    }
     LoadSpriteSheet(&sheet);
     LoadSpritePalette(&palette);
     spriteId = CreateSprite(&template, 0, 0, 1);

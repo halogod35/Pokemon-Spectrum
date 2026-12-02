@@ -1,4 +1,5 @@
 #include "global.h"
+#include "region.h" // PS-116: the player's look
 #include "gpu_regs.h"
 #include "bg.h"
 #include "malloc.h"
@@ -2788,10 +2789,8 @@ void CreateContestMonFromParty(u8 partyIndex)
     if (gLinkContestFlags & LINK_CONTEST_FLAG_IS_LINK)
         StripPlayerNameForLinkContest(name);
     memcpy(gContestMons[gContestPlayerMonIndex].trainerName, name, PLAYER_NAME_LENGTH + 1);
-    if (gSaveBlock2Ptr->playerGender == MALE)
-        gContestMons[gContestPlayerMonIndex].trainerGfxId = OBJ_EVENT_GFX_LINK_BRENDAN;
-    else
-        gContestMons[gContestPlayerMonIndex].trainerGfxId = OBJ_EVENT_GFX_LINK_MAY;
+    // PS-116: the player's look (Red / Leaf in a game started in Kanto)
+    gContestMons[gContestPlayerMonIndex].trainerGfxId = GetPlayerLook()->contestGfx[gSaveBlock2Ptr->playerGender == MALE ? MALE : FEMALE];
     gContestMons[gContestPlayerMonIndex].aiFlags = 0;
     gContestMons[gContestPlayerMonIndex].highestRank = 0;
     gContestMons[gContestPlayerMonIndex].species = GetMonData(&gPlayerParty[partyIndex], MON_DATA_SPECIES);

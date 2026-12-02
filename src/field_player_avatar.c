@@ -30,6 +30,7 @@
 #include "constants/moves.h"
 #include "constants/songs.h"
 #include "constants/trainer_types.h"
+#include "region.h" // PS-116: the player's look
 
 #define NUM_FORCED_MOVEMENTS 22 // PS-096: + the four spinner directions
 #define NUM_ACRO_BIKE_COLLISIONS 5
@@ -261,17 +262,8 @@ static const u16 sRivalAvatarGfxIds[][GENDER_COUNT] = // PS-100: u16 graphics id
     [PLAYER_AVATAR_STATE_WATERING]   = {OBJ_EVENT_GFX_BRENDAN_WATERING,         OBJ_EVENT_GFX_MAY_WATERING}
 };
 
-static const u16 sPlayerAvatarGfxIds[][GENDER_COUNT] =
-{
-    [PLAYER_AVATAR_STATE_NORMAL]     = {OBJ_EVENT_GFX_BRENDAN_NORMAL,     OBJ_EVENT_GFX_MAY_NORMAL},
-    [PLAYER_AVATAR_STATE_MACH_BIKE]  = {OBJ_EVENT_GFX_BRENDAN_MACH_BIKE,  OBJ_EVENT_GFX_MAY_MACH_BIKE},
-    [PLAYER_AVATAR_STATE_ACRO_BIKE]  = {OBJ_EVENT_GFX_BRENDAN_ACRO_BIKE,  OBJ_EVENT_GFX_MAY_ACRO_BIKE},
-    [PLAYER_AVATAR_STATE_SURFING]    = {OBJ_EVENT_GFX_BRENDAN_SURFING,    OBJ_EVENT_GFX_MAY_SURFING},
-    [PLAYER_AVATAR_STATE_UNDERWATER] = {OBJ_EVENT_GFX_BRENDAN_UNDERWATER, OBJ_EVENT_GFX_MAY_UNDERWATER},
-    [PLAYER_AVATAR_STATE_FIELD_MOVE] = {OBJ_EVENT_GFX_BRENDAN_FIELD_MOVE, OBJ_EVENT_GFX_MAY_FIELD_MOVE},
-    [PLAYER_AVATAR_STATE_FISHING]    = {OBJ_EVENT_GFX_BRENDAN_FISHING,    OBJ_EVENT_GFX_MAY_FISHING},
-    [PLAYER_AVATAR_STATE_WATERING]   = {OBJ_EVENT_GFX_BRENDAN_WATERING,   OBJ_EVENT_GFX_MAY_WATERING},
-};
+// PS-116: the player's graphics ids per state and gender are the region table's player look (struct RegionPlayerLook, src/region.c):
+// Brendan / May, or FireRed's Red / Leaf in a game started in Kanto. GetPlayerLook() picks it.
 
 static const u16 sFRLGAvatarGfxIds[GENDER_COUNT] =
 {
@@ -285,28 +277,14 @@ static const u16 sRSAvatarGfxIds[GENDER_COUNT] =
     [FEMALE] = OBJ_EVENT_GFX_LINK_RS_MAY
 };
 
-static const struct __attribute__((packed))
+// PS-116: the PLAYER_AVATAR_FLAG_* of the first five PLAYER_AVATAR_STATE_*, whose graphics ids (the player look's) tell the state
+static const u8 sPlayerAvatarStateFlags[] =
 {
-    u8 graphicsId;
-    u8 playerFlag;
-} sPlayerAvatarGfxToStateFlag[GENDER_COUNT][5] =
-{
-    [MALE] =
-    {
-        {OBJ_EVENT_GFX_BRENDAN_NORMAL,     PLAYER_AVATAR_FLAG_ON_FOOT},
-        {OBJ_EVENT_GFX_BRENDAN_MACH_BIKE,  PLAYER_AVATAR_FLAG_MACH_BIKE},
-        {OBJ_EVENT_GFX_BRENDAN_ACRO_BIKE,  PLAYER_AVATAR_FLAG_ACRO_BIKE},
-        {OBJ_EVENT_GFX_BRENDAN_SURFING,    PLAYER_AVATAR_FLAG_SURFING},
-        {OBJ_EVENT_GFX_BRENDAN_UNDERWATER, PLAYER_AVATAR_FLAG_UNDERWATER},
-    },
-    [FEMALE] =
-    {
-        {OBJ_EVENT_GFX_MAY_NORMAL,         PLAYER_AVATAR_FLAG_ON_FOOT},
-        {OBJ_EVENT_GFX_MAY_MACH_BIKE,      PLAYER_AVATAR_FLAG_MACH_BIKE},
-        {OBJ_EVENT_GFX_MAY_ACRO_BIKE,      PLAYER_AVATAR_FLAG_ACRO_BIKE},
-        {OBJ_EVENT_GFX_MAY_SURFING,        PLAYER_AVATAR_FLAG_SURFING},
-        {OBJ_EVENT_GFX_MAY_UNDERWATER,     PLAYER_AVATAR_FLAG_UNDERWATER},
-    }
+    [PLAYER_AVATAR_STATE_NORMAL]     = PLAYER_AVATAR_FLAG_ON_FOOT,
+    [PLAYER_AVATAR_STATE_MACH_BIKE]  = PLAYER_AVATAR_FLAG_MACH_BIKE,
+    [PLAYER_AVATAR_STATE_ACRO_BIKE]  = PLAYER_AVATAR_FLAG_ACRO_BIKE,
+    [PLAYER_AVATAR_STATE_SURFING]    = PLAYER_AVATAR_FLAG_SURFING,
+    [PLAYER_AVATAR_STATE_UNDERWATER] = PLAYER_AVATAR_FLAG_UNDERWATER,
 };
 
 static bool8 (*const sArrowWarpMetatileBehaviorChecks2[])(u8) =  //Duplicate of sArrowWarpMetatileBehaviorChecks
@@ -1384,7 +1362,7 @@ u16 GetRivalAvatarGraphicsIdByStateIdAndGender(u8 state, u8 gender)
 
 u16 GetPlayerAvatarGraphicsIdByStateIdAndGender(u8 state, u8 gender)
 {
-    return sPlayerAvatarGfxIds[state][gender];
+    return GetPlayerLookAvatarGfx(GetPlayerLook(), state, gender); // PS-116: the start region's look (Red / Leaf for Kanto)
 }
 
 u16 GetFRLGAvatarGraphicsIdByGender(u8 gender)
@@ -1422,6 +1400,14 @@ u8 unref_GetRivalAvatarGenderByGraphicsId(u16 gfxId)
 
 u8 GetPlayerAvatarGenderByGraphicsId(u16 gfxId)
 {
+    const struct RegionPlayerLook *look = GetPlayerLook(); // PS-116: Leaf's sprites are female too
+    u8 state;
+
+    for (state = 0; state < PLAYER_AVATAR_STATE_COUNT; state++)
+    {
+        if (GetPlayerLookAvatarGfx(look, state, FEMALE) == gfxId && GetPlayerLookAvatarGfx(look, state, MALE) != gfxId)
+            return FEMALE;
+    }
     switch (gfxId)
     {
     case OBJ_EVENT_GFX_MAY_NORMAL:
@@ -1491,12 +1477,18 @@ void SetPlayerAvatarStateMask(u8 flags)
 
 static u8 GetPlayerAvatarStateTransitionByGraphicsId(u16 graphicsId, u8 gender)
 {
-    u8 i;
+    // PS-116: the player look's sprites; then Emerald's, so a game saved as Brendan / May (before PS-116, a game started in
+    // Kanto) comes back in the same state (surfing, biking) and the transition puts on the look's sprite
+    const struct RegionPlayerLook *looks[] = {GetPlayerLook(), GetRegionPlayerLook(REGION_HOENN)};
+    u8 i, j;
 
-    for (i = 0; i < ARRAY_COUNT(sPlayerAvatarGfxToStateFlag[0]); i++)
+    for (j = 0; j < ARRAY_COUNT(looks); j++)
     {
-        if (sPlayerAvatarGfxToStateFlag[gender][i].graphicsId == graphicsId)
-            return sPlayerAvatarGfxToStateFlag[gender][i].playerFlag;
+        for (i = 0; i < ARRAY_COUNT(sPlayerAvatarStateFlags); i++)
+        {
+            if (GetPlayerLookAvatarGfx(looks[j], i, gender) == graphicsId)
+                return sPlayerAvatarStateFlags[i];
+        }
     }
     return PLAYER_AVATAR_FLAG_ON_FOOT;
 }
@@ -1506,10 +1498,10 @@ u16 GetPlayerAvatarGraphicsIdByCurrentState(void)
     u8 i;
     u8 flags = gPlayerAvatar.flags;
 
-    for (i = 0; i < ARRAY_COUNT(sPlayerAvatarGfxToStateFlag[0]); i++)
+    for (i = 0; i < ARRAY_COUNT(sPlayerAvatarStateFlags); i++)
     {
-        if (sPlayerAvatarGfxToStateFlag[gPlayerAvatar.gender][i].playerFlag & flags)
-            return sPlayerAvatarGfxToStateFlag[gPlayerAvatar.gender][i].graphicsId;
+        if (sPlayerAvatarStateFlags[i] & flags)
+            return GetPlayerAvatarGraphicsIdByStateIdAndGender(i, gPlayerAvatar.gender); // PS-116: the player look's
     }
     return 0;
 }

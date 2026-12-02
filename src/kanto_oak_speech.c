@@ -32,6 +32,7 @@
 #include "pokeball.h"
 #include "pokemon.h"
 #include "random.h"
+#include "region.h" // PS-116: the player's look (Red / Leaf)
 #include "scanline_effect.h"
 #include "sound.h"
 #include "sprite.h"
@@ -1750,7 +1751,8 @@ static void LoadTrainerPic(u8 taskId, u8 whichPic)
     case FEMALE_PLAYER_PIC:
         if (sOakSpeechResources->playerSpriteId == SPRITE_NONE)
         {
-            spriteId = CreateTrainerSprite(FacilityClassToPicIndex(whichPic == MALE_PLAYER_PIC ? FACILITY_CLASS_BRENDAN : FACILITY_CLASS_MAY),
+            // PS-116: the start region's player look (FireRed's Red / Leaf; was Emerald's Brendan / May)
+            spriteId = CreateTrainerSprite(GetPlayerLookFrontPic(GetPlayerLook(), whichPic == MALE_PLAYER_PIC ? MALE : FEMALE),
                                            PLAYER_SPRITE_X, PLAYER_SPRITE_Y, 0, &gDecompressionBuffer[0]);
             gSprites[spriteId].callback = SpriteCallbackDummy;
             gSprites[spriteId].oam.priority = 1;

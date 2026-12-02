@@ -22,6 +22,7 @@
 #include "constants/rgb.h"
 #include "constants/songs.h"
 #include "constants/weather.h"
+#include "region.h" // PS-116: the player's look
 
 #define GOING_DOWN gSpecialVar_0x8004
 
@@ -786,9 +787,9 @@ static void CreateCableCarSprites(void)
     u8 spriteId;
     u8 i;
 
-    u8 playerGraphicsIds[2] = {
-        [MALE]   = OBJ_EVENT_GFX_RIVAL_BRENDAN_NORMAL,
-        [FEMALE] = OBJ_EVENT_GFX_RIVAL_MAY_NORMAL
+    u16 playerGraphicsIds[GENDER_COUNT] = { // PS-116: the player's look (Red / Leaf in a game started in Kanto)
+        [MALE]   = GetPlayerLookNpcGfx(GetPlayerLook(), MALE),
+        [FEMALE] = GetPlayerLookNpcGfx(GetPlayerLook(), FEMALE)
     };
     u16 rval = Random();
     u8 hikerGraphicsIds[4] = {

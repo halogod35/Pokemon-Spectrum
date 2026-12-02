@@ -50,6 +50,22 @@ struct RegionGhostMaps
     u16 unveilItem;   // ITEM_* that identifies the ghosts (Kanto: the SILPH SCOPE)
 };
 
+// PS-116: how the player looks in a game STARTED in a region (RegionInfo.playerLook; GetPlayerLook() picks the one of
+// gSaveBlock2Ptr->startRegion, in every region, for the whole game). Every place that shows the player asks for it.
+// Arrays are indexed by gender (MALE / FEMALE).
+struct RegionPlayerLook
+{
+    u16 avatarGfx[PLAYER_AVATAR_STATE_COUNT][GENDER_COUNT]; // OBJ_EVENT_GFX_* of the player's object in each PLAYER_AVATAR_STATE_*
+    u16 npcGfx[GENDER_COUNT];        // the player drawn with an NPC palette (cable car, naming screen, interview screen)
+    u16 decoratingGfx[GENDER_COUNT]; // the secret base decoration cursor
+    u8 contestGfx[GENDER_COUNT];     // the contest hall's contestant sprite (struct ContestPokemon.trainerGfxId is a u8)
+    u8 backPic[GENDER_COUNT];        // TRAINER_BACK_PIC_* in battle (with its ball throw animation)
+    u8 facilityClass[GENDER_COUNT];  // FACILITY_CLASS_* whose front picture shows the player (trainer card, Hall of Fame, intro, ...)
+    const u8 *mapIconGfx[GENDER_COUNT]; // 16x16 4bpp head on the Fly / PokéNav map and its palette; NULL: Emerald's Brendan / May
+    const u16 *mapIconPal[GENDER_COUNT];
+    u8 mpAvatarStyle;                // MP_AVATAR_STYLE_* other players draw this player with (summary, LinkPlayer.lp_field_2)
+};
+
 struct RegionInfo
 {
     const u8 *name;                                // Fly map, wall map, trainer card, met location. Up to 10 characters fit the Fly window.
@@ -83,6 +99,7 @@ struct RegionInfo
     const struct RegionalDexInfo *regionalDex;      // PS-109: the regional Pokédex of a game STARTED here (until the National Pokédex): Hoenn gRegionalDex_Hoenn, Kanto gRegionalDex_Kanto (pokedex.h); NULL: Hoenn's
     const struct RegionBattleMusic *battleMusic;   // PS-106 round 2: this region's battle / victory / trainer encounter music; NULL: Emerald's (Hoenn)
     const struct RegionGhostMaps *ghostMaps;       // PS-114: haunted maps and the item that unveils their ghosts; NULL: none (Hoenn)
+    const struct RegionPlayerLook *playerLook;     // PS-116: the player of a game STARTED here (Kanto: FireRed's Red / Leaf); NULL: Emerald's Brendan / May
 };
 
 // PS-100: NPC object palette sets (slots PALSLOT_NPC_1..4 and their reflections), see InitObjectEventPalettes()
@@ -109,6 +126,22 @@ u16 GetRegionTrainerEncounterMusic(u8 encounterMusicId);
 // PS-114: ghost battles (struct RegionGhostMaps)
 bool8 IsHauntedMapWithoutUnveilItem(u8 mapGroup, u8 mapNum);
 bool8 PlayerHasGhostUnveilItem(u8 region);
+
+// PS-116: the player's look (struct RegionPlayerLook). GetPlayerLook() is the local player's: the start region's look.
+// The others are for players whose start region / multiplayer avatar style is known (trainer cards, link battles, remote
+// avatars). None returns NULL: an unknown region or style is Emerald's look. The getters clamp the gender and state.
+struct LinkPlayer;
+#define LINK_PLAYER_LOOK_STAMP 0x8000 // Emerald's LinkPlayer.lp_field_2; the low byte carries the MP_AVATAR_STYLE_* (GetLinkPlayerLookStamp)
+const struct RegionPlayerLook *GetPlayerLook(void);
+const struct RegionPlayerLook *GetRegionPlayerLook(u8 region);
+const struct RegionPlayerLook *GetPlayerLookByAvatarStyle(u8 mpAvatarStyle);
+const struct RegionPlayerLook *GetLinkPlayerLook(const struct LinkPlayer *linkPlayer);
+u16 GetPlayerLookAvatarGfx(const struct RegionPlayerLook *look, u8 state, u8 gender);
+u16 GetPlayerLookNpcGfx(const struct RegionPlayerLook *look, u8 gender);
+u16 GetPlayerLookBackPic(const struct RegionPlayerLook *look, u8 gender);
+u16 GetPlayerLookFacilityClass(const struct RegionPlayerLook *look, u8 gender);
+u16 GetPlayerLookFrontPic(const struct RegionPlayerLook *look, u8 gender);
+u16 GetLinkPlayerLookStamp(void);
 
 // Met locations (u8 in Pokémon and TV data)
 metloc_u8_t GetMetLocationForMapSec(mapsec_t mapSecId);

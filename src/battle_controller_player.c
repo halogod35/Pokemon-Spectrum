@@ -22,6 +22,7 @@
 #include "pokemon.h"
 #include "random.h"
 #include "recorded_battle.h"
+#include "region.h" // PS-116: the player's look
 #include "reshow_battle_screen.h"
 #include "sound.h"
 #include "string_util.h"
@@ -2393,12 +2394,13 @@ static void PlayerHandleDrawTrainerPic(void)
         }
         else
         {
-            trainerPicId = gLinkPlayers[GetMultiplayerId()].gender + TRAINER_BACK_PIC_BRENDAN;
+            // PS-116: an Emerald link player's look (Red / Leaf for a game started in Kanto: LinkPlayer.lp_field_2)
+            trainerPicId = GetPlayerLookBackPic(GetLinkPlayerLook(&gLinkPlayers[GetMultiplayerId()]), gLinkPlayers[GetMultiplayerId()].gender);
         }
     }
     else
     {
-        trainerPicId = gSaveBlock2Ptr->playerGender;
+        trainerPicId = GetPlayerLookBackPic(GetPlayerLook(), gSaveBlock2Ptr->playerGender); // PS-116: Red / Leaf in a game started in Kanto
     }
     if (IsPokedudeBattle()) // PS-107: the POKé DUDE's back picture (pokefirered TRAINER_BACK_PIC_POKEDUDE)
         trainerPicId = TRAINER_BACK_PIC_KANTO_POKEDUDE;
@@ -2430,7 +2432,7 @@ static void PlayerHandleDrawTrainerPic(void)
     // Use front pic table for any tag battles unless your partner is Steven.
     if (gBattleTypeFlags & BATTLE_TYPE_INGAME_PARTNER && gPartnerTrainerId != TRAINER_STEVEN_PARTNER)
     {
-        trainerPicId = PlayerGenderToFrontTrainerPicId(gSaveBlock2Ptr->playerGender);
+        trainerPicId = GetPlayerLookFrontPic(GetPlayerLook(), gSaveBlock2Ptr->playerGender); // PS-116: the player's look
         DecompressTrainerFrontPic(trainerPicId, gActiveBattler);
         SetMultiuseSpriteTemplateToTrainerFront(trainerPicId, GetBattlerPosition(gActiveBattler));
         gBattlerSpriteIds[gActiveBattler] = CreateSprite(&gMultiuseSpriteTemplate, xPos, yPos, GetBattlerSpriteSubpriority(gActiveBattler));
@@ -2477,12 +2479,13 @@ static void PlayerHandleTrainerSlide(void)
         }
         else
         {
-            trainerPicId = gLinkPlayers[GetMultiplayerId()].gender + TRAINER_BACK_PIC_BRENDAN;
+            // PS-116: an Emerald link player's look (Red / Leaf for a game started in Kanto: LinkPlayer.lp_field_2)
+            trainerPicId = GetPlayerLookBackPic(GetLinkPlayerLook(&gLinkPlayers[GetMultiplayerId()]), gLinkPlayers[GetMultiplayerId()].gender);
         }
     }
     else
     {
-        trainerPicId = gSaveBlock2Ptr->playerGender + TRAINER_BACK_PIC_BRENDAN;
+        trainerPicId = GetPlayerLookBackPic(GetPlayerLook(), gSaveBlock2Ptr->playerGender); // PS-116: Red / Leaf in a game started in Kanto
     }
     if (IsPokedudeBattle()) // PS-107: the POKé DUDE's back picture
         trainerPicId = TRAINER_BACK_PIC_KANTO_POKEDUDE;
@@ -3051,7 +3054,7 @@ static void PlayerHandleIntroTrainerBallThrow(void)
     StartSpriteAnim(&gSprites[gBattlerSpriteIds[gActiveBattler]], 1);
 
     paletteNum = AllocSpritePalette(0xD6F8);
-    LoadCompressedPalette(gTrainerBackPicPaletteTable[IsPokedudeBattle() ? TRAINER_BACK_PIC_KANTO_POKEDUDE : gSaveBlock2Ptr->playerGender].data, OBJ_PLTT_ID(paletteNum), PLTT_SIZE_4BPP); // PS-107: the POKé DUDE's palette
+    LoadCompressedPalette(gTrainerBackPicPaletteTable[IsPokedudeBattle() ? TRAINER_BACK_PIC_KANTO_POKEDUDE : GetPlayerLookBackPic(GetPlayerLook(), gSaveBlock2Ptr->playerGender)].data, OBJ_PLTT_ID(paletteNum), PLTT_SIZE_4BPP); // PS-107: the POKé DUDE's palette; PS-116: the player look's
     gSprites[gBattlerSpriteIds[gActiveBattler]].oam.paletteNum = paletteNum;
 
     taskId = CreateTask(Task_StartSendOutAnim, 5);
