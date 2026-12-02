@@ -51,6 +51,7 @@
 #include "window.h"
 #include "constants/abilities.h"
 #include "constants/battle_move_effects.h"
+#include "constants/battle_setup.h" // PS-112: TRAINER_BATTLE_EARLY_RIVAL
 #include "constants/battle_string_ids.h"
 #include "constants/hold_effects.h"
 #include "constants/items.h"
@@ -5079,6 +5080,20 @@ static void HandleEndTurn_BattleLost(void)
     }
     else
     {
+        // PS-112: an FRLG early rival battle shows the rival's victory text; 1 = no white out text (the script goes on),
+        // 2 = white out text (pokefirered HandleEndTurn_BattleLost)
+        if ((gBattleTypeFlags & BATTLE_TYPE_TRAINER) && GetTrainerBattleMode() == TRAINER_BATTLE_EARLY_RIVAL)
+        {
+            if (GetRivalBattleFlags() & RIVAL_BATTLE_HEAL_AFTER)
+                gBattleCommunication[MULTISTRING_CHOOSER] = 1;
+            else
+                gBattleCommunication[MULTISTRING_CHOOSER] = 2;
+            gBattlerAttacker = GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT);
+        }
+        else
+        {
+            gBattleCommunication[MULTISTRING_CHOOSER] = 0;
+        }
         gBattlescriptCurrInstr = BattleScript_LocalBattleLost;
     }
 

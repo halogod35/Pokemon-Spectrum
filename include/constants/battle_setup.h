@@ -14,8 +14,10 @@
 #define TRAINER_BATTLE_SET_TRAINER_A                    10
 #define TRAINER_BATTLE_SET_TRAINER_B                    11
 #define TRAINER_BATTLE_HILL                             12
+#define TRAINER_BATTLE_EARLY_RIVAL                      13 // PS-112: pokefirered's TRAINER_BATTLE_EARLY_RIVAL (trainerbattle_earlyrival)
 
-// PS-100: pokefirered's rival battle flags (trainerbattle_earlyrival, a shim in asm/macros/event.inc that ignores them)
+// PS-100/PS-112: pokefirered's rival battle flags for TRAINER_BATTLE_EARLY_RIVAL. HEAL_AFTER: losing heals the party and
+// the script goes on (no white out). TUTORIAL also turns on FRLG's Oak battle tutorial, which this port does not have.
 #define RIVAL_BATTLE_HEAL_AFTER                         1
 #define RIVAL_BATTLE_TUTORIAL                           3
 

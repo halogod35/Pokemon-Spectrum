@@ -282,7 +282,7 @@ not load); the event import copies it like any other.
 FRLG-only script macros have shims in `asm/macros/event.inc` (`// PS-100`): `famechecker` and
 `goto_if_questlog` are no-ops; `set_gym_trainers`, `giveitem_msg`, `msgreceiveditem` and
 `putitemaway` call the imported `KantoEventScript_SetGymTrainers` / `KantoStd_ReceivedItem` /
-`KantoStd_PutItemAway`; `trainerbattle_earlyrival` is a plain no-intro battle (losing blacks out as
+`KantoStd_PutItemAway`; `trainerbattle_earlyrival` is TRAINER_BATTLE_EARLY_RIVAL (PS-112; was: a plain no-intro battle, losing blacks out as
 usual; the rival controller is PS-102/PS-103 work). A pokefirered special that is followed by `waitstate`
 (`StartOldManTutorialBattle`) takes a `stubwait:` row (PS-104, BUG-025): `KantoStub_Resume` re-enables the script on the
 next frame instead of leaving the waitstate hanging; the run rejects a plain `stub:` directly before a `waitstate`. The rival's trainer entries carry an empty name (PS-104, BUG-024,

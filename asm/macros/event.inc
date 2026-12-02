@@ -778,6 +778,9 @@
 	.elseif \type == TRAINER_BATTLE_HILL
 		ptrvalue \pointer1 /* text*/
 		ptrvalue \pointer2 /* text*/
+	.elseif \type == TRAINER_BATTLE_EARLY_RIVAL /* PS-112: local_id carries the RIVAL_BATTLE_* flags */
+		ptrvalue \pointer1 /* defeat text*/
+		ptrvalue \pointer2 /* victory text*/
 	.endif
 	.endm
 
@@ -2042,11 +2045,11 @@
 	call KantoStd_PutItemAway
 	.endm
 
-	/* FRLG trainerbattle_earlyrival trainer, flags, defeat_text, victory_text: the rival battles the player can lose
-	   without blacking out (TRAINER_BATTLE_EARLY_RIVAL). Here: a plain battle without intro text; losing blacks out
-	   as any battle does (the rival controller is PS-102/PS-103 work). flags and victory_text are ignored. */
+	/* FRLG trainerbattle_earlyrival trainer, flags, defeat_text, victory_text: a rival battle without intro text
+	   (TRAINER_BATTLE_EARLY_RIVAL, PS-112). If the player loses, the rival says victory_text; with RIVAL_BATTLE_HEAL_AFTER
+	   in flags the party is healed and the script goes on (Oak's lab), without it the player whites out (Route 22). */
 	.macro trainerbattle_earlyrival trainer:req, flags:req, defeat_text:req, victory_text:req
-	trainerbattle TRAINER_BATTLE_SINGLE_NO_INTRO_TEXT, \trainer, 0, \defeat_text
+	trainerbattle TRAINER_BATTLE_EARLY_RIVAL, \trainer, \flags, \defeat_text, \victory_text
 	.endm
 
 	/* FRLG names of Emerald's checkmodernfatefulencounter / setmodernfatefulencounter */

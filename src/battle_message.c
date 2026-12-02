@@ -22,6 +22,7 @@
 #include "window.h"
 #include "constants/abilities.h" // MP: PS-047 (ABILITIES_COUNT)
 #include "constants/battle_dome.h"
+#include "constants/battle_setup.h" // PS-112: TRAINER_BATTLE_EARLY_RIVAL
 #include "constants/battle_string_ids.h"
 #include "constants/frontier_util.h"
 #include "constants/items.h"
@@ -2639,6 +2640,12 @@ u32 BattleStringExpandPlaceholders(const u8 *src, u8 *dst)
                 else if (gBattleTypeFlags & BATTLE_TYPE_TRAINER_HILL)
                 {
                     CopyTrainerHillTrainerText(TRAINER_HILL_TEXT_PLAYER_LOST, gTrainerBattleOpponent_A);
+                    toCpy = gStringVar4;
+                }
+                else if (GetTrainerBattleMode() == TRAINER_BATTLE_EARLY_RIVAL)
+                {
+                    // PS-112: the FRLG rival's victory text (it uses {RIVAL})
+                    StringExpandPlaceholders(gStringVar4, GetTrainerWonSpeech());
                     toCpy = gStringVar4;
                 }
                 break;

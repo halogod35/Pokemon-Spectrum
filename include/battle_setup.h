@@ -39,6 +39,7 @@ void SetUpTwoTrainersBattle(void);
 bool32 GetTrainerFlagFromScriptPointer(const u8 *data);
 void SetTrainerFacingDirection(void);
 u16 GetTrainerBattleMode(void);
+u16 GetRivalBattleFlags(void); // PS-112
 bool16 GetTrainerFlag(void);
 bool8 HasTrainerBeenFought(u16 trainerId);
 void SetTrainerFlag(u16 trainerId);

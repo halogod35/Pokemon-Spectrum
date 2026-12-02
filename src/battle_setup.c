@@ -101,6 +101,7 @@ EWRAM_DATA u16 gTrainerBattleOpponent_A = 0;
 EWRAM_DATA u16 gTrainerBattleOpponent_B = 0;
 EWRAM_DATA u16 gPartnerTrainerId = 0;
 EWRAM_DATA static u16 sTrainerObjectEventLocalId = 0;
+EWRAM_DATA static u16 sRivalBattleFlags = 0; // PS-112: RIVAL_BATTLE_* of a TRAINER_BATTLE_EARLY_RIVAL battle
 EWRAM_DATA static u8 *sTrainerAIntroSpeech = NULL;
 EWRAM_DATA static u8 *sTrainerBIntroSpeech = NULL;
 EWRAM_DATA static u8 *sTrainerADefeatSpeech = NULL;
@@ -210,6 +211,21 @@ static const struct TrainerBattleParameter sOrdinaryNoIntroBattleParams[] =
     {&sTrainerAIntroSpeech,         TRAINER_PARAM_CLEAR_VAL_POINTER},
     {&sTrainerADefeatSpeech,        TRAINER_PARAM_LOAD_VAL_POINTER},
     {&sTrainerVictorySpeech,        TRAINER_PARAM_CLEAR_VAL_POINTER},
+    {&sTrainerCannotBattleSpeech,   TRAINER_PARAM_CLEAR_VAL_POINTER},
+    {&sTrainerABattleScriptRetAddr, TRAINER_PARAM_CLEAR_VAL_POINTER},
+    {&sTrainerBattleEndScript,      TRAINER_PARAM_LOAD_SCRIPT_RET_ADDR},
+};
+
+// PS-112: pokefirered's early rival battle: no intro text, the local id slot carries the RIVAL_BATTLE_* flags, and the
+// rival's victory text is shown if the player loses
+static const struct TrainerBattleParameter sEarlyRivalBattleParams[] =
+{
+    {&sTrainerBattleMode,           TRAINER_PARAM_LOAD_VAL_8BIT},
+    {&gTrainerBattleOpponent_A,     TRAINER_PARAM_LOAD_VAL_16BIT},
+    {&sRivalBattleFlags,            TRAINER_PARAM_LOAD_VAL_16BIT},
+    {&sTrainerAIntroSpeech,         TRAINER_PARAM_CLEAR_VAL_POINTER},
+    {&sTrainerADefeatSpeech,        TRAINER_PARAM_LOAD_VAL_POINTER},
+    {&sTrainerVictorySpeech,        TRAINER_PARAM_LOAD_VAL_POINTER},
     {&sTrainerCannotBattleSpeech,   TRAINER_PARAM_CLEAR_VAL_POINTER},
     {&sTrainerABattleScriptRetAddr, TRAINER_PARAM_CLEAR_VAL_POINTER},
     {&sTrainerBattleEndScript,      TRAINER_PARAM_LOAD_SCRIPT_RET_ADDR},
@@ -1083,6 +1099,7 @@ static void InitTrainerBattleVariables(void)
         sTrainerBBattleScriptRetAddr = NULL;
     }
     sTrainerObjectEventLocalId = 0;
+    sRivalBattleFlags = 0; // PS-112
     sTrainerVictorySpeech = NULL;
     sTrainerCannotBattleSpeech = NULL;
     sTrainerBattleEndScript = NULL;
@@ -1188,6 +1205,9 @@ const u8 *BattleSetup_ConfigureTrainerBattle(const u8 *data)
     {
     case TRAINER_BATTLE_SINGLE_NO_INTRO_TEXT:
         TrainerBattleLoadArgs(sOrdinaryNoIntroBattleParams, data);
+        return EventScript_DoNoIntroTrainerBattle;
+    case TRAINER_BATTLE_EARLY_RIVAL: // PS-112
+        TrainerBattleLoadArgs(sEarlyRivalBattleParams, data);
         return EventScript_DoNoIntroTrainerBattle;
     case TRAINER_BATTLE_DOUBLE:
         TrainerBattleLoadArgs(sDoubleBattleParams, data);
@@ -1311,6 +1331,14 @@ u16 GetTrainerBattleMode(void)
     return sTrainerBattleMode;
 }
 
+// PS-112: the RIVAL_BATTLE_* flags of the current TRAINER_BATTLE_EARLY_RIVAL battle (0 for any other battle)
+u16 GetRivalBattleFlags(void)
+{
+    if (sTrainerBattleMode != TRAINER_BATTLE_EARLY_RIVAL)
+        return 0;
+    return sRivalBattleFlags;
+}
+
 bool16 GetTrainerFlag(void)
 {
     if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE)
@@ -1411,7 +1439,15 @@ static void CB2_EndTrainerBattle(void)
     }
     else if (IsPlayerDefeated(gBattleOutcome) == TRUE)
     {
-        if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || InTrainerHillChallenge())
+        if (GetRivalBattleFlags() & RIVAL_BATTLE_HEAL_AFTER)
+        {
+            // PS-112: FRLG's first rival battle in Oak's lab can be lost: heal the party and go on with the script
+            // (the rival leaves as if beaten), no white out and no money lost
+            HealPlayerParty();
+            SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
+            SetBattledTrainersFlags();
+        }
+        else if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || InTrainerHillChallenge())
             SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
         else
             SetMainCallback2(CB2_WhiteOut);
@@ -1424,6 +1460,14 @@ static void CB2_EndTrainerBattle(void)
             RegisterTrainerInMatchCall();
             SetBattledTrainersFlags();
         }
+    }
+
+    // PS-112: the early rival mode lives for its own battle only, so a later trainer battle that does not go through
+    // BattleSetup_ConfigureTrainerBattle never takes the rival's loss path
+    if (sTrainerBattleMode == TRAINER_BATTLE_EARLY_RIVAL)
+    {
+        sTrainerBattleMode = TRAINER_BATTLE_SINGLE;
+        sRivalBattleFlags = 0;
     }
 }
 
