@@ -8,6 +8,7 @@ const struct MonCoords gTrainerBackPicCoords[] =
     [TRAINER_BACK_PIC_RUBY_SAPPHIRE_MAY] = {.size = 8, .y_offset = 4},
     [TRAINER_BACK_PIC_WALLY] = {.size = 8, .y_offset = 4},
     [TRAINER_BACK_PIC_STEVEN] = {.size = 8, .y_offset = 4},
+    [TRAINER_BACK_PIC_KANTO_OLD_MAN] = {.size = 8, .y_offset = 4}, // PS-107: pokefirered's TRAINER_BACK_PIC_OLD_MAN
 };
 
 // this table goes functionally unused, since none of these pics are compressed
@@ -55,6 +56,11 @@ const struct CompressedSpriteSheet gTrainerBackPicTable[] =
         .size = TRAINER_PIC_SIZE * ARRAY_COUNT(gTrainerBackPicTable_Steven),
         .tag = TRAINER_BACK_PIC_STEVEN,
     },
+    [TRAINER_BACK_PIC_KANTO_OLD_MAN] = { // PS-107: the old man's catch demo
+        .data = (const u32 *)gTrainerBackPic_KantoOldMan,
+        .size = TRAINER_PIC_SIZE * 4,
+        .tag = TRAINER_BACK_PIC_KANTO_OLD_MAN,
+    },
 };
 
 #define TRAINER_BACK_PAL(trainerPic, pal) [TRAINER_BACK_PIC_##trainerPic] = {pal, TRAINER_BACK_PIC_##trainerPic}
@@ -69,4 +75,5 @@ const struct CompressedSpritePalette gTrainerBackPicPaletteTable[] =
     TRAINER_BACK_PAL(RUBY_SAPPHIRE_MAY, gTrainerPalette_RubySapphireMay),
     TRAINER_BACK_PAL(WALLY, gTrainerPalette_Wally),
     TRAINER_BACK_PAL(STEVEN, gTrainerPalette_Steven),
+    TRAINER_BACK_PAL(KANTO_OLD_MAN, gTrainerBackPicPalette_KantoOldMan), // PS-107: the old man's catch demo
 };

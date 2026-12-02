@@ -586,3 +586,8 @@ gSpecials::
 	def_special KantoIsThereMonInRoute5Daycare
 	def_special KantoGetNumLevelsGainedForRoute5DaycareMon
 	def_special KantoTakePokemonFromRoute5Daycare
+	@ PS-107: the cutscenes the import had stubbed (tools/kanto_import/specials.tsv)
+	def_special KantoStartOldManTutorialBattle @ src/battle_setup.c: the Viridian old man's catch demo
+	def_special KantoOpenMuseumFossilPic
+	def_special KantoCloseMuseumFossilPic
+	def_special KantoDoSSAnneDepartureCutscene

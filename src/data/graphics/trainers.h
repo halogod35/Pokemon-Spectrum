@@ -285,6 +285,9 @@ const u8 gTrainerBackPic_RubySapphireBrendan[] = INCGFX_U8("graphics/trainers/ba
 const u8 gTrainerBackPic_RubySapphireMay[] = INCGFX_U8("graphics/trainers/back_pics/may_rs.png", ".4bpp");
 const u8 gTrainerBackPic_Wally[] = INCGFX_U8("graphics/trainers/back_pics/wally.png", ".4bpp");
 const u8 gTrainerBackPic_Steven[] = INCGFX_U8("graphics/trainers/back_pics/steven.png", ".4bpp");
+// PS-107: pokefirered's old man back picture and palette, copied by tools/kanto_import (--events) for his catch demo
+const u8 gTrainerBackPic_KantoOldMan[] = INCGFX_U8("graphics/kanto_field_specials/old_man_back_pic.png", ".4bpp");
+const u32 gTrainerBackPicPalette_KantoOldMan[] = INCGFX_U32("graphics/kanto_field_specials/old_man_back_pic.pal", ".gbapal.lz");
 
 const u32 gTrainerBackPicPalette_Red[] = INCGFX_U32("graphics/trainers/back_pics/red.png", ".gbapal.lz");
 const u32 gTrainerBackPicPalette_Leaf[] = INCGFX_U32("graphics/trainers/back_pics/leaf.png", ".gbapal.lz");

@@ -462,6 +462,7 @@ const u8 *const gPokeblockWasTooXStringTable[FLAVOR_COUNT] =
 
 static const u8 sText_PlayerUsedItem[] = _("{B_PLAYER_NAME} used\n{B_LAST_ITEM}!");
 static const u8 sText_WallyUsedItem[] = _("WALLY used\n{B_LAST_ITEM}!");
+static const u8 sText_KantoOldManUsedItem[] = _("The old man used\n{B_LAST_ITEM}!"); // PS-107: pokefirered's sText_OldManUsedItem
 static const u8 sText_Trainer1UsedItem[] = _("{B_TRAINER1_CLASS} {B_TRAINER1_NAME}\nused {B_LAST_ITEM}!");
 static const u8 sText_TrainerBlockedBall[] = _("The TRAINER blocked the BALL!");
 static const u8 sText_DontBeAThief[] = _("Don't be a thief!");
@@ -1273,6 +1274,7 @@ const u8 gText_EllipsisQuestionMark[] = _("……?\p");
 const u8 gText_WhatWillPkmnDo[] = _("What will\n{B_ACTIVE_NAME_WITH_PREFIX} do?");
 const u8 gText_WhatWillPkmnDo2[] = _("What will\n{B_PLAYER_NAME} do?");
 const u8 gText_WhatWillWallyDo[] = _("What will\nWALLY do?");
+const u8 gText_WhatWillOldManDo[] = _("What will the\nold man do?"); // PS-107: pokefirered's, the old man's catch demo
 const u8 gText_LinkStandby[] = _("{PAUSE 16}Link standby…");
 const u8 gText_BattleMenu[] = _("FIGHT{CLEAR_TO 56}BAG\nPOKéMON{CLEAR_TO 56}RUN");
 const u8 gText_SafariZoneMenu[] = _("BALL{CLEAR_TO 56}{POKEBLOCK}\nGO NEAR{CLEAR_TO 56}RUN");
@@ -2238,6 +2240,12 @@ void BufferStringBattle(u16 stringID)
                 }
             }
         }
+        break;
+    case STRINGID_WALLYUSEDITEM: // PS-107: in the Viridian old man's catch demo the old man throws the ball (pokefirered STRINGID_OLDMANUSEDITEM)
+        if (IsOldManTutorialBattle())
+            stringPtr = sText_KantoOldManUsedItem;
+        else
+            stringPtr = gBattleStringsTable[stringID - BATTLESTRINGS_TABLE_START];
         break;
     default: // load a string from the table
         if (stringID >= BATTLESTRINGS_COUNT)

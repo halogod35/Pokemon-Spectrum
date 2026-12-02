@@ -26,6 +26,7 @@
 #include "util.h"
 #include "window.h"
 #include "constants/battle_anim.h"
+#include "constants/battle_string_ids.h" // PS-107: STRINGID_INTROSENDOUT
 #include "constants/items.h"
 #include "constants/moves.h"
 #include "constants/songs.h"
@@ -185,12 +186,25 @@ static void WallyBufferRunCommand(void)
     }
 }
 
+// PS-107: the tutorial's back picture: Wally's, or the Viridian old man's in his catch demo (IsOldManTutorialBattle)
+static u8 GetTutorialBackPic(void)
+{
+    if (IsOldManTutorialBattle())
+        return TRAINER_BACK_PIC_KANTO_OLD_MAN;
+    return TRAINER_BACK_PIC_WALLY;
+}
+
 static void WallyHandleActions(void)
 {
     switch (gBattleStruct->wallyBattleState)
     {
     case 0:
         gBattleStruct->wallyWaitFrames = B_WAIT_TIME_LONG;
+        if (IsOldManTutorialBattle()) // PS-107: pokefirered's SimulateInputChooseAction: no move, the cursor goes to BAG and the bag opens
+        {
+            gBattleStruct->wallyBattleState = 4;
+            break;
+        }
         gBattleStruct->wallyBattleState++;
     case 1:
         if (--gBattleStruct->wallyWaitFrames == 0)
@@ -1034,11 +1048,13 @@ static void WallyHandleReturnMonToBall(void)
 
 static void WallyHandleDrawTrainerPic(void)
 {
-    DecompressTrainerBackPic(TRAINER_BACK_PIC_WALLY, gActiveBattler);
-    SetMultiuseSpriteTemplateToTrainerBack(TRAINER_BACK_PIC_WALLY, GetBattlerPosition(gActiveBattler));
+    u8 backPic = GetTutorialBackPic(); // PS-107: was TRAINER_BACK_PIC_WALLY
+
+    DecompressTrainerBackPic(backPic, gActiveBattler);
+    SetMultiuseSpriteTemplateToTrainerBack(backPic, GetBattlerPosition(gActiveBattler));
     gBattlerSpriteIds[gActiveBattler] = CreateSprite(&gMultiuseSpriteTemplate,
                                                80,
-                                               80 + 4 * (8 - gTrainerBackPicCoords[TRAINER_BACK_PIC_WALLY].size),
+                                               80 + 4 * (8 - gTrainerBackPicCoords[backPic].size),
                                                30);
     gSprites[gBattlerSpriteIds[gActiveBattler]].oam.paletteNum = gActiveBattler;
     gSprites[gBattlerSpriteIds[gActiveBattler]].x2 = DISPLAY_WIDTH;
@@ -1049,11 +1065,13 @@ static void WallyHandleDrawTrainerPic(void)
 
 static void WallyHandleTrainerSlide(void)
 {
-    DecompressTrainerBackPic(TRAINER_BACK_PIC_WALLY, gActiveBattler);
-    SetMultiuseSpriteTemplateToTrainerBack(TRAINER_BACK_PIC_WALLY, GetBattlerPosition(gActiveBattler));
+    u8 backPic = GetTutorialBackPic(); // PS-107: was TRAINER_BACK_PIC_WALLY
+
+    DecompressTrainerBackPic(backPic, gActiveBattler);
+    SetMultiuseSpriteTemplateToTrainerBack(backPic, GetBattlerPosition(gActiveBattler));
     gBattlerSpriteIds[gActiveBattler] = CreateSprite(&gMultiuseSpriteTemplate,
                                                80,
-                                               80 + 4 * (8 - gTrainerBackPicCoords[TRAINER_BACK_PIC_WALLY].size),
+                                               80 + 4 * (8 - gTrainerBackPicCoords[backPic].size),
                                                30);
     gSprites[gBattlerSpriteIds[gActiveBattler]].oam.paletteNum = gActiveBattler;
     gSprites[gBattlerSpriteIds[gActiveBattler]].x2 = -96;
@@ -1177,6 +1195,11 @@ static void WallyHandlePrintString(void)
     gBattle_BG0_X = 0;
     gBattle_BG0_Y = 0;
     stringId = (u16 *)(&gBattleBufferA[gActiveBattler][2]);
+    if (*stringId == STRINGID_INTROSENDOUT && IsOldManTutorialBattle()) // PS-107: the old man sends no Pokémon out ("Go! X!")
+    {
+        WallyBufferExecCompleted();
+        return;
+    }
     BufferStringBattle(*stringId);
     BattlePutTextOnWindow(gDisplayedStringBattle, B_WIN_MSG);
     gBattlerControllerFuncs[gActiveBattler] = CompleteOnInactiveTextPrinter;
@@ -1211,7 +1234,10 @@ static void WallyHandleChooseAction(void)
         ActionSelectionDestroyCursorAt(i);
 
     ActionSelectionCreateCursorAt(gActionSelectionCursor[gActiveBattler], 0);
-    BattleStringExpandPlaceholdersToDisplayedString(gText_WhatWillWallyDo);
+    if (IsOldManTutorialBattle()) // PS-107: the old man's action prompt
+        BattleStringExpandPlaceholdersToDisplayedString(gText_WhatWillOldManDo);
+    else
+        BattleStringExpandPlaceholdersToDisplayedString(gText_WhatWillWallyDo);
     BattlePutTextOnWindow(gDisplayedStringBattle, B_WIN_ACTION_PROMPT);
 }
 
@@ -1432,6 +1458,16 @@ static void WallyHandleIntroTrainerBallThrow(void)
 {
     u8 paletteNum;
     u8 taskId;
+
+    // PS-107: pokefirered's OakOldManHandleIntroTrainerBallThrow (old man branch): the old man throws no ball, his back picture
+    // stays and no healthbox slides in (the player's lead is battler 0 but stays in its ball)
+    if (IsOldManTutorialBattle())
+    {
+        if (gBattleSpritesDataPtr->healthBoxesData[gActiveBattler].partyStatusSummaryShown)
+            gTasks[gBattlerStatusSummaryTaskId[gActiveBattler]].func = Task_HidePartyStatusSummary;
+        WallyBufferExecCompleted();
+        return;
+    }
 
     SetSpritePrimaryCoordsFromSecondaryCoords(&gSprites[gBattlerSpriteIds[gActiveBattler]]);
 

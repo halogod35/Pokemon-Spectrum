@@ -84,7 +84,7 @@ Every run checks and reports (the last lines of the output, `audit: ...`); any m
 | `src/data/region_map/kanto_region.h` | `MAPSEC_KANTO_FIRST/LAST`, `sKantoRegionMapLayout[15][28]` (the on-grid sections at FRLG's coordinates), `sKantoRegionFlySpots[]` (towns with a heal location) |
 | `src/mp/kanto_mp_groups.h` | `KANTO_MP_GROUP_SIZES` / `KANTO_MP_GROUP_CHECKS` for `src/mp/mp_presence.c` |
 | `graphics/door_anims/kanto/<name>.png` | PS-098: pokefirered's door animation sheets (three frames of 16x16 or 16x32 px, 4bpp) for the Kanto door table in `src/field_door.c` (`sKantoDoorAnimGraphicsTable`, chosen by the map's primary tileset). The metatile ids and palette slots that table uses are pokefirered's own, which the prefix re-pack keeps. The list of sheets is in the script (`@DOOR_ANIMS`); the directory belongs to the converter. |
-| `graphics/object_events/pics/misc/kanto_ss_anne.png`, `palettes/kanto_ss_anne.pal` | PS-098: pokefirered's S.S. ANNE sprite (128x64) and palette for `OBJ_EVENT_GFX_SS_ANNE` (`src/data/object_events`), placed at its dock by `extras/SSAnne_Exterior.objects.json` (pokefirered draws the ship as an object event, not as part of the layout). |
+| `graphics/object_events/pics/misc/kanto_ss_anne.png`, `palettes/kanto_ss_anne.pal` | PS-098: pokefirered's S.S. ANNE sprite (128x64) and palette for `OBJ_EVENT_GFX_SS_ANNE` (`src/data/object_events`), placed at its dock by `extras/SSAnne_Exterior.objects.json` (pokefirered draws the ship as an object event, not as part of the layout). With `--events` pokefirered's own ship object (`OBJ_EVENT_GFX_KANTO_SS_ANNE`, `LOCALID_KANTO_SS_ANNE`) is imported and the extras copy is dropped (PS-107, see "Extras"). |
 
 `kanto_region_map.pl` writes `graphics/pokenav/region_map/kanto_map.png` (8bpp tiles, pixel =
 `0x70` + colour slot), `kanto_map.pal` (48 colours, loaded at `BG_PLTT_ID(7)`) and `kanto_map.bin`
@@ -111,7 +111,10 @@ is spliced into that map's `object_events`; `extras/<Map>.scripts.inc` is append
 `scripts.inc`. `<Map>` is the pokefirered map name (`VermilionCity`). Every object's `script` must
 be defined in the `.scripts.inc`. PS-095 uses them for the sailor on Vermilion City's pier (the
 boat back to Hoenn), PS-098 for the S.S. ANNE object at its dock (`SSAnne_Exterior.objects.json`);
-nothing else.
+nothing else. PS-107: on a map imported with `--events`, an extras object without a script that stands where an
+imported pokefirered object stands is dropped with a note (the run brings pokefirered's own: the S.S. ANNE, which
+the departure cutscene sails away while the extras copy would stay at the dock). An extras object with a script is
+always kept (the Vermilion sailor of the boat back to Hoenn).
 
 ## Tables
 
@@ -284,7 +287,7 @@ FRLG-only script macros have shims in `asm/macros/event.inc` (`// PS-100`): `fam
 `putitemaway` call the imported `KantoEventScript_SetGymTrainers` / `KantoStd_ReceivedItem` /
 `KantoStd_PutItemAway`; `trainerbattle_earlyrival` is TRAINER_BATTLE_EARLY_RIVAL (PS-112; was: a plain no-intro battle, losing blacks out as
 usual; the rival controller is PS-102/PS-103 work). A pokefirered special that is followed by `waitstate`
-(`StartOldManTutorialBattle`) takes a `stubwait:` row (PS-104, BUG-025): `KantoStub_Resume` re-enables the script on the
+(`DoSeagallopFerryScene`; `StartOldManTutorialBattle` until PS-107 ported it) takes a `stubwait:` row (PS-104, BUG-025): `KantoStub_Resume` re-enables the script on the
 next frame instead of leaving the waitstate hanging; the run rejects a plain `stub:` directly before a `waitstate`. The rival's trainer entries carry an empty name (PS-104, BUG-024,
 `trainers.tsv rival_name`): `src/battle_message.c` announces a rival-class trainer (`TRAINER_CLASS_RIVAL`, and since PS-106 FireRed's `RIVAL_EARLY` / `RIVAL_LATE`) with an empty table name by
 the `{RIVAL}` placeholder, the name chosen in Oak's speech. Clone objects (a neighbour map's tree drawn across
@@ -338,6 +341,17 @@ then Emerald's Hall of Fame screen and credits); the Marowak battle as a plain s
 region (`diploma.c`); the Magikarp size record (`pokemon_size_record.c`, `VAR_KANTO_MAGIKARP_SIZE_RECORD`);
 the smiley emote and the photo flash field effects (`FLDEFF_SMILEY_FACE_ICON`, `FLDEFF_PHOTO_FLASH`;
 pokefirered's emoticon sheet copied to `graphics/field_effects/pics/kanto_emoticons.png`).
+
+Engine side (PS-107, every hook `// PS-107:`): the cutscenes that were stubs. The Viridian City old man's Weedle catch demo
+(`KantoStartOldManTutorialBattle`, `src/battle_setup.c`) is Emerald's Wally tutorial battle (pokefirered's
+`BATTLE_TYPE_OLD_MAN_TUTORIAL` is the same bit as `BATTLE_TYPE_WALLY_TUTORIAL`) in an old man variant that
+`IsOldManTutorialBattle()` selects: the old man's back picture (`TRAINER_BACK_PIC_KANTO_OLD_MAN`), no Pokémon sent out, the
+cursor straight to BAG, "The old man used POKé BALL!", the Weedle neither kept nor entered in the Pokédex, the player's
+party untouched (`battle_controller_wally.c`, `battle_main.c`, `battle_message.c`, `battle_anim_throw.c`,
+`reshow_battle_screen.c`). The Pewter Museum fossil pictures (`KantoOpenMuseumFossilPic` / `KantoCloseMuseumFossilPic`) and
+the S.S. ANNE departure (`KantoDoSSAnneDepartureCutscene`) are ports in `src/kanto_specials.c`. Their pictures (the old man's
+back picture and palette, `graphics/script_menu/*_fossil.png`, `graphics/ss_anne/wake.png` / `smoke.png`) are copied to
+`graphics/kanto_field_specials/` with the other engine graphics (`@ENGINE_GRAPHICS` in `KantoEvents.pm`).
 
 Outputs owned by the run (regenerated, never edited by hand): the event arrays and `scripts.inc` of
 the maps in the list, `data/scripts/kanto_shared.inc`, `src/data/object_events/kanto/*.h`,

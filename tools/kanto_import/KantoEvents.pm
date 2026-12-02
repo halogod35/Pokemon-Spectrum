@@ -1294,13 +1294,22 @@ sub finish_trades
 }
 
 # PS-105: pokefirered graphics the engine ports in src/ use: the Pokémon League lighting palettes (DoPokemonLeagueLightingEffect,
-# src/kanto_specials.c) and the emoticon sheet (FLDEFF_SMILEY_FACE_ICON, src/trainer_see.c). Copied every run.
+# src/kanto_specials.c) and the emoticon sheet (FLDEFF_SMILEY_FACE_ICON, src/trainer_see.c); PS-106 / PS-107 added theirs. Copied every run.
 my @ENGINE_GRAPHICS = (
     (map { [ "graphics/field_specials/elite_four_lighting_$_.pal", "graphics/kanto_field_specials/elite_four_lighting_$_.pal" ] } 0 .. 11),
     (map { [ "graphics/field_specials/champion_room_lighting_$_.pal", "graphics/kanto_field_specials/champion_room_lighting_$_.pal" ] } 0 .. 8),
     [ 'graphics/misc/emoticons.png', 'graphics/field_effects/pics/kanto_emoticons.png' ],
     # PS-106 round 2: the mugshot banner palettes of the Kanto Elite Four / Champion battle transitions (src/battle_transition.c)
     (map { [ "graphics/battle_transitions/${_}_bg.pal", "graphics/kanto_field_specials/mugshot_${_}_bg.pal" ] } qw(lorelei bruno agatha lance blue)),
+    # PS-107: the cutscenes. The Viridian old man's back picture and palette for his catch demo (TRAINER_BACK_PIC_KANTO_OLD_MAN,
+    # src/data/graphics/trainers.h), the Pewter Museum fossil pictures (KantoOpenMuseumFossilPic, the palette is the picture's
+    # own) and the S.S. ANNE's wake and smoke (KantoDoSSAnneDepartureCutscene, drawn with the ship's palette), src/kanto_specials.c
+    [ 'graphics/trainers/back_pics/old_man_back_pic.png', 'graphics/kanto_field_specials/old_man_back_pic.png' ],
+    [ 'graphics/trainers/palettes/old_man_back_pic.pal',  'graphics/kanto_field_specials/old_man_back_pic.pal' ],
+    [ 'graphics/script_menu/kabutops_fossil.png',         'graphics/kanto_field_specials/museum_kabutops_fossil.png' ],
+    [ 'graphics/script_menu/aerodactyl_fossil.png',       'graphics/kanto_field_specials/museum_aerodactyl_fossil.png' ],
+    [ 'graphics/ss_anne/wake.png',                        'graphics/kanto_field_specials/ss_anne_wake.png' ],
+    [ 'graphics/ss_anne/smoke.png',                       'graphics/kanto_field_specials/ss_anne_smoke.png' ],
 );
 sub finish_engine_graphics
 {

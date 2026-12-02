@@ -29,7 +29,7 @@ Script_SetHelpContext	stub:KantoStub_Nop	help system
 SetHelpContextForMap	stub:KantoStub_Nop	help system
 SetUsedPkmnCenterQuestLogEvent	stub:KantoStub_Nop	quest log
 SetWalkingIntoSignVars	stub:KantoStub_Nop	walk-away message boxes (the Pallet Town sign lady), see DisableMsgBoxWalkaway
-StartOldManTutorialBattle	stubwait:KantoStub_Resume	the old man's Weedle catch demo needs pokefirered's battle controller (BATTLE_TYPE_OLD_MAN_TUTORIAL): no battle (PS-107); pokefirered follows it with waitstate, so the stub re-enables the script next frame and it continues with "That was educational" (PS-104, BUG-025)
+StartOldManTutorialBattle	port:KantoStartOldManTutorialBattle	PS-107: the Viridian old man's Weedle catch demo (pokefirered battle_setup.c StartOldManTutorialBattle): Emerald's Wally tutorial battle (BATTLE_TYPE_WALLY_TUTORIAL, the same bit as pokefirered's BATTLE_TYPE_OLD_MAN_TUTORIAL) in its old man variant (battle_setup.c IsOldManTutorialBattle: the old man's back picture, no Pokémon sent out, straight to the bag, no Pokédex entry, the Weedle is not kept); followed by waitstate, which the return to the field releases
 #
 # --- PS-105: the rest of Kanto (every map of maps_ps095.txt). Twins were checked against the argument / return contract. ---
 # Elevators (Celadon Dept. Store, Silph Co., Rocket Hideout): pokefirered's machinery ported to src/kanto_specials.c with a Kanto floor
@@ -70,8 +70,8 @@ Script_TakeBerryPowder	=TakeBerryPowder	see above
 StartMarowakBattle	port:KantoStartMarowakBattle	src/battle_setup.c: a scripted wild battle against the Lv30 Marowak whose outcome goes to VAR_RESULT (FALSE = defeated) as pokefirered's CB2_EndMarowakBattle; the ghost presentation (BATTLE_TYPE_GHOST, "GHOST", the Silph Scope) is PS-107
 EnterHallOfFame	port:KantoEnterHallOfFame	the Kanto game clear: FLAG_KANTO_SYS_GAME_CLEAR, champion ribbons, continue warp to Pallet Town, then Emerald's Hall of Fame screen and credits (pokefirered's own credits scene, DoCredits, is PS-107)
 # Stubs (FRLG-only systems; what the player sees is in the PS-105 Handoff)
-OpenMuseumFossilPic	stub:KantoStub_Nop	Pewter Museum: the Kabutops / Aerodactyl fossil picture is not drawn, the text is (PS-107)
-CloseMuseumFossilPic	stub:KantoStub_Nop	see above
+OpenMuseumFossilPic	port:KantoOpenMuseumFossilPic	PS-107: Pewter Museum: the Kabutops / Aerodactyl fossil picture in a window (pokefirered script_menu.c; VAR_0x8004 species, VAR_0x8005/6 the window's tile position)
+CloseMuseumFossilPic	port:KantoCloseMuseumFossilPic	PS-107: closes it (the picture, then the window)
 Script_BufferFanClubTrainerName	stub:KantoStub_Nop	Saffron's Pokémon Trainer Fan Club: FRLG-only fan system (no fans: the members sit at the far table and nobody is the player's fan)
 Script_GetNumFansOfPlayerInTrainerFanClub	stub:KantoStub_False	0 fans
 Script_IsFanClubMemberFanOfPlayer	stub:KantoStub_False	nobody is
@@ -81,7 +81,7 @@ DoSeagallopFerryScene	stubwait:KantoStub_Resume	the Seagallop ferry to the Sevii
 DrawSeagallopDestinationMenu	stubwait:KantoStub_Resume	Sevii destination menu (unreachable, see above)
 GetSelectedSeagallopDestination	stub:KantoStub_False	0 = SEAGALLOP_VERMILION_CITY
 GetSeagallopNumber	stub:KantoStub_False	the ferry's number in "All aboard SEAGALLOP x" (unreachable)
-DoSSAnneDepartureCutscene	stubwait:KantoStub_Resume	the S.S. Anne sailing away (ss_anne.c, PS-107): the ship object is removed and the player walks off the pier as in pokefirered, without the sailing animation
+DoSSAnneDepartureCutscene	port:KantoDoSSAnneDepartureCutscene	PS-107: the S.S. Anne sails away (pokefirered ss_anne.c: the horn, the ship sliding left with its wake and smoke, the horn again), then re-enables the script for the waitstate that follows
 DoCredits	stubwait:KantoStub_Resume	pokefirered's credits (PS-107); only reached by its own post-Hall-of-Fame scene, which Emerald's Hall of Fame does not start (see EnterHallOfFame)
 # PS-105, found by the shared scripts of the full run
 IsThereMonInRoute5Daycare	port:KantoIsThereMonInRoute5Daycare	the Route 5 Day Care keeps one Pokémon in a save slot of its own (pokefirered's route5DayCareMon): SaveBlock1.kantoRoute5DayCareMon, appended within save format 5 (user ruling 2026-11-29, round 2; stubs + a line patch in round 1)
