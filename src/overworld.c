@@ -67,6 +67,7 @@
 #include "constants/map_types.h"
 #include "constants/region_map_sections.h"
 #include "constants/songs.h"
+#include "constants/rgb.h" // PS-115: RGB_BLACK (pokefirered's credits scroll scenes)
 #include "constants/trainer_hill.h"
 #include "constants/weather.h"
 #include "mp/mp.h" // MP:
