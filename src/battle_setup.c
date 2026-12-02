@@ -2,6 +2,8 @@
 #include "region.h" // PS-106 round 2: the region's battle music
 #include "battle.h"
 #include "battle_setup.h"
+#include "battle_anim.h" // PS-114: GetBattlerSide (IsUnidentifiedGhost)
+#include "battle_pokedude.h" // PS-114: IsPokedudeBattle (IsGhostBattle)
 #include "battle_transition.h"
 #include "main.h"
 #include "task.h"
@@ -104,6 +106,15 @@ EWRAM_DATA u16 gPartnerTrainerId = 0;
 EWRAM_DATA static u16 sTrainerObjectEventLocalId = 0;
 EWRAM_DATA static u16 sRivalBattleFlags = 0; // PS-112: RIVAL_BATTLE_* of a TRAINER_BATTLE_EARLY_RIVAL battle
 EWRAM_DATA static bool8 sOldManTutorialBattle = FALSE; // PS-107: the tutorial battle is the Viridian old man's (IsOldManTutorialBattle)
+// PS-114: sGhostBattle
+enum
+{
+    GHOST_BATTLE_NONE,
+    GHOST_BATTLE_HIDDEN,   // pokefirered's BATTLE_TYPE_GHOST
+    GHOST_BATTLE_UNVEILED, // BATTLE_TYPE_GHOST | BATTLE_TYPE_GHOST_UNVEILED
+};
+
+EWRAM_DATA static u8 sGhostBattle = GHOST_BATTLE_NONE; // PS-114: pokefirered's BATTLE_TYPE_GHOST (| _GHOST_UNVEILED), see IsGhostBattle
 EWRAM_DATA static u8 *sTrainerAIntroSpeech = NULL;
 EWRAM_DATA static u8 *sTrainerBIntroSpeech = NULL;
 EWRAM_DATA static u8 *sTrainerADefeatSpeech = NULL;
@@ -403,15 +414,76 @@ static void CreateBattleStartTask(u8 transition, u16 song)
 
     gTasks[taskId].tTransition = transition;
     PlayMapChosenOrBattleBGM(song);
+    sGhostBattle = GHOST_BATTLE_NONE; // PS-114: every battle started here is no ghost battle unless its starter says so afterwards
 }
 
 #undef tState
 #undef tTransition
 
+// PS-114: pokefirered's ghost battles (BATTLE_TYPE_GHOST / BATTLE_TYPE_GHOST_UNVEILED). pokefirered's GHOST bit is Emerald's
+// BATTLE_TYPE_TWO_OPPONENTS and its UNVEILED bit Emerald's BATTLE_TYPE_LEGENDARY, so no bit is used: the battle is a plain wild
+// battle (gBattleTypeFlags 0) and this flag, set by the starter after CreateBattleStartTask and cleared by the end callbacks,
+// selects the ghost behaviour in the battle engine (every hook is marked PS-114). Which maps are haunted and which item unveils
+// the ghost is the region table's (RegionInfo.ghostMaps, src/region.c: Kanto's Pokémon Tower and the SILPH SCOPE).
+#define GHOST_BATTLE_EXCLUDED_TYPES (BATTLE_TYPE_TRAINER | BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK | BATTLE_TYPE_DOUBLE \
+                                   | BATTLE_TYPE_SAFARI | BATTLE_TYPE_WALLY_TUTORIAL | BATTLE_TYPE_FIRST_BATTLE              \
+                                   | BATTLE_TYPE_FRONTIER | BATTLE_TYPE_TRAINER_HILL | BATTLE_TYPE_PYRAMID)
+
+bool32 IsGhostBattle(void)
+{
+    return sGhostBattle != GHOST_BATTLE_NONE && !(gBattleTypeFlags & GHOST_BATTLE_EXCLUDED_TYPES) && !IsPokedudeBattle();
+}
+
+// pokefirered's IS_BATTLE_TYPE_GHOST_WITHOUT_SCOPE: the ghost cannot be identified (no SILPH SCOPE)
+bool32 IsGhostBattleWithoutScope(void)
+{
+    return IsGhostBattle() && sGhostBattle == GHOST_BATTLE_HIDDEN;
+}
+
+// pokefirered's IS_BATTLE_TYPE_GHOST_WITH_SCOPE: the SILPH SCOPE unveils the ghost at the start of the battle (the Marowak)
+bool32 IsGhostBattleWithScope(void)
+{
+    return IsGhostBattle() && sGhostBattle == GHOST_BATTLE_UNVEILED;
+}
+
+// pokefirered's CheckBattleTypeGhost (pokemon.c): the opponent still carries the "GHOST" name (no gender icon, no caught ball)
+bool32 IsUnidentifiedGhost(struct Pokemon *mon, u8 battler)
+{
+    u8 nickname[POKEMON_NAME_LENGTH + 1];
+
+    if (IsGhostBattle() && GetBattlerSide(battler) != B_SIDE_PLAYER)
+    {
+        GetMonData(mon, MON_DATA_NICKNAME, nickname);
+        StringGet_Nickname(nickname);
+        if (!StringCompare(nickname, gText_Ghost))
+            return TRUE;
+    }
+    return FALSE;
+}
+
+// pokefirered's DoGhostBattle: a wild battle in a haunted map without the unveiling item
+static void DoGhostBattle(void)
+{
+    LockPlayerFieldControls();
+    FreezeObjectEvents();
+    StopPlayerAvatar();
+    gMain.savedCallback = CB2_EndWildBattle;
+    gBattleTypeFlags = 0;
+    CreateBattleStartTask(GetWildBattleTransition(), 0);
+    sGhostBattle = GHOST_BATTLE_HIDDEN;
+    SetMonData(&gEnemyParty[0], MON_DATA_NICKNAME, gText_Ghost);
+    IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
+    IncrementGameStat(GAME_STAT_WILD_BATTLES);
+    IncrementDailyWildBattles();
+    TryUpdateGymLeaderRematchFromWild();
+}
+
 void BattleSetup_StartWildBattle(void)
 {
     if (GetSafariZoneFlag())
         DoSafariBattle();
+    else if (IsHauntedMapWithoutUnveilItem(gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum)) // PS-114: pokefirered's CheckSilphScopeInPokemonTower
+        DoGhostBattle();
     else
         DoStandardWildBattle();
 }
@@ -668,6 +740,7 @@ static void CB2_EndWildBattle(void)
     CpuFill16(0, (void *)(BG_PLTT), BG_PLTT_SIZE);
     ResetOamRange(0, 128);
 
+    sGhostBattle = GHOST_BATTLE_NONE; // PS-114: a Pokémon Tower ghost battle ends here
     if (IsPlayerDefeated(gBattleOutcome) == TRUE && CurrentBattlePyramidLocation() == PYRAMID_LOCATION_NONE && !InBattlePike())
     {
         SetMainCallback2(CB2_WhiteOut);
@@ -699,10 +772,12 @@ static void CB2_EndScriptedWildBattle(void)
 
 // PS-105: pokefirered's StartMarowakBattle / CB2_EndMarowakBattle (battle_setup.c), the Pokémon Tower ghost: a scripted wild
 // battle against the Marowak the script set with setwildbattle (Lv30), whose outcome the script reads from VAR_RESULT
-// (FALSE: defeated or caught, the stairs open; TRUE: fled, the player is forced back). The ghost presentation of
-// pokefirered (BATTLE_TYPE_GHOST, the "GHOST" name, the Silph Scope unveiling) is PS-107: here it is a plain Marowak.
+// (FALSE: defeated or caught, the stairs open; TRUE: fled, the player is forced back). PS-114: pokefirered's ghost
+// presentation: without the region's unveiling item (the SILPH SCOPE) it is an unidentifiable GHOST that cannot be fought
+// (the player can only flee or black out); with it the GHOST is unveiled at the start (a female Lv30 Marowak, as pokefirered).
 static void CB2_EndKantoMarowakBattle(void)
 {
+    sGhostBattle = GHOST_BATTLE_NONE; // PS-114
     CpuFill16(0, (void *)(BG_PLTT), BG_PLTT_SIZE);
     ResetOamRange(0, 128);
     if (IsPlayerDefeated(gBattleOutcome) == TRUE)
@@ -718,10 +793,16 @@ static void CB2_EndKantoMarowakBattle(void)
 
 void KantoStartMarowakBattle(void)
 {
+    bool32 unveiled = PlayerHasGhostUnveilItem(GetCurrentRegion()); // PS-114: pokefirered's CheckBagHasItem(ITEM_SILPH_SCOPE, 1)
+
     LockPlayerFieldControls();
     gMain.savedCallback = CB2_EndKantoMarowakBattle;
     gBattleTypeFlags = 0;
+    if (unveiled) // PS-114: pokefirered's Marowak, revealed by the SILPH SCOPE
+        CreateMonWithGenderNatureLetter(&gEnemyParty[0], SPECIES_MAROWAK, 30, 31, MON_FEMALE, NATURE_SERIOUS, 0);
     CreateBattleStartTask(GetWildBattleTransition(), 0);
+    sGhostBattle = unveiled ? GHOST_BATTLE_UNVEILED : GHOST_BATTLE_HIDDEN; // PS-114
+    SetMonData(&gEnemyParty[0], MON_DATA_NICKNAME, gText_Ghost); // PS-114
     IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
     IncrementGameStat(GAME_STAT_WILD_BATTLES);
     IncrementDailyWildBattles();

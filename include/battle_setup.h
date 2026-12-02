@@ -23,6 +23,13 @@ void BattleSetup_StartBattlePikeWildBattle(void);
 void BattleSetup_StartRoamerBattle(void);
 void StartWallyTutorialBattle(void);
 bool32 IsOldManTutorialBattle(void); // PS-107: the Wally tutorial battle is the Viridian old man's catch demo (KantoStartOldManTutorialBattle)
+// PS-114: pokefirered's ghost battles (Pokémon Tower): BATTLE_TYPE_GHOST, IS_BATTLE_TYPE_GHOST_WITHOUT_SCOPE / _WITH_SCOPE and
+// CheckBattleTypeGhost, without a battle type bit (src/battle_setup.c)
+struct Pokemon;
+bool32 IsGhostBattle(void);
+bool32 IsGhostBattleWithoutScope(void);
+bool32 IsGhostBattleWithScope(void);
+bool32 IsUnidentifiedGhost(struct Pokemon *mon, u8 battler);
 void BattleSetup_StartScriptedWildBattle(void);
 void BattleSetup_StartLatiBattle(void);
 void BattleSetup_StartLegendaryBattle(void);

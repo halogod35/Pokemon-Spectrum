@@ -58,6 +58,8 @@ static void AnimTask_ThrowBall_StandingTrainer_Step(u8);
 static void Task_PlayerThrow_Wait(u8);
 static void SpriteCB_Ball_Arc(struct Sprite *);
 static void SpriteCB_Ball_Block(struct Sprite *);
+static void SpriteCB_Ball_GhostDodge(struct Sprite *); // PS-114
+static void SpriteCB_Ball_GhostDodge_Step(struct Sprite *); // PS-114
 static void SpriteCB_Ball_MonShrink(struct Sprite *);
 static void SpriteCB_Ball_MonShrink_Step(struct Sprite *);
 static void SpriteCB_Ball_Bounce(struct Sprite *);
@@ -720,6 +722,8 @@ void AnimTask_IsBallBlockedByTrainer(u8 taskId)
 {
     if (gBattleSpritesDataPtr->animationData->ballThrowCaseId == BALL_TRAINER_BLOCK)
         gBattleAnimArgs[ARG_RET_ID] = -1;
+    else if (gBattleSpritesDataPtr->animationData->ballThrowCaseId == BALL_GHOST_DODGE) // PS-114: pokefirered's AnimTask_IsBallBlockedByTrainerOrDodged
+        gBattleAnimArgs[ARG_RET_ID] = -2;
     else
         gBattleAnimArgs[ARG_RET_ID] = 0;
 
@@ -893,6 +897,10 @@ static void SpriteCB_Ball_Arc(struct Sprite *sprite)
         if (gBattleSpritesDataPtr->animationData->ballThrowCaseId == BALL_TRAINER_BLOCK)
         {
             sprite->callback = SpriteCB_Ball_Block;
+        }
+        else if (gBattleSpritesDataPtr->animationData->ballThrowCaseId == BALL_GHOST_DODGE) // PS-114: the GHOST dodges the ball (pokefirered)
+        {
+            sprite->callback = SpriteCB_Ball_GhostDodge;
         }
         else
         {
@@ -1570,6 +1578,37 @@ static void SpriteCB_Ball_Block_Step(struct Sprite *sprite)
 #undef sDx
 
 #undef sFrame
+
+// PS-114: pokefirered's GhostBallDodge / GhostBallDodge2 (battle_anim_special.c): the ball flies on past the GHOST and drops
+static void SpriteCB_Ball_GhostDodge(struct Sprite *sprite)
+{
+    sprite->x += sprite->x2;
+    sprite->y += sprite->y2;
+    sprite->x2 = sprite->y2 = 0;
+    sprite->data[0] = 0x22;
+    sprite->data[1] = sprite->x;
+    sprite->data[2] = sprite->x - 8;
+    sprite->data[3] = sprite->y;
+    sprite->data[4] = 0x90;
+    sprite->data[5] = 0x20;
+    InitAnimArcTranslation(sprite);
+    TranslateAnimVerticalArc(sprite);
+    sprite->callback = SpriteCB_Ball_GhostDodge_Step;
+}
+
+static void SpriteCB_Ball_GhostDodge_Step(struct Sprite *sprite)
+{
+    if (!TranslateAnimVerticalArc(sprite))
+    {
+        if ((sprite->y + sprite->y2) < 65)
+            return;
+    }
+
+    sprite->data[0] = 0;
+    sprite->callback = DestroySpriteAfterOneFrame;
+    gDoingBattleAnim = FALSE;
+    UpdateOamPriorityInAllHealthboxes(1);
+}
 
 static void LoadBallParticleGfx(u8 ballId)
 {

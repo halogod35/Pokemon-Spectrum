@@ -377,6 +377,12 @@
 #define B_ANIM_FOCUS_PUNCH_SETUP        20
 #define B_ANIM_INGRAIN_HEAL             21
 #define B_ANIM_WISH_HEAL                22
+#define B_ANIM_MON_SCARED               23 // PS-114: pokefirered's ghost battle animations (Pokémon Tower)
+#define B_ANIM_GHOST_GET_OUT            24 // PS-114
+#define B_ANIM_SILPH_SCOPED             25 // PS-114
+
+// PS-114: AnimTask_TransformMon / HandleSpeciesGfxDataChange argument of B_ANIM_SILPH_SCOPED (pokefirered's transformType 255)
+#define GHOST_UNVEIL_TRANSFORM 255
 
 // special animations table (gBattleAnims_Special)
 #define B_ANIM_LVL_UP                   0

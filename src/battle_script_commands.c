@@ -4032,7 +4032,8 @@ static void Cmd_playanimation(void)
 
     if (gBattlescriptCurrInstr[DSIZE8BIT + DSIZE8BIT] == B_ANIM_STATS_CHANGE
      || gBattlescriptCurrInstr[DSIZE8BIT + DSIZE8BIT] == B_ANIM_SNATCH_MOVE
-     || gBattlescriptCurrInstr[DSIZE8BIT + DSIZE8BIT] == B_ANIM_SUBSTITUTE_FADE)
+     || gBattlescriptCurrInstr[DSIZE8BIT + DSIZE8BIT] == B_ANIM_SUBSTITUTE_FADE
+     || gBattlescriptCurrInstr[DSIZE8BIT + DSIZE8BIT] == B_ANIM_SILPH_SCOPED) // PS-114: the unveiling also runs with the battle scene off (pokefirered)
     {
         SAFE_BtlController_EmitBattleAnimation(B_COMM_TO_CONTROLLER, gBattlescriptCurrInstr[DSIZE8BIT + DSIZE8BIT]);
         MarkBattlerForControllerExec(gActiveBattler);
@@ -4724,7 +4725,8 @@ static void Cmd_switchinanim(void)
                                  | BATTLE_TYPE_RECORDED_LINK
                                  | BATTLE_TYPE_TRAINER_HILL
                                  | BATTLE_TYPE_FRONTIER))
-        && !IsPokedudeBattle()) // PS-107: not entered in the Pokédex (pokefirered)
+        && !IsPokedudeBattle() // PS-107: not entered in the Pokédex (pokefirered)
+        && !IsGhostBattle()) // PS-114: nor a ghost (pokefirered)
         HandleSetPokedexFlag(SpeciesToNationalPokedexNum(gBattleMons[gActiveBattler].species), FLAG_SET_SEEN, gBattleMons[gActiveBattler].personality);
 
     gAbsentBattlerFlags &= ~(gBitTable[gActiveBattler]);
@@ -7651,6 +7653,12 @@ static void Cmd_setsandstorm(void)
 
 static void Cmd_weatherdamage(void)
 {
+    if (IsGhostBattleWithoutScope() && GetBattlerSide(gBattlerAttacker) == B_SIDE_OPPONENT) // PS-114: weather does not hurt the GHOST (pokefirered)
+    {
+        gBattleMoveDamage = 0;
+        gBattlescriptCurrInstr++;
+        return;
+    }
     if (WEATHER_HAS_EFFECT)
     {
         if (gBattleWeather & B_WEATHER_SANDSTORM)
@@ -9962,7 +9970,13 @@ static void Cmd_handleballthrow(void)
     gActiveBattler = gBattlerAttacker;
     gBattlerTarget = BATTLE_OPPOSITE(gBattlerAttacker);
 
-    if (gBattleTypeFlags & BATTLE_TYPE_TRAINER)
+    if (IsGhostBattle()) // PS-114: pokefirered: a ghost (also the unveiled Marowak) dodges every ball and cannot be caught
+    {
+        BtlController_EmitBallThrowAnim(B_COMM_TO_CONTROLLER, BALL_GHOST_DODGE);
+        MarkBattlerForControllerExec(gActiveBattler);
+        gBattlescriptCurrInstr = BattleScript_GhostBallDodge;
+    }
+    else if (gBattleTypeFlags & BATTLE_TYPE_TRAINER)
     {
         BtlController_EmitBallThrowAnim(B_COMM_TO_CONTROLLER, BALL_TRAINER_BLOCK);
         MarkBattlerForControllerExec(gActiveBattler);

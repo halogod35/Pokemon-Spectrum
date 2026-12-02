@@ -72,11 +72,12 @@ EnterHallOfFame	port:KantoEnterHallOfFame	the Kanto game clear: FLAG_KANTO_SYS_G
 # Stubs (FRLG-only systems; what the player sees is in the PS-105 Handoff)
 OpenMuseumFossilPic	port:KantoOpenMuseumFossilPic	PS-107: Pewter Museum: the Kabutops / Aerodactyl fossil picture in a window (pokefirered script_menu.c; VAR_0x8004 species, VAR_0x8005/6 the window's tile position)
 CloseMuseumFossilPic	port:KantoCloseMuseumFossilPic	PS-107: closes it (the picture, then the window)
-Script_BufferFanClubTrainerName	stub:KantoStub_Nop	Saffron's Pokémon Trainer Fan Club: FRLG-only fan system (no fans: the members sit at the far table and nobody is the player's fan)
-Script_GetNumFansOfPlayerInTrainerFanClub	stub:KantoStub_False	0 fans
-Script_IsFanClubMemberFanOfPlayer	stub:KantoStub_False	nobody is
-Script_TryLoseFansFromPlayTime	stub:KantoStub_Nop	fan club
-Script_UpdateTrainerFanClubGameClear	stub:KantoStub_Nop	fan club (hall_of_fame.inc)
+Script_BufferFanClubTrainerName	port:KantoBufferFanClubTrainerName	PS-114: Saffron's Pokémon Trainer Fan Club (pokefirered trainer_fan_club.c on Emerald's Lilycove fan club logic, src/field_specials.c): a non-fan's favourite trainer (link opponent, else the rival, LT. SURGE or KOGA)
+Script_GetNumFansOfPlayerInTrainerFanClub	port:KantoGetNumFansOfPlayerInTrainerFanClub	PS-114: the Saffron club's fan count (VAR_KANTO_FANCLUB_FAN_COUNTER)
+Script_IsFanClubMemberFanOfPlayer	port:KantoIsFanClubMemberFanOfPlayer	PS-114: member VAR_0x8004 (Emerald's FANCLUB_MEMBER1..8, script_constants.tsv) is a fan
+Script_TryLoseFansFromPlayTime	port:KantoTryLoseFansFromPlayTime	PS-114: with 5+ fans one is lost every 12 hours of play (VAR_KANTO_FANCLUB_LOSE_FAN_TIMER)
+Script_UpdateTrainerFanClubGameClear	port:KantoUpdateTrainerFanClubGameClear	PS-114: the Kanto game clear (hall_of_fame.inc): the first three fans, the four new members appear, the club's scene 1
+Script_TryGainNewFanFromCounter	port:KantoTryGainNewFanFromCounter	PS-114: beating Lance (VAR_0x8004 0: +2 to the counter, a new fan at 20 while fewer than 3); was Emerald's special of the same name, which counted toward Lilycove's club
 DoSeagallopFerryScene	stubwait:KantoStub_Resume	the Seagallop ferry to the Sevii Islands (not imported); unreachable without the Tri-Pass / Rainbow Pass, the script would go on without the boat scene
 DrawSeagallopDestinationMenu	stubwait:KantoStub_Resume	Sevii destination menu (unreachable, see above)
 GetSelectedSeagallopDestination	stub:KantoStub_False	0 = SEAGALLOP_VERMILION_CITY

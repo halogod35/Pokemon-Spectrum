@@ -52,30 +52,30 @@ KantoSaffronCity_PokemonTrainerFanClub_OnTransition::
 	end
 
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_UpdateFanMemberPositions::
-	special KantoStub_Nop
-	setvar VAR_0x8004, 0
-	specialvar VAR_RESULT, KantoStub_False
+	special KantoTryLoseFansFromPlayTime
+	setvar VAR_0x8004, FANCLUB_MEMBER1
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	call_if_eq VAR_RESULT, FALSE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_MoveMember1ToFarTable
-	setvar VAR_0x8004, 1
-	specialvar VAR_RESULT, KantoStub_False
+	setvar VAR_0x8004, FANCLUB_MEMBER2
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	call_if_eq VAR_RESULT, FALSE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_MoveMember2ToFarTable
-	setvar VAR_0x8004, 2
-	specialvar VAR_RESULT, KantoStub_False
+	setvar VAR_0x8004, FANCLUB_MEMBER3
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	call_if_eq VAR_RESULT, FALSE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_MoveMember3ToFarTable
-	setvar VAR_0x8004, 3
-	specialvar VAR_RESULT, KantoStub_False
+	setvar VAR_0x8004, FANCLUB_MEMBER4
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	call_if_eq VAR_RESULT, FALSE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_MoveMember4ToFarTable
-	setvar VAR_0x8004, 4
-	specialvar VAR_RESULT, KantoStub_False
+	setvar VAR_0x8004, FANCLUB_MEMBER5
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	call_if_eq VAR_RESULT, FALSE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_MoveMember5ToFarTable
-	setvar VAR_0x8004, 5
-	specialvar VAR_RESULT, KantoStub_False
+	setvar VAR_0x8004, FANCLUB_MEMBER6
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	call_if_eq VAR_RESULT, FALSE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_MoveMember6ToFarTable
-	setvar VAR_0x8004, 6
-	specialvar VAR_RESULT, KantoStub_False
+	setvar VAR_0x8004, FANCLUB_MEMBER7
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	call_if_eq VAR_RESULT, FALSE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_MoveMember7ToFarTable
-	setvar VAR_0x8004, 7
-	specialvar VAR_RESULT, KantoStub_False
+	setvar VAR_0x8004, FANCLUB_MEMBER8
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	call_if_eq VAR_RESULT, FALSE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_MoveMember8ToFarTable
 	end
 
@@ -130,19 +130,19 @@ KantoSaffronCity_PokemonTrainerFanClub_EventScript_SetMemberPosForFirstMeeting::
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_CrushGirl::
 	lock
 	faceplayer
-	setvar VAR_0x8004, 0
-	special KantoStub_Nop
+	setvar VAR_0x8004, FANCLUB_MEMBER1
+	special KantoBufferFanClubTrainerName
 	goto_if_eq VAR_KANTO_MAP_SCENE_SAFFRON_CITY_POKEMON_TRAINER_FAN_CLUB, 0, KantoSaffronCity_PokemonTrainerFanClub_EventScript_CrushGirlPlayerNotChampion
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	goto_if_eq VAR_RESULT, TRUE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_CrushGirlPlayersFan
-	specialvar VAR_RESULT, KantoStub_False
-	goto_if_eq VAR_RESULT, (8-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_CrushGirlOnlyNonFan
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
+	goto_if_eq VAR_RESULT, (NUM_TRAINER_FAN_CLUB_MEMBERS-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_CrushGirlOnlyNonFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_WasYourFanNotAnymore
 	release
 	end
 
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_CrushGirlPlayersFan::
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
 	goto_if_eq VAR_RESULT, 1, KantoSaffronCity_PokemonTrainerFanClub_EventScript_CrushGirlOnlyFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_AlwaysCheerForYou
 	release
@@ -166,19 +166,19 @@ KantoSaffronCity_PokemonTrainerFanClub_EventScript_CrushGirlPlayerNotChampion::
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_LittleGirl::
 	lock
 	faceplayer
-	setvar VAR_0x8004, 3
-	special KantoStub_Nop
+	setvar VAR_0x8004, FANCLUB_MEMBER4
+	special KantoBufferFanClubTrainerName
 	goto_if_eq VAR_KANTO_MAP_SCENE_SAFFRON_CITY_POKEMON_TRAINER_FAN_CLUB, 0, KantoSaffronCity_PokemonTrainerFanClub_EventScript_LittleGirlPlayerNotChampion
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	goto_if_eq VAR_RESULT, TRUE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_LittleGirlPlayersFan
-	specialvar VAR_RESULT, KantoStub_False
-	goto_if_eq VAR_RESULT, (8-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_LittleGirlOnlyNonFan
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
+	goto_if_eq VAR_RESULT, (NUM_TRAINER_FAN_CLUB_MEMBERS-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_LittleGirlOnlyNonFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_WantToBeLikeSabrina
 	release
 	end
 
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_LittleGirlPlayersFan::
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
 	goto_if_eq VAR_RESULT, 1, KantoSaffronCity_PokemonTrainerFanClub_EventScript_LittleGirlOnlyFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_WantToBeLikeYouOneDay
 	release
@@ -202,19 +202,19 @@ KantoSaffronCity_PokemonTrainerFanClub_EventScript_LittleGirlPlayerNotChampion::
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_Youngster::
 	lock
 	faceplayer
-	setvar VAR_0x8004, 1
-	special KantoStub_Nop
+	setvar VAR_0x8004, FANCLUB_MEMBER2
+	special KantoBufferFanClubTrainerName
 	goto_if_eq VAR_KANTO_MAP_SCENE_SAFFRON_CITY_POKEMON_TRAINER_FAN_CLUB, 0, KantoSaffronCity_PokemonTrainerFanClub_EventScript_YoungsterPlayerNotChampion
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	goto_if_eq VAR_RESULT, TRUE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_YoungsterPlayersFan
-	specialvar VAR_RESULT, KantoStub_False
-	goto_if_eq VAR_RESULT, (8-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_YoungsterOnlyNonFan
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
+	goto_if_eq VAR_RESULT, (NUM_TRAINER_FAN_CLUB_MEMBERS-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_YoungsterOnlyNonFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_BrocksMyHero
 	release
 	end
 
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_YoungsterPlayersFan::
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
 	goto_if_eq VAR_RESULT, 1, KantoSaffronCity_PokemonTrainerFanClub_EventScript_YoungsterOnlyFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_CanYouAutographShorts
 	release
@@ -238,19 +238,19 @@ KantoSaffronCity_PokemonTrainerFanClub_EventScript_YoungsterPlayerNotChampion::
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_Gentleman::
 	lock
 	faceplayer
-	setvar VAR_0x8004, 2
-	special KantoStub_Nop
+	setvar VAR_0x8004, FANCLUB_MEMBER3
+	special KantoBufferFanClubTrainerName
 	goto_if_eq VAR_KANTO_MAP_SCENE_SAFFRON_CITY_POKEMON_TRAINER_FAN_CLUB, 0, KantoSaffronCity_PokemonTrainerFanClub_EventScript_GentlemanPlayerNotChampion
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	goto_if_eq VAR_RESULT, TRUE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_GentlemanPlayersFan
-	specialvar VAR_RESULT, KantoStub_False
-	goto_if_eq VAR_RESULT, (8-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_GentlemanOnlyNonFan
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
+	goto_if_eq VAR_RESULT, (NUM_TRAINER_FAN_CLUB_MEMBERS-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_GentlemanOnlyNonFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_HmmAndYouAre
 	release
 	end
 
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_GentlemanPlayersFan::
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
 	goto_if_eq VAR_RESULT, 1, KantoSaffronCity_PokemonTrainerFanClub_EventScript_GentlemanOnlyFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_HadPleasureOfWatchingYouBattle
 	release
@@ -274,18 +274,18 @@ KantoSaffronCity_PokemonTrainerFanClub_EventScript_GentlemanPlayerNotChampion::
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_Woman::
 	lock
 	faceplayer
-	setvar VAR_0x8004, 5
-	special KantoStub_Nop
-	specialvar VAR_RESULT, KantoStub_False
+	setvar VAR_0x8004, FANCLUB_MEMBER6
+	special KantoBufferFanClubTrainerName
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	goto_if_eq VAR_RESULT, TRUE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_WomanPlayersFan
-	specialvar VAR_RESULT, KantoStub_False
-	goto_if_eq VAR_RESULT, (8-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_WomanOnlyNonFan
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
+	goto_if_eq VAR_RESULT, (NUM_TRAINER_FAN_CLUB_MEMBERS-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_WomanOnlyNonFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_TrainerHasBeenOnFire
 	release
 	end
 
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_WomanPlayersFan::
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
 	goto_if_eq VAR_RESULT, 1, KantoSaffronCity_PokemonTrainerFanClub_EventScript_WomanOnlyFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_AdoreWayYouBattle
 	release
@@ -304,18 +304,18 @@ KantoSaffronCity_PokemonTrainerFanClub_EventScript_WomanOnlyNonFan::
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_Rocker::
 	lock
 	faceplayer
-	setvar VAR_0x8004, 4
-	special KantoStub_Nop
-	specialvar VAR_RESULT, KantoStub_False
+	setvar VAR_0x8004, FANCLUB_MEMBER5
+	special KantoBufferFanClubTrainerName
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	goto_if_eq VAR_RESULT, TRUE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_RockerPlayersFan
-	specialvar VAR_RESULT, KantoStub_False
-	goto_if_eq VAR_RESULT, (8-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_RockerOnlyNonFan
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
+	goto_if_eq VAR_RESULT, (NUM_TRAINER_FAN_CLUB_MEMBERS-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_RockerOnlyNonFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_LoveWayTrainerTalks
 	release
 	end
 
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_RockerPlayersFan::
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
 	goto_if_eq VAR_RESULT, 1, KantoSaffronCity_PokemonTrainerFanClub_EventScript_RockerOnlyFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_TheWayYouBattleIsCool
 	release
@@ -334,18 +334,18 @@ KantoSaffronCity_PokemonTrainerFanClub_EventScript_RockerOnlyNonFan::
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_Beauty::
 	lock
 	faceplayer
-	setvar VAR_0x8004, 6
-	special KantoStub_Nop
-	specialvar VAR_RESULT, KantoStub_False
+	setvar VAR_0x8004, FANCLUB_MEMBER7
+	special KantoBufferFanClubTrainerName
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	goto_if_eq VAR_RESULT, TRUE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_BeautyPlayersFan
-	specialvar VAR_RESULT, KantoStub_False
-	goto_if_eq VAR_RESULT, (8-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_BeautyOnlyNonFan
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
+	goto_if_eq VAR_RESULT, (NUM_TRAINER_FAN_CLUB_MEMBERS-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_BeautyOnlyNonFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_WhyCantOthersSeeMastersDignity
 	release
 	end
 
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_BeautyPlayersFan::
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
 	goto_if_eq VAR_RESULT, 1, KantoSaffronCity_PokemonTrainerFanClub_EventScript_BeautyOnlyFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_YouReallyAreAmazing
 	release
@@ -364,18 +364,18 @@ KantoSaffronCity_PokemonTrainerFanClub_EventScript_BeautyOnlyNonFan::
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_BlackBelt::
 	lock
 	faceplayer
-	setvar VAR_0x8004, 7
-	special KantoStub_Nop
-	specialvar VAR_RESULT, KantoStub_False
+	setvar VAR_0x8004, FANCLUB_MEMBER8
+	special KantoBufferFanClubTrainerName
+	specialvar VAR_RESULT, KantoIsFanClubMemberFanOfPlayer
 	goto_if_eq VAR_RESULT, TRUE, KantoSaffronCity_PokemonTrainerFanClub_EventScript_BlackBeltPlayersFan
-	specialvar VAR_RESULT, KantoStub_False
-	goto_if_eq VAR_RESULT, (8-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_BlackBeltOnlyNonFan
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
+	goto_if_eq VAR_RESULT, (NUM_TRAINER_FAN_CLUB_MEMBERS-1), KantoSaffronCity_PokemonTrainerFanClub_EventScript_BlackBeltOnlyNonFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_OnlyMasterHasMyRespect
 	release
 	end
 
 KantoSaffronCity_PokemonTrainerFanClub_EventScript_BlackBeltPlayersFan::
-	specialvar VAR_RESULT, KantoStub_False
+	specialvar VAR_RESULT, KantoGetNumFansOfPlayerInTrainerFanClub
 	goto_if_eq VAR_RESULT, 1, KantoSaffronCity_PokemonTrainerFanClub_EventScript_BlackBeltOnlyFan
 	msgbox KantoSaffronCity_PokemonTrainerFanClub_Text_YourBattleStyleIsEducational
 	release

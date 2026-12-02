@@ -41,6 +41,15 @@ struct RegionBattleMusic
     const u16 *encounterMusic;                      // TRAINER_ENCOUNTER_MUSIC_COUNT songs, by a trainer's encounter music id
 };
 
+// PS-114: a region's haunted maps (pokefirered's CheckSilphScopeInPokemonTower): without the unveiling item in the bag every wild
+// battle there is a ghost battle (an unidentifiable GHOST that cannot be fought or caught; the player can only flee)
+struct RegionGhostMaps
+{
+    const u16 *maps;  // MAP_* ids (group << 8 | num)
+    u8 mapCount;
+    u16 unveilItem;   // ITEM_* that identifies the ghosts (Kanto: the SILPH SCOPE)
+};
+
 struct RegionInfo
 {
     const u8 *name;                                // Fly map, wall map, trainer card, met location. Up to 10 characters fit the Fly window.
@@ -73,6 +82,7 @@ struct RegionInfo
     bool8 newGameStartsClock;                      // PS-105: TRUE: a new game started here sets the game clock to the computer's time (Kanto: FRLG has no clock and no wall clock scene); FALSE: the region's own story sets it (Hoenn: the bedroom wall clock)
     const struct RegionalDexInfo *regionalDex;      // PS-109: the regional Pokédex of a game STARTED here (until the National Pokédex): Hoenn gRegionalDex_Hoenn, Kanto gRegionalDex_Kanto (pokedex.h); NULL: Hoenn's
     const struct RegionBattleMusic *battleMusic;   // PS-106 round 2: this region's battle / victory / trainer encounter music; NULL: Emerald's (Hoenn)
+    const struct RegionGhostMaps *ghostMaps;       // PS-114: haunted maps and the item that unveils their ghosts; NULL: none (Hoenn)
 };
 
 // PS-100: NPC object palette sets (slots PALSLOT_NPC_1..4 and their reflections), see InitObjectEventPalettes()
@@ -95,6 +105,10 @@ bool8 MapSecHasName(mapsec_t mapSecId);
 // PS-106 round 2: the current region's battle music (struct RegionBattleMusic); 0: the caller keeps Emerald's choice
 u16 GetRegionBattleMusic(bool8 victory);
 u16 GetRegionTrainerEncounterMusic(u8 encounterMusicId);
+
+// PS-114: ghost battles (struct RegionGhostMaps)
+bool8 IsHauntedMapWithoutUnveilItem(u8 mapGroup, u8 mapNum);
+bool8 PlayerHasGhostUnveilItem(u8 region);
 
 // Met locations (u8 in Pokémon and TV data)
 metloc_u8_t GetMetLocationForMapSec(mapsec_t mapSecId);

@@ -255,7 +255,8 @@ with the tables below completed so that the run reports nothing untranslated.
 | `ITEM_TM26_EARTHQUAKE` style names, `MOVETUTOR_X` | `ITEM_TM26`, `TUTOR_MOVE_X` | |
 | `MULTICHOICE_X` | `MULTI_KANTO_X`: pokefirered's list (`src/script_menu.c`) and its texts (`src/strings.c`) generated into `src/data/kanto_multichoice.h` + `kanto_multichoice_table.h`, the ids after Emerald's in `constants/script_menu.h` (`MULTI_KANTO_FIRST`) | PS-105; a `script_constants.tsv` row wins when Emerald has the same list (`MULTI_BATTLE_MODE`) |
 | `INGAME_TRADE_X` | `INGAME_TRADE_KANTO_X`: FireRed's entry of `src/data/ingame_trades.h` (and its mail) appended to Emerald's `sIngameTrades[]` / `sIngameTradeMail[]` through `src/data/kanto_ingame_trades.h` / `kanto_ingame_trade_mail.h`, ids after Emerald's (`INGAME_TRADE_KANTO_FIRST`, `INGAME_TRADE_KANTO_MAIL_FIRST` in `constants/trade.h`) | PS-105; Hoenn's indices never move |
-| `LISTMENU_X`, `SCR_MENU_CANCEL`, `POCKET_*`, `STDSTRING_*`, `SEAGALLOP_*`, `FANCLUB_MEMBER*`, `MON_ICON_TINT_*`, `LAYOUT_*_CURRENT_STOPPED` | `script_constants.tsv` (an explicit row wins over every generic rule; the list menus are Emerald's scrollable multichoice `SCROLL_MULTI_*`, the Kanto badge names `STDSTRING_KANTO_*_BADGE` are in `src/script_menu.c`) | |
+| `LISTMENU_X`, `SCR_MENU_CANCEL`, `POCKET_*`, `STDSTRING_*`, `SEAGALLOP_*`, `MON_ICON_TINT_*`, `LAYOUT_*_CURRENT_STOPPED` | `script_constants.tsv` (an explicit row wins over every generic rule; the list menus are Emerald's scrollable multichoice `SCROLL_MULTI_*`, the Kanto badge names `STDSTRING_KANTO_*_BADGE` are in `src/script_menu.c`) | |
+| `FANCLUB_MEMBER1..8`, `NUM_TRAINER_FAN_CLUB_MEMBERS` | unchanged: Emerald's (`constants/field_specials.h`, the member's bit 8..15 of the fan club var; pokefirered's 0..7 index the same bits of its byte) | PS-114 (were pokefirered's values in `script_constants.tsv` while the specials were stubs) |
 | a flag / var only the engine's C code uses (`VAR_MAGIKARP_SIZE_RECORD`) | `VAR_KANTO_X`, allocated like the scripts' ids | `engine_ids.tsv` (PS-105) |
 | `HELPCONTEXT_*`, `FAMECHECKER_*`, `FCPICKSTATE_*`, `QL_*` | `0` (their shims ignore them) | |
 | text: `‥`, `{FONT_MALE}`, `{FONT_FEMALE}` | `⋯`, dropped, dropped | `text.tsv`; every other character and `{PLACEHOLDER}` must be in our `charmap.txt` |
@@ -352,6 +353,18 @@ party untouched (`battle_controller_wally.c`, `battle_main.c`, `battle_message.c
 the S.S. ANNE departure (`KantoDoSSAnneDepartureCutscene`) are ports in `src/kanto_specials.c`. Their pictures (the old man's
 back picture and palette, `graphics/script_menu/*_fossil.png`, `graphics/ss_anne/wake.png` / `smoke.png`) are copied to
 `graphics/kanto_field_specials/` with the other engine graphics (`@ENGINE_GRAPHICS` in `KantoEvents.pm`).
+
+Engine side (PS-114, every hook `// PS-114:`): the Pokémon Tower ghosts and the Saffron Pokémon Trainer Fan Club. Ghost battles
+are pokefirered's `BATTLE_TYPE_GHOST` (`| BATTLE_TYPE_GHOST_UNVEILED`) without a battle type bit (pokefirered's bits are Emerald's
+`TWO_OPPONENTS` / `LEGENDARY`): `src/battle_setup.c` keeps a flag (`IsGhostBattle`, `IsGhostBattleWithoutScope`,
+`IsGhostBattleWithScope`) for a wild battle on a haunted map without the unveiling item (`RegionInfo.ghostMaps`, `src/region.c`:
+the Tower's seven floors and the SILPH SCOPE) and for `KantoStartMarowakBattle`. The run copies pokefirered's ghost picture
+(`graphics/pokemon/ghost/front.png` to `graphics/kanto_field_specials/ghost_front.png`, `@ENGINE_GRAPHICS`); the battle texts,
+battle scripts and the three animations (`B_ANIM_MON_SCARED`, `B_ANIM_GHOST_GET_OUT`, `B_ANIM_SILPH_SCOPED`) are copied by hand into
+`src/battle_message.c`, `data/battle_scripts_*.s` and `data/battle_anim_scripts.s` like PS-107's. The fan club specials
+(`specials.tsv` `port:Kanto*`, `src/field_specials.c`) run Emerald's Lilycove fan club logic on the Saffron club's own vars
+(`engine_ids.tsv`: `VAR_KANTO_FANCLUB_FAN_COUNTER`, `VAR_KANTO_FANCLUB_LOSE_FAN_TIMER`), its `FLAG_KANTO_HIDE_SAFFRON_FAN_CLUB_*`
+flags and pokefirered's member orders; Lance's room now counts toward the Saffron club, not Lilycove's.
 
 PS-107 round 2: the Teachy TV (`src/teachy_tv.c`, the item's field use) and the POKé DUDE's demo battles
 (`src/battle_pokedude.c`; hooks `// PS-107:` in the player / opponent controllers, `battle_main.c`, `battle_script_commands.c`,

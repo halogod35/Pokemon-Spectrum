@@ -3504,7 +3504,8 @@ static void BattleIntroDrawTrainersOrMonsSprites(void)
                                       | BATTLE_TYPE_LINK
                                       | BATTLE_TYPE_RECORDED_LINK
                                       | BATTLE_TYPE_TRAINER_HILL))
-                 && !IsOldManTutorialBattle() && !IsPokedudeBattle()) // PS-107: the old man's Weedle and the POKé DUDE's opponents are not entered in the Pokédex (pokefirered)
+                 && !IsOldManTutorialBattle() && !IsPokedudeBattle() // PS-107: the old man's Weedle and the POKé DUDE's opponents are not entered in the Pokédex (pokefirered)
+                 && !IsGhostBattleWithoutScope()) // PS-114: nor an unidentified GHOST (pokefirered)
                 {
                     HandleSetPokedexFlag(SpeciesToNationalPokedexNum(gBattleMons[gActiveBattler].species), FLAG_SET_SEEN, gBattleMons[gActiveBattler].personality);
                 }
@@ -3625,6 +3626,11 @@ static void BattleIntroPrintWildMonAttacked(void)
     {
         gBattleMainFunc = BattleIntroPrintPlayerSendsOut;
         PrepareStringBattle(STRINGID_INTROMSG, 0);
+        if (IsGhostBattleWithScope()) // PS-114: pokefirered: the SILPH SCOPE unveils the ghost right after "The GHOST appeared!"
+        {
+            gBattleScripting.battler = GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT);
+            BattleScriptExecute(BattleScript_SilphScopeUnveiled);
+        }
     }
 }
 

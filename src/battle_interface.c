@@ -4,6 +4,7 @@
 #include "battle_controllers.h"
 #include "battle_interface.h"
 #include "battle_pokedude.h" // PS-107: IsPokedudeBattle
+#include "battle_setup.h" // PS-114: IsUnidentifiedGhost
 #include "graphics.h"
 #include "sprite.h"
 #include "window.h"
@@ -1930,6 +1931,9 @@ static void UpdateNickInHealthbox(u8 healthboxSpriteId, struct Pokemon *mon)
     if ((species == SPECIES_NIDORAN_F || species == SPECIES_NIDORAN_M) && StringCompare(nickname, gSpeciesNames[species]) == 0)
         gender = 100;
 
+    if (IsUnidentifiedGhost(mon, gSprites[healthboxSpriteId].hMain_Battler)) // PS-114: no gender icon on the "GHOST" (pokefirered)
+        gender = 100;
+
     // AddTextPrinterAndCreateWindowOnHealthbox's arguments are the same in all 3 cases.
     // It's possible they may have been different in early development phases.
     switch (gender)
@@ -1981,6 +1985,8 @@ static void TryAddPokeballIconToHealthbox(u8 healthboxSpriteId, bool8 noStatus)
 
     battler = gSprites[healthboxSpriteId].hMain_Battler;
     if (GetBattlerSide(battler) == B_SIDE_PLAYER)
+        return;
+    if (IsUnidentifiedGhost(&gEnemyParty[gBattlerPartyIndexes[battler]], battler)) // PS-114: the "GHOST" gives nothing away (pokefirered)
         return;
     if (!GetSetPokedexFlag(SpeciesToNationalPokedexNum(GetMonData(&gEnemyParty[gBattlerPartyIndexes[battler]], MON_DATA_SPECIES)), FLAG_GET_CAUGHT))
         return;

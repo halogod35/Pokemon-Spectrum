@@ -138,6 +138,7 @@ enum {
     BALL_3_SHAKES_FAIL,
     BALL_3_SHAKES_SUCCESS,
     BALL_TRAINER_BLOCK,
+    BALL_GHOST_DODGE, // PS-114: pokefirered: the Pokémon Tower GHOST dodges every ball
 };
 
 enum {

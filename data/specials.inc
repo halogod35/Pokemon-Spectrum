@@ -591,3 +591,10 @@ gSpecials::
 	def_special KantoOpenMuseumFossilPic
 	def_special KantoCloseMuseumFossilPic
 	def_special KantoDoSSAnneDepartureCutscene
+	@ PS-114: the Saffron Pokémon Trainer Fan Club the import had stubbed (src/field_specials.c, on Emerald's fan club logic)
+	def_special KantoBufferFanClubTrainerName
+	def_special KantoGetNumFansOfPlayerInTrainerFanClub
+	def_special KantoIsFanClubMemberFanOfPlayer
+	def_special KantoTryLoseFansFromPlayTime
+	def_special KantoUpdateTrainerFanClubGameClear
+	def_special KantoTryGainNewFanFromCounter

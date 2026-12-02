@@ -9,6 +9,7 @@
 #include "item.h"
 #include "util.h"
 #include "battle_scripts.h"
+#include "battle_setup.h" // PS-114: the ghost battles
 #include "battle_pokedude.h" // PS-107: the Teachy TV's POKé DUDE battles
 #include "random.h"
 #include "text.h"
@@ -449,6 +450,11 @@ bool8 TryRunFromBattle(u8 battler)
     else if (gBattleTypeFlags & (BATTLE_TYPE_FRONTIER | BATTLE_TYPE_TRAINER_HILL) && gBattleTypeFlags & BATTLE_TYPE_TRAINER)
     {
         effect++;
+    }
+    else if (IsGhostBattleWithoutScope()) // PS-114: the player always gets away from the unidentified GHOST (pokefirered)
+    {
+        if (GetBattlerSide(battler) == B_SIDE_PLAYER)
+            effect++;
     }
     else
     {
@@ -1994,6 +2000,7 @@ enum
     CANCELER_IMPRISONED,
     CANCELER_CONFUSED,
     CANCELER_PARALYZED,
+    CANCELER_GHOST, // PS-114: pokefirered's CANCELLER_GHOST (Pokémon Tower)
     CANCELER_IN_LOVE,
     CANCELER_BIDE,
     CANCELER_THAW,
@@ -2194,6 +2201,18 @@ u8 AtkCanceler_UnableToUseMove(void)
                 //CancelMultiTurnMoves(gBattlerAttacker);
                 gBattlescriptCurrInstr = BattleScript_MoveUsedIsParalyzed;
                 gHitMarker |= HITMARKER_UNABLE_TO_USE_MOVE;
+                effect = 1;
+            }
+            gBattleStruct->atkCancelerTracker++;
+            break;
+        case CANCELER_GHOST: // PS-114: pokefirered: against the unidentified GHOST the player is too scared to move, the GHOST only says "Get out..."
+            if (IsGhostBattleWithoutScope())
+            {
+                if (GetBattlerSide(gBattlerAttacker) == B_SIDE_PLAYER)
+                    gBattlescriptCurrInstr = BattleScript_TooScaredToMove;
+                else
+                    gBattlescriptCurrInstr = BattleScript_GhostGetOutGetOut;
+                gBattleCommunication[MULTISTRING_CHOOSER] = 0;
                 effect = 1;
             }
             gBattleStruct->atkCancelerTracker++;
@@ -2480,6 +2499,10 @@ u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveA
             move = gCurrentMove;
 
         GET_MOVE_TYPE(move, moveType);
+
+        if (IsGhostBattleWithoutScope() // PS-114: no Intimidate or Trace against the unidentified GHOST (pokefirered)
+         && (gLastUsedAbility == ABILITY_INTIMIDATE || gLastUsedAbility == ABILITY_TRACE))
+            return effect;
 
         switch (caseID)
         {

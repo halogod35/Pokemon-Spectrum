@@ -25,6 +25,8 @@
 #include "constants/songs.h"
 #include "constants/rgb.h"
 #include "constants/battle_palace.h"
+#include "battle_setup.h" // PS-114: the ghost battles
+#include "string_util.h" // PS-114
 
 extern const u8 gBattlePalaceNatureToMoveTarget[];
 extern const u8 *const gBattleAnims_General[];
@@ -923,7 +925,46 @@ void CopyBattleSpriteInvisibility(u8 battler)
     gBattleSpritesDataPtr->battlerData[battler].invisible = gSprites[gBattlerSpriteIds[battler]].invisible;
 }
 
-void HandleSpeciesGfxDataChange(u8 battlerAtk, u8 battlerDef, bool8 castform)
+// PS-114: pokefirered's ghost picture (graphics/pokemon/ghost/front.png, copied by tools/kanto_import to
+// graphics/kanto_field_specials/), shown for the opponent of a ghost battle until the SILPH SCOPE unveils it
+static const u8 sGhostFrontPic[] = INCGFX_U8("graphics/kanto_field_specials/ghost_front.png", ".4bpp");
+static const u16 sGhostFrontPicPal[] = INCGFX_U16("graphics/kanto_field_specials/ghost_front.png", ".gbapal");
+
+// PS-114: pokefirered's DecompressGhostFrontPic. The picture has one frame; it goes into every frame of the battler's
+// sprite buffer, so the species' front animation (whatever frame it shows) keeps showing the ghost.
+void DecompressGhostFrontPic(u8 battler)
+{
+    u8 position = GetBattlerPosition(battler);
+    u32 i;
+
+    for (i = 0; i < MAX_MON_PIC_FRAMES; i++)
+        CpuCopy32(sGhostFrontPic, gMonSpritesGfxPtr->sprites.byte[position] + i * MON_PIC_SIZE, MON_PIC_SIZE);
+    LoadPalette(sGhostFrontPicPal, OBJ_PLTT_ID(battler), PLTT_SIZE_4BPP);
+    LoadPalette(sGhostFrontPicPal, BG_PLTT_ID(8) + BG_PLTT_ID(battler), PLTT_SIZE_4BPP);
+}
+
+// PS-114: pokefirered's HandleSpeciesGfxDataChange case 255 (B_ANIM_SILPH_SCOPED): the ghost picture becomes the opponent's
+// own species, the healthbox shows its name and the caught ball
+static void HandleGhostUnveiled(u8 battler)
+{
+    struct Pokemon *mon = &gEnemyParty[gBattlerPartyIndexes[battler]];
+    u8 position = GetBattlerPosition(battler);
+    u16 species = GetMonData(mon, MON_DATA_SPECIES);
+    u32 personality = GetMonData(mon, MON_DATA_PERSONALITY);
+    u32 otId = GetMonData(mon, MON_DATA_OT_ID);
+
+    HandleLoadSpecialPokePic(&gMonFrontPicTable[species], gMonSpritesGfxPtr->sprites.ptr[position], species, personality);
+    DmaCopy32Defvars(3, gMonSpritesGfxPtr->sprites.ptr[position], (void *)(OBJ_VRAM0 + gSprites[gBattlerSpriteIds[battler]].oam.tileNum * 32), MON_PIC_SIZE);
+    LZDecompressWram(GetMonSpritePalFromSpeciesAndPersonality(species, otId, personality), gDecompressionBuffer);
+    LoadPalette(gDecompressionBuffer, OBJ_PLTT_ID(battler), PLTT_SIZE_4BPP);
+    gSprites[gBattlerSpriteIds[battler]].y = GetBattlerSpriteDefault_Y(battler);
+    StartSpriteAnim(&gSprites[gBattlerSpriteIds[battler]], gBattleMonForms[battler]);
+    SetMonData(mon, MON_DATA_NICKNAME, gSpeciesNames[species]);
+    UpdateHealthboxAttribute(gHealthboxSpriteIds[battler], mon, HEALTHBOX_NICK);
+    UpdateHealthboxAttribute(gHealthboxSpriteIds[battler], mon, HEALTHBOX_STATUS_ICON);
+}
+
+void HandleSpeciesGfxDataChange(u8 battlerAtk, u8 battlerDef, u8 castform) // PS-114: u8, GHOST_UNVEIL_TRANSFORM is not a bool
 {
     u16 paletteOffset;
     u32 personalityValue;
@@ -931,6 +972,11 @@ void HandleSpeciesGfxDataChange(u8 battlerAtk, u8 battlerDef, bool8 castform)
     u8 position;
     const u32 *lzPaletteData;
 
+    if (castform == GHOST_UNVEIL_TRANSFORM) // PS-114: the SILPH SCOPE unveils the ghost (pokefirered's transformType 255)
+    {
+        HandleGhostUnveiled(battlerAtk);
+        return;
+    }
     if (castform)
     {
         StartSpriteAnim(&gSprites[gBattlerSpriteIds[battlerAtk]], gBattleSpritesDataPtr->animationData->animArg);
