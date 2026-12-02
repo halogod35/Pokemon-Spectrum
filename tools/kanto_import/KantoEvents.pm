@@ -130,10 +130,11 @@ sub init
         species  => defines("$repo/include/constants/species.h", 'SPECIES_'),
         moves    => defines("$repo/include/constants/moves.h", 'MOVE_'),
         songs    => defines("$repo/include/constants/songs.h", '(?:MUS|SE)_'),
-        classes  => defines("$repo/include/constants/trainers.h", 'TRAINER_CLASS_'),
-        pics     => defines("$repo/include/constants/trainers.h", 'TRAINER_PIC_'),
+        classes  => emerald_trainer_defines('TRAINER_CLASS_'), # PS-106: Emerald's own, not the classes / pics an earlier run generated
+        pics     => emerald_trainer_defines('TRAINER_PIC_'),
         tutors   => defines("$repo/include/constants/party_menu.h", 'TUTOR_MOVE_'),
     );
+    init_trainer_graphics(); # PS-106
     for (split /\n/, slurp("$frlg/data/specials.inc")) { $frSpecials{$1} = 1 if /def_special\s+(\w+)/ }
     for (split /\n/, slurp("$repo/data/specials.inc")) { $ourSpecials{$1} = 1 if /def_special\s+(\w+)/ }
     for (split /\n/, slurp("$repo/asm/macros/event.inc")) { $ourMacros{$1} = 1 if /^\s*\.macro\s+(\w+)/ }
@@ -222,6 +223,87 @@ sub init
     for my $k (sort keys %$sharedIds) { my $to = $sharedIds->{$k}{to}; err("shared_ids.tsv: $k -> $to is neither an Emerald flag / var nor a KANTO name") unless $our{flags}{$to} || $our{vars}{$to} || $to =~ /^(FLAG|VAR)_${UPFX}_/ }
     for my $k (sort keys %$sharedLabels) { my $to = $sharedLabels->{$k}{to}; err("shared_labels.tsv: $k -> $to is not a script label here") unless $ourLabels{$to}; err("shared_labels.tsv: $k is not a pokefirered label") unless exists $label{$k} }
     for my $l (@sharedRoots) { err("shared_roots.tsv: $l is not a pokefirered label") unless exists $label{$l}; err("shared_roots.tsv: $l is a map's label, not a shared one (use extra_roots.tsv)") if exists $label{$l} && $label{$l}{scope} ne 'shared' } # PS-104
+}
+
+# ---------------------------------------------------------------------------------------------
+# PS-106: trainer pictures and classes. Every pokefirered front picture a Kanto trainer uses is imported as
+# TRAINER_PIC_KANTO_<name> (FireRed's own art, also where Emerald has a picture of the same name); a pokefirered class
+# without a TRAINER_CLASS_ of the same name here is imported as TRAINER_CLASS_<name> with FireRed's class name and prize
+# money. Both are appended after Emerald's (Emerald's numbers never move), in pokefirered's order. A trainers.tsv row
+# still wins over the import (an Emerald stand-in), so a class or picture can be borrowed again on purpose.
+# ---------------------------------------------------------------------------------------------
+my $TRAINER_PICS_BEGIN = '// KANTO_PICS_BEGIN';
+my $TRAINER_PICS_END = '// KANTO_PICS_END';
+my $TRAINER_CLASSES_BEGIN = '// KANTO_CLASSES_BEGIN';
+my $TRAINER_CLASSES_END = '// KANTO_CLASSES_END';
+my $TRAINER_GFX_DIR = 'graphics/trainers/kanto'; # owned by the converter (removed and rewritten every --events run)
+my ($ourPicNext, $ourClassNext);   # the first free TRAINER_PIC_ / TRAINER_CLASS_ value after Emerald's
+my (%frPicValue, %frClassValue, %frPicCoords, %frPicGfx, %frPicPal, %frPicSize, %frPicAnimOk, %frClassName, %frClassMoney, %ourClassName);
+my $frMoneyDefault;
+# this repository's TRAINER_CLASS_ / TRAINER_PIC_ defines outside the generated blocks (Emerald's); records the next free value
+sub emerald_trainer_defines
+{
+    my $prefix = shift;
+    my $t = slurp("$repo/include/constants/trainers.h");
+    $t =~ s/^\Q$TRAINER_PICS_BEGIN\E.*?^\Q$TRAINER_PICS_END\E[^\n]*\n//ms;
+    $t =~ s/^\Q$TRAINER_CLASSES_BEGIN\E.*?^\Q$TRAINER_CLASSES_END\E[^\n]*\n//ms;
+    my (%d, $max);
+    for (split /\n/, $t)
+    {
+        next unless /^#define\s+($prefix\w*)\s+(0x[0-9A-Fa-f]+|\d+)\b/;
+        my ($name, $raw) = ($1, $2);
+        $d{$name} = 1;
+        my $v = $raw =~ /^0x/i ? hex($raw) : $raw;
+        $max = $v if !defined $max || $v > $max;
+    }
+    if ($prefix eq 'TRAINER_PIC_') { $ourPicNext = ($max // -1) + 1 } else { $ourClassNext = ($max // -1) + 1 }
+    return \%d;
+}
+sub init_trainer_graphics
+{
+    for (split /\n/, slurp("$frlg/include/constants/trainers.h"))
+    {
+        $frPicValue{$1} = $2 if /^#define\s+(TRAINER_PIC_\w+)\s+(\d+)\s*$/;
+        $frClassValue{$1} = $2 if /^#define\s+(TRAINER_CLASS_\w+)\s+(\d+)\s*$/;
+    }
+    my $t = slurp("$frlg/src/data/trainer_graphics/front_pic_tables.h");
+    # gTrainerFrontPicCoords is positional in pokefirered (entry n is picture n)
+    if ($t =~ /gTrainerFrontPicCoords\[\]\s*=\s*\{(.*?)\n\};/s)
+    {
+        my @coords = $1 =~ /\{(\s*\.size\s*=\s*\d+\s*,\s*\.y_offset\s*=\s*\d+\s*)\}/g;
+        my %byValue = reverse %frPicValue;
+        for my $i (0 .. $#coords) { my ($s, $y) = $coords[$i] =~ /(\d+)\D+(\d+)/; $frPicCoords{$byValue{$i}} = [$s, $y] if $byValue{$i} }
+    }
+    else { err("pokefirered src/data/trainer_graphics/front_pic_tables.h: no gTrainerFrontPicCoords") }
+    while ($t =~ /TRAINER_SPRITE\((\w+),\s*(\w+),\s*(\w+)\)/g) { $frPicGfx{"TRAINER_PIC_$1"} = $2; $frPicSize{"TRAINER_PIC_$1"} = $3 }
+    while ($t =~ /TRAINER_PAL\((\w+),\s*(\w+)\)/g) { $frPicPal{"TRAINER_PIC_$1"} = $2 }
+    # symbol -> source picture / palette (the .4bpp.lz / .gbapal.lz targets name the .png / .pal)
+    my $g = slurp("$frlg/src/data/graphics/trainers.h");
+    my %path;
+    while ($g =~ /const u32 (\w+)\[\]\s*=\s*INCBIN_U32\("([^"]+)"\)/g) { $path{$1} = $2 }
+    for my $p (keys %frPicGfx) { my $f = $path{$frPicGfx{$p}} // ''; $f =~ s/\.4bpp\.lz$/.png/; $frPicGfx{$p} = [$frPicGfx{$p}, $f] }
+    for my $p (keys %frPicPal) { my $f = $path{$frPicPal{$p}} // ''; $f =~ s/\.gbapal\.lz$/.pal/; $frPicPal{$p} = [$frPicPal{$p}, $f] }
+    # every pokefirered front picture animation is the one-frame sAnim_GeneralFrame0, as Emerald's; anything else is reported
+    my $anims = slurp("$frlg/src/data/trainer_graphics/front_pic_anims.h");
+    my %animBody;
+    while ($anims =~ /static const union AnimCmd \*const (sAnims_\w+)\[\]\s*=\s*\{(.*?)\};/sg) { $animBody{$1} = $2 }
+    while ($anims =~ /\[(TRAINER_PIC_\w+)\]\s*=\s*(sAnims_\w+)/g)
+    {
+        my ($pic, $sym) = ($1, $2);
+        (my $body = $animBody{$sym} // '') =~ s/\s+//g;
+        $frPicAnimOk{$pic} = $body =~ /^sAnim_GeneralFrame0,?$/ ? 1 : 0;
+    }
+    # class names and prize money
+    for (split /\n/, slurp("$frlg/src/data/text/trainer_class_names.h")) { $frClassName{$1} = $2 if /\[(TRAINER_CLASS_\w+)\]\s*=\s*_\("((?:[^"\\]|\\.)*)"\)/ }
+    for (split /\n/, slurp("$repo/src/data/text/trainer_class_names.h")) { $ourClassName{$1} = $2 if /\[(TRAINER_CLASS_\w+)\]\s*=\s*_\("((?:[^"\\]|\\.)*)"\)/ }
+    my $m = slurp("$frlg/src/battle_main.c");
+    if ($m =~ /gTrainerMoneyTable\[\]\s*=\s*\{(.*?)\n\};/s)
+    {
+        my $body = $1;
+        while ($body =~ /\{\s*(TRAINER_CLASS_\w+)\s*,\s*(\d+)\s*\}/g) { $frClassMoney{$1} = $2 }
+        ($frMoneyDefault) = $body =~ /\{\s*0xFF\s*,\s*(\d+)\s*\}/;
+    }
+    else { err("pokefirered src/battle_main.c: no gTrainerMoneyTable") }
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -774,10 +856,12 @@ sub finish
     push @sum, "events: stubs hit: " . (join(", ", map { my $s = $_; "$s <- " . join("/", sort keys %{$stubsUsed{$s}}) } sort keys %stubsUsed) || 'none');
     push @sum, "events: macro shims used: " . (join(", ", map { "$_ x$macrosShimmed{$_}" } sort keys %macrosShimmed) || 'none');
     push @sum, "events: trainers: " . scalar(keys %trainersUsed) . " TRAINER_KANTO_* (" . join(", ", sort keys %trainersUsed) . ")";
+    push @sum, trainer_graphics_summary(); # PS-106
     push @sum, "events: sprites: " . scalar(keys %spritesUsed) . " OBJ_EVENT_GFX_KANTO_* (" . scalar(@spriteAllocOrder) . " allocated in kanto_sprites.tsv); metatile labels: " . scalar(keys %metatilesUsed);
     return @sum;
 }
 
+my (%rivalEntries, %moneyFactors); # PS-106 round 2: the entries announced by {RIVAL}; prize money factors written (factor => entries)
 sub finish_trainers
 {
     my ($hdr) = @_;
@@ -799,12 +883,28 @@ sub finish_trainers
         my $text = $frTrainer{$t} or do { err("trainer $t has no gTrainers entry in pokefirered"); next };
         my $where = "trainer $t";
         $text =~ s/\[\Q$t\E\]/[$ours]/;
-        if ($text =~ /\.trainerClass\s*=\s*(\w+)/) { my $c = $1; my $to = $our{classes}{$c} ? $c : $trainersTable->{$c}{to}; unless ($to && $our{classes}{$to}) { err("$where: class $c has no TRAINER_CLASS_ here (trainers.tsv)"); $to = $c } $text =~ s/\.trainerClass\s*=\s*\w+/.trainerClass = $to/ }
-        if ($text =~ /\.trainerPic\s*=\s*(\w+)/) { my $p = $1; my $to = $our{pics}{$p} ? $p : $trainersTable->{$p}{to}; unless ($to && $our{pics}{$to}) { err("$where: pic $p has no TRAINER_PIC_ here (trainers.tsv)"); $to = $p } $text =~ s/\.trainerPic\s*=\s*\w+/.trainerPic = $to/ }
+        if ($text =~ /\.trainerClass\s*=\s*(\w+)/) { my $to = trainer_class_for($1, $where); $text =~ s/\.trainerClass\s*=\s*\w+/.trainerClass = $to/ } # PS-106
+        if ($text =~ /\.trainerPic\s*=\s*(\w+)/) { my $to = trainer_pic_for($1, $where); $text =~ s/\.trainerPic\s*=\s*\w+/.trainerPic = $to/ }
         if ($text =~ /\.encounterMusic_gender\s*=\s*([^,\n]+)/) { for my $tok ($1 =~ /\b([A-Z][A-Z0-9_]*)\b/g) { err("$where: $tok is not defined here") unless $ourConstants{$tok} } }
-        if ($text =~ /\.trainerClass\s*=\s*(\w+)/ && ($1 eq 'TRAINER_CLASS_RIVAL' || $1 =~ /RIVAL/) && $frTrainer{$t} =~ /\.trainerClass\s*=\s*TRAINER_CLASS_(RIVAL_EARLY|RIVAL_LATE|CHAMPION)\b/ && $frTrainer{$t} =~ /\.trainerPic\s*=\s*TRAINER_PIC_(RIVAL_EARLY|RIVAL_LATE|CHAMPION_RIVAL)\b/)
+        # PS-106 round 2: the rival's entries are pokefirered's RIVAL_EARLY / RIVAL_LATE / CHAMPION trainers drawn with a rival picture
+        # (the Champion is the rival too: pokefirered announces the chosen name for all three classes); battle_message.c's
+        # TrainerClassAnnouncesRival() must know the class we gave them, or the empty name would be printed as it is
+        my ($frClass) = $frTrainer{$t} =~ /\.trainerClass\s*=\s*(\w+)/;
+        if (($frClass // '') =~ /^TRAINER_CLASS_(RIVAL_EARLY|RIVAL_LATE|CHAMPION)$/ && $frTrainer{$t} =~ /\.trainerPic\s*=\s*TRAINER_PIC_(RIVAL_EARLY|RIVAL_LATE|CHAMPION_RIVAL)\b/)
         {
+            my ($ourClass) = $text =~ /\.trainerClass\s*=\s*(\w+)/;
+            err("$where: the rival's class $ourClass is not one battle_message.c announces by {RIVAL} (RIVAL, RIVAL_EARLY, RIVAL_LATE, CHAMPION)") unless ($ourClass // '') =~ /^TRAINER_CLASS_(RIVAL|RIVAL_EARLY|RIVAL_LATE|CHAMPION)$/;
             $text =~ s/\.trainerName\s*=\s*_\("[^"]*"\)/.trainerName = _("$rivalName")/;
+            $rivalEntries{$ours} = 1;
+        }
+        # PS-106 round 2: FireRed's prize money for every Kanto trainer, also of a class shared with Emerald (Hoenn's entries have no
+        # .moneyFactor and keep gTrainerMoneyTable's class value, battle_script_commands.c GetTrainerMoneyFactor)
+        {
+            my $m = defined $frClass ? ($frClassMoney{$frClass} // $frMoneyDefault) : undef;
+            if (!defined $m) { err("$where: no prize money for pokefirered class " . ($frClass // '?')) }
+            elsif ($m < 1 || $m > 255) { err("$where: prize money factor $m does not fit .moneyFactor (u8, 0 = the class table)") }
+            elsif ($text !~ s/(\n(\s*)\.doubleBattle\s*=\s*[^,\n]+,)/$1\n$2.moneyFactor = $m,/) { err("$where: no .doubleBattle line to put .moneyFactor after") }
+            else { $moneyFactors{$m}++ }
         }
         if ($text =~ /\.party\s*=\s*(\w+)\((sParty_\w+)\)/)
         {
@@ -827,9 +927,139 @@ sub finish_trainers
     }
     $C{replace_marked_block}->("$repo/include/constants/opponents.h", "// KANTO_EVENTS_BEGIN", "// KANTO_EVENTS_END",
         $hdr . "// TRAINER_KANTO_* = TRAINER_KANTO_BASE + pokefirered's trainer id (stable by construction); flags through TRAINER_FLAG() (PS-070)\n" . join("\n", @consts) . (@consts ? "\n" : ""));
-    my $gen = "// PS-100: generated by tools/kanto_import/kanto_import.pl --events from pokefirered's src/data/trainers.h (classes / pics through\n// tools/kanto_import/trainers.tsv when Emerald has no twin). Included inside gTrainers[] (src/data/trainers.h). Do not edit.\n";
+    my $gen = "// PS-100: generated by tools/kanto_import/kanto_import.pl --events from pokefirered's src/data/trainers.h (PS-106: FireRed's own\n// pictures TRAINER_PIC_KANTO_* and classes, src/data/trainer_graphics/kanto_front_pics.h, src/data/kanto_trainer_classes.h;\n// a tools/kanto_import/trainers.tsv row borrows an Emerald one instead). Included inside gTrainers[] (src/data/trainers.h). Do not edit.\n";
     $C{queue_write}->("$repo/src/data/kanto_trainers.h", $gen . join("\n", @entries) . (@entries ? "\n" : ""));
     $C{queue_write}->("$repo/src/data/kanto_trainer_parties.h", "// PS-100: generated by tools/kanto_import/kanto_import.pl --events from pokefirered's src/data/trainer_parties.h. Do not edit.\n" . join("\n\n", @parties) . (@parties ? "\n" : ""));
+    finish_trainer_graphics(); # PS-106
+}
+
+# PS-106: pokefirered class / picture -> ours. A trainers.tsv row borrows an Emerald one; otherwise a class of the same name
+# here is shared (YOUNGSTER, LASS, ...) and any other class is imported; every picture is imported (FireRed's art).
+my (%picsImported, %classesImported, %classesShared, %tsvBorrowed);
+sub trainer_class_for
+{
+    my ($c, $where) = @_;
+    if (my $row = $trainersTable->{$c})
+    {
+        err("$where: trainers.tsv maps class $c to $row->{to}, which is not an Emerald TRAINER_CLASS_") unless $our{classes}{$row->{to}};
+        $tsvBorrowed{$c} = $row->{to};
+        return $row->{to};
+    }
+    if ($our{classes}{$c}) { $classesShared{$c}++; return $c }
+    err("$where: class $c is not a pokefirered class") unless defined $frClassValue{$c};
+    $classesImported{$c}++;
+    return $c;
+}
+sub trainer_pic_for
+{
+    my ($p, $where) = @_;
+    if (my $row = $trainersTable->{$p})
+    {
+        err("$where: trainers.tsv maps picture $p to $row->{to}, which is not an Emerald TRAINER_PIC_") unless $our{pics}{$row->{to}};
+        $tsvBorrowed{$p} = $row->{to};
+        return $row->{to};
+    }
+    err("$where: picture $p is not a pokefirered picture") unless defined $frPicValue{$p};
+    $picsImported{$p}++;
+    (my $rest = $p) =~ s/^TRAINER_PIC_//;
+    return "TRAINER_PIC_${UPFX}_$rest";
+}
+# CamelCase of a pokefirered symbol's tail: gTrainerFrontPic_RivalEarly -> RivalEarly
+sub frlg_sym_tail { my $s = shift; $s =~ s/^g\w+?_//; return $s }
+sub finish_trainer_graphics
+{
+    # pictures: constants, picture / palette copies, the four tables' entries
+    my (@picConsts, @gfx, @anims, @animEntries, @coords, @sprites, @pals, %written);
+    my $n = $ourPicNext;
+    for my $p (sort { $frPicValue{$a} <=> $frPicValue{$b} } keys %picsImported)
+    {
+        (my $rest = $p) =~ s/^TRAINER_PIC_//;
+        my $ours = "TRAINER_PIC_${UPFX}_$rest";
+        my $where = "picture $p";
+        my ($gfxSym, $png) = @{$frPicGfx{$p} // []};
+        my ($palSym, $pal) = @{$frPicPal{$p} // []};
+        unless ($gfxSym && $png && -f "$frlg/$png") { err("$where: no front picture in pokefirered (gTrainerFrontPicTable / src/data/graphics/trainers.h)"); next }
+        unless ($palSym && $pal && -f "$frlg/$pal") { err("$where: no palette in pokefirered (gTrainerFrontPicPaletteTable / src/data/graphics/trainers.h)"); next }
+        err("$where: pokefirered's sprite size $frPicSize{$p} is not TRAINER_PIC_SIZE (0x800)") unless ($frPicSize{$p} // '') =~ /^(0x800|2048|TRAINER_PIC_SIZE)$/i;
+        my ($w, $h) = png_size("$frlg/$png");
+        err("$where: $png is ${w}x$h, a trainer front picture is 64x64") unless $w == 64 && $h == 64;
+        err("$where: pokefirered's front animation is not the one-frame sAnim_GeneralFrame0") unless $frPicAnimOk{$p};
+        my $c = $frPicCoords{$p} or do { err("$where: no gTrainerFrontPicCoords entry in pokefirered"); next };
+        my $tail = 'Kanto' . frlg_sym_tail($gfxSym);
+        my $base = basename($png, '.png');            # rival_early_front_pic
+        my $palBase = basename($pal);                 # rival_early.pal
+        for my $f (["$TRAINER_GFX_DIR/$base.png", slurp_raw("$frlg/$png")], ["$TRAINER_GFX_DIR/$palBase", do { my $x = slurp("$frlg/$pal"); $x =~ s/\n/\r\n/g; $x }]) # JASC-PAL files are CRLF in both repositories
+        {
+            err("$where: $f->[0] is written twice") if $written{$f->[0]}++;
+            $C{queue_write}->("$repo/$f->[0]", $f->[1]);
+        }
+        push @picConsts, sprintf("#define %-36s %3d // pokefirered %s", $ours, $n++, $p);
+        push @gfx, "static const u32 sTrainerFrontPic_${tail}[] = INCGFX_U32(\"$TRAINER_GFX_DIR/$base.png\", \".4bpp.lz\");",
+                   "static const u32 sTrainerPalette_${tail}[] = INCGFX_U32(\"$TRAINER_GFX_DIR/$palBase\", \".gbapal.lz\");";
+        push @anims, "static const union AnimCmd *const sAnims_${tail}[] =\n{\n    sAnim_GeneralFrame0,\n};";
+        push @coords, "    [$ours] = {.size = $c->[0], .y_offset = $c->[1]},";
+        push @sprites, "    TRAINER_SPRITE(${UPFX}_$rest, sTrainerFrontPic_${tail}, TRAINER_PIC_SIZE),";
+        push @pals, "    TRAINER_PAL(${UPFX}_$rest, sTrainerPalette_${tail}),";
+        push @animEntries, "    [$ours] = sAnims_${tail},";
+    }
+    err("TRAINER_PIC_ count $n does not fit struct Trainer.trainerPic (u8)") if $n > 256;
+    push @picConsts, sprintf("#define %-36s %3d", 'TRAINER_PICS_COUNT', $n);
+    my $genNote = "// PS-106: generated by tools/kanto_import/kanto_import.pl --events (FireRed's front pictures of the Kanto trainers). Do not edit.\n";
+    $C{replace_marked_block}->("$repo/include/constants/trainers.h", $TRAINER_PICS_BEGIN, $TRAINER_PICS_END, $genNote . join("\n", @picConsts) . "\n");
+    my $macro = sub { my ($name, @lines) = @_; return "#define $name" . (@lines ? " \\\n" . join(" \\\n", @lines) : "") . "\n" };
+    $C{queue_write}->("$repo/src/data/trainer_graphics/kanto_front_pics.h",
+        "// PS-106: generated by tools/kanto_import/kanto_import.pl --events from pokefirered's src/data/trainer_graphics/front_pic_tables.h,\n"
+      . "// front_pic_anims.h and src/data/graphics/trainers.h: the front pictures of the Kanto trainers (TRAINER_PIC_KANTO_*, appended after\n"
+      . "// Emerald's in include/constants/trainers.h), copied to $TRAINER_GFX_DIR/. Included by front_pic_anims.h (src/data.c);\n"
+      . "// the KANTO_TRAINER_FRONT_PIC_* lists close Emerald's four tables, indexed by picture. Do not edit.\n\n"
+      . join("\n", @gfx) . (@gfx ? "\n\n" : "")
+      . join("\n\n", @anims) . (@anims ? "\n\n" : "")
+      . $macro->('KANTO_TRAINER_FRONT_PIC_ANIMS', @animEntries) . "\n"
+      . $macro->('KANTO_TRAINER_FRONT_PIC_COORDS', @coords) . "\n"
+      . $macro->('KANTO_TRAINER_FRONT_PIC_SPRITES', @sprites) . "\n"
+      . $macro->('KANTO_TRAINER_FRONT_PIC_PALETTES', @pals));
+    # classes: constants, names, prize money
+    my (@classConsts, @names, @money);
+    $n = $ourClassNext;
+    for my $c (sort { $frClassValue{$a} <=> $frClassValue{$b} } keys %classesImported)
+    {
+        my $where = "class $c";
+        my $name = $frClassName{$c};
+        unless (defined $name) { err("$where: no gTrainerClassNames entry in pokefirered"); $name = '' }
+        (my $plain = $name) =~ s/\{\w+\}/X/g;
+        err("$where: name \"$name\" is longer than the 12 characters of gTrainerClassNames[][13]") if length($plain) > 12;
+        push @classConsts, sprintf("#define %-28s 0x%02x // pokefirered %s", $c, $n++, $c);
+        push @names, "    [$c] = _(\"$name\"),";
+        # a class missing from pokefirered's money table gets its default entry, as there
+        my $m = $frClassMoney{$c} // $frMoneyDefault;
+        err("$where: no prize money in pokefirered's gTrainerMoneyTable and no default") unless defined $m;
+        push @money, "    {$c, " . ($m // 0) . "},";
+    }
+    err("TRAINER_CLASS_ count $n does not fit struct Trainer.trainerClass (u8, 0xFF ends gTrainerMoneyTable)") if $n > 0xFF;
+    push @classConsts, sprintf("#define %-28s 0x%02x", 'TRAINER_CLASSES_COUNT', $n);
+    $genNote = "// PS-106: generated by tools/kanto_import/kanto_import.pl --events (FireRed's classes without an Emerald twin). Do not edit.\n";
+    $C{replace_marked_block}->("$repo/include/constants/trainers.h", $TRAINER_CLASSES_BEGIN, $TRAINER_CLASSES_END, $genNote . join("\n", @classConsts) . "\n");
+    $C{queue_write}->("$repo/src/data/kanto_trainer_classes.h",
+        "// PS-106: generated by tools/kanto_import/kanto_import.pl --events from pokefirered's src/data/text/trainer_class_names.h and\n"
+      . "// gTrainerMoneyTable (src/battle_main.c): the Kanto trainer classes without an Emerald twin (TRAINER_CLASS_*, appended after\n"
+      . "// Emerald's in include/constants/trainers.h). KANTO_TRAINER_CLASS_NAMES closes gTrainerClassNames[] (src/data/text/trainer_class_names.h),\n"
+      . "// KANTO_TRAINER_MONEY goes before the 0xFF end of gTrainerMoneyTable[] (src/battle_main.c). Do not edit.\n"
+      . "#ifndef GUARD_KANTO_TRAINER_CLASSES_H\n#define GUARD_KANTO_TRAINER_CLASSES_H\n\n"
+      . $macro->('KANTO_TRAINER_CLASS_NAMES', @names) . "\n"
+      . $macro->('KANTO_TRAINER_MONEY', @money) . "\n"
+      . "#endif // GUARD_KANTO_TRAINER_CLASSES_H\n");
+}
+# PS-106: the summary lines of the trainer picture / class import
+sub trainer_graphics_summary
+{
+    my @sum;
+    push @sum, "events: trainer pictures: " . scalar(keys %picsImported) . " TRAINER_PIC_KANTO_* imported from pokefirered (" . join(", ", map { s/^TRAINER_PIC_//r } sort { $frPicValue{$a} <=> $frPicValue{$b} } keys %picsImported) . ")";
+    push @sum, "events: trainer classes: " . scalar(keys %classesImported) . " imported (" . join(", ", map { s/^TRAINER_CLASS_//r . " \"$frClassName{$_}\" " . ($frClassMoney{$_} // $frMoneyDefault) } sort { $frClassValue{$a} <=> $frClassValue{$b} } keys %classesImported) . "); "
+             . scalar(keys %classesShared) . " shared with Emerald (" . join(", ", map { my $c = $_; my $d = ($frClassName{$c} // '') ne ($ourClassName{$c} // '') ? " [FRLG \"$frClassName{$c}\", here \"$ourClassName{$c}\"]" : ''; s/^TRAINER_CLASS_//r . $d } sort keys %classesShared) . ")";
+    push @sum, "events: rival entries announced by {RIVAL} (empty name): " . scalar(keys %rivalEntries) . " (" . join(", ", map { s/^TRAINER_KANTO_//r } sort keys %rivalEntries) . ")";
+    push @sum, "events: .moneyFactor (FireRed's prize money) on every Kanto trainer: " . join(", ", map { "$_ x$moneyFactors{$_}" } sort { $a <=> $b } keys %moneyFactors);
+    push @sum, "events: trainers.tsv stand-ins still borrowed: " . (join(", ", map { "$_->$tsvBorrowed{$_}" } sort keys %tsvBorrowed) || 'none');
+    return @sum;
 }
 
 # pokefirered sprites -> OBJ_EVENT_GFX_KANTO_*: png copies, pic tables, graphics infos, pointer table entries
@@ -1069,6 +1299,8 @@ my @ENGINE_GRAPHICS = (
     (map { [ "graphics/field_specials/elite_four_lighting_$_.pal", "graphics/kanto_field_specials/elite_four_lighting_$_.pal" ] } 0 .. 11),
     (map { [ "graphics/field_specials/champion_room_lighting_$_.pal", "graphics/kanto_field_specials/champion_room_lighting_$_.pal" ] } 0 .. 8),
     [ 'graphics/misc/emoticons.png', 'graphics/field_effects/pics/kanto_emoticons.png' ],
+    # PS-106 round 2: the mugshot banner palettes of the Kanto Elite Four / Champion battle transitions (src/battle_transition.c)
+    (map { [ "graphics/battle_transitions/${_}_bg.pal", "graphics/kanto_field_specials/mugshot_${_}_bg.pal" ] } qw(lorelei bruno agatha lance blue)),
 );
 sub finish_engine_graphics
 {

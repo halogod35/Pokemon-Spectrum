@@ -20,6 +20,27 @@ struct RegionFlySpot
     u16 visitedFlag;      // FLAG_* that unlocks it (and marks the region as visited)
 };
 
+// PS-106 round 2: a region's own battle music (Kanto: pokefirered's GetBattleBGM, the victory themes of HandleEndTurn_BattleWon and
+// the wild victory theme, PlayTrainerEncounterMusic). Used for every non-link, non-Frontier / Trainer Hill / e-Reader / secret base
+// battle in that region; a NULL RegionInfo.battleMusic keeps Emerald's choice.
+struct RegionClassBattleMusic
+{
+    u8 trainerClass;
+    u16 battle;
+    u16 victory;
+};
+
+struct RegionBattleMusic
+{
+    u16 wildBattle;
+    u16 wildVictory;
+    u16 trainerBattle;                              // any class without a classMusic entry
+    u16 trainerVictory;
+    const struct RegionClassBattleMusic *classMusic; // classes with their own battle / victory theme (gym leaders, ...)
+    u8 classMusicCount;
+    const u16 *encounterMusic;                      // TRAINER_ENCOUNTER_MUSIC_COUNT songs, by a trainer's encounter music id
+};
+
 struct RegionInfo
 {
     const u8 *name;                                // Fly map, wall map, trainer card, met location. Up to 10 characters fit the Fly window.
@@ -51,6 +72,7 @@ struct RegionInfo
     s16 newGameY;
     bool8 newGameStartsClock;                      // PS-105: TRUE: a new game started here sets the game clock to the computer's time (Kanto: FRLG has no clock and no wall clock scene); FALSE: the region's own story sets it (Hoenn: the bedroom wall clock)
     const struct RegionalDexInfo *regionalDex;      // PS-109: the regional Pokédex of a game STARTED here (until the National Pokédex): Hoenn gRegionalDex_Hoenn, Kanto gRegionalDex_Kanto (pokedex.h); NULL: Hoenn's
+    const struct RegionBattleMusic *battleMusic;   // PS-106 round 2: this region's battle / victory / trainer encounter music; NULL: Emerald's (Hoenn)
 };
 
 // PS-100: NPC object palette sets (slots PALSLOT_NPC_1..4 and their reflections), see InitObjectEventPalettes()
@@ -69,6 +91,10 @@ u8 GetNextVisitedRegion(u8 region, s8 direction);
 u8 GetRegionForPokenavMap(u8 region);
 const struct RegionFlySpot *GetRegionFlySpot(u8 region, mapsec_t mapSecId);
 bool8 MapSecHasName(mapsec_t mapSecId);
+
+// PS-106 round 2: the current region's battle music (struct RegionBattleMusic); 0: the caller keeps Emerald's choice
+u16 GetRegionBattleMusic(bool8 victory);
+u16 GetRegionTrainerEncounterMusic(u8 encounterMusicId);
 
 // Met locations (u8 in Pokémon and TV data)
 metloc_u8_t GetMetLocationForMapSec(mapsec_t mapSecId);

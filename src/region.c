@@ -18,6 +18,13 @@
 #include "constants/heal_locations.h"
 #include "constants/maps.h"
 #include "constants/region_map_sections.h"
+#include "battle.h" // PS-106 round 2: gBattleTypeFlags (the region's battle music)
+#include "battle_setup.h"
+#include "data.h"
+#include "constants/battle.h"
+#include "constants/opponents.h"
+#include "constants/songs.h"
+#include "constants/trainers.h"
 
 STATIC_ASSERT(METLOC_REGION_START == MAPSEC_NONE + 1, MetLocRegionStartFollowsMapSecNone);
 STATIC_ASSERT(METLOC_REGION_END < METLOC_SPECIAL_EGG, MetLocRegionEndBeforeSpecials);
@@ -48,6 +55,44 @@ static const u32 sKantoRegionMap_TilemapLZ[] = INCGFX_U32("graphics/pokenav/regi
 
 #include "data/region_map/region_map_layout.h"
 #include "data/region_map/kanto_region.h" // PS-094: generated: sKantoRegionMapLayout, sKantoRegionFlySpots, MAPSEC_KANTO_FIRST/LAST
+
+// PS-106 round 2: pokefirered's battle music, as its GetBattleBGM (pokemon.c), HandleEndTurn_BattleWon (battle_main.c), the wild
+// victory theme (battle_script_commands.c) and PlayTrainerEncounterMusic (battle_setup.c) choose it, with FireRed's songs (MUS_RG_*)
+static const struct RegionClassBattleMusic sKantoClassBattleMusic[] =
+{
+    { TRAINER_CLASS_LEADER,     MUS_RG_VS_GYM_LEADER, MUS_RG_VICTORY_GYM_LEADER },
+    { TRAINER_CLASS_ELITE_FOUR, MUS_RG_VS_GYM_LEADER, MUS_RG_VICTORY_TRAINER },
+    { TRAINER_CLASS_CHAMPION,   MUS_RG_VS_CHAMPION,   MUS_RG_VICTORY_GYM_LEADER },
+};
+
+static const u16 sKantoTrainerEncounterMusic[TRAINER_ENCOUNTER_MUSIC_COUNT] =
+{
+    [TRAINER_ENCOUNTER_MUSIC_MALE]        = MUS_RG_ENCOUNTER_BOY,
+    [TRAINER_ENCOUNTER_MUSIC_FEMALE]      = MUS_RG_ENCOUNTER_GIRL,
+    [TRAINER_ENCOUNTER_MUSIC_GIRL]        = MUS_RG_ENCOUNTER_GIRL,
+    [TRAINER_ENCOUNTER_MUSIC_SUSPICIOUS]  = MUS_RG_ENCOUNTER_ROCKET,
+    [TRAINER_ENCOUNTER_MUSIC_INTENSE]     = MUS_RG_ENCOUNTER_BOY,
+    [TRAINER_ENCOUNTER_MUSIC_COOL]        = MUS_RG_ENCOUNTER_BOY,
+    [TRAINER_ENCOUNTER_MUSIC_AQUA]        = MUS_RG_ENCOUNTER_ROCKET, // Team Rocket, Giovanni
+    [TRAINER_ENCOUNTER_MUSIC_MAGMA]       = MUS_RG_ENCOUNTER_ROCKET,
+    [TRAINER_ENCOUNTER_MUSIC_SWIMMER]     = MUS_RG_ENCOUNTER_BOY,
+    [TRAINER_ENCOUNTER_MUSIC_TWINS]       = MUS_RG_ENCOUNTER_GIRL,
+    [TRAINER_ENCOUNTER_MUSIC_ELITE_FOUR]  = MUS_RG_ENCOUNTER_BOY,
+    [TRAINER_ENCOUNTER_MUSIC_HIKER]       = MUS_RG_ENCOUNTER_BOY,
+    [TRAINER_ENCOUNTER_MUSIC_INTERVIEWER] = MUS_RG_ENCOUNTER_BOY,
+    [TRAINER_ENCOUNTER_MUSIC_RICH]        = MUS_RG_ENCOUNTER_BOY,
+};
+
+static const struct RegionBattleMusic sKantoBattleMusic =
+{
+    .wildBattle = MUS_RG_VS_WILD,
+    .wildVictory = MUS_RG_VICTORY_WILD,
+    .trainerBattle = MUS_RG_VS_TRAINER,
+    .trainerVictory = MUS_RG_VICTORY_TRAINER,
+    .classMusic = sKantoClassBattleMusic,
+    .classMusicCount = ARRAY_COUNT(sKantoClassBattleMusic),
+    .encounterMusic = sKantoTrainerEncounterMusic,
+};
 
 static const struct RegionInfo sRegions[REGIONS_COUNT] =
 {
@@ -107,6 +152,7 @@ static const struct RegionInfo sRegions[REGIONS_COUNT] =
         .newGameY = 6,
         .newGameStartsClock = TRUE,                           // PS-105: day/night, berries and daily events from the first frame (user ruling 2026-11-30)
         .regionalDex = &gRegionalDex_Kanto,                   // PS-109: FRLG's KANTO Pokédex (national numbers 1..151) until Oak's National upgrade
+        .battleMusic = &sKantoBattleMusic,                    // PS-106 round 2: FireRed's battle, victory and trainer encounter music
     },
 };
 
@@ -134,6 +180,41 @@ static const struct RegionTransitDestination sRegionTransitDestinations[] =
 
 static EWRAM_DATA u8 sRegionTransitList[REGION_TRANSIT_MAX_ROWS] = {0};
 static EWRAM_DATA u8 sRegionTransitListCount = 0;
+
+// PS-106 round 2: the current region's battle music (RegionInfo.battleMusic) for the battle being set up / won, or 0 to keep
+// Emerald's choice: no table (Hoenn), a link or recorded battle, the Frontier, Trainer Hill, e-Reader trainers, a secret base,
+// Kyogre / Groudon / the Regis
+u16 GetRegionBattleMusic(bool8 victory)
+{
+    const struct RegionBattleMusic *music = GetRegionInfo(GetCurrentRegion())->battleMusic;
+    u32 i;
+
+    if (music == NULL)
+        return 0;
+    if (gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK | BATTLE_TYPE_RECORDED | BATTLE_TYPE_FRONTIER
+                          | BATTLE_TYPE_TRAINER_HILL | BATTLE_TYPE_EREADER_TRAINER | BATTLE_TYPE_KYOGRE_GROUDON | BATTLE_TYPE_REGI))
+        return 0;
+    if (!(gBattleTypeFlags & BATTLE_TYPE_TRAINER))
+        return victory ? music->wildVictory : music->wildBattle;
+    if (gTrainerBattleOpponent_A == TRAINER_SECRET_BASE)
+        return 0;
+    for (i = 0; i < music->classMusicCount; i++)
+    {
+        if (music->classMusic[i].trainerClass == gTrainers[gTrainerBattleOpponent_A].trainerClass)
+            return victory ? music->classMusic[i].victory : music->classMusic[i].battle;
+    }
+    return victory ? music->trainerVictory : music->trainerBattle;
+}
+
+// PS-106 round 2: the current region's "trainer spotted you" theme for an encounter music id, or 0 to keep Emerald's
+u16 GetRegionTrainerEncounterMusic(u8 encounterMusicId)
+{
+    const struct RegionBattleMusic *music = GetRegionInfo(GetCurrentRegion())->battleMusic;
+
+    if (music == NULL || music->encounterMusic == NULL || encounterMusicId >= TRAINER_ENCOUNTER_MUSIC_COUNT)
+        return 0;
+    return music->encounterMusic[encounterMusicId];
+}
 
 const struct RegionInfo *GetRegionInfo(u8 region)
 {

@@ -27,6 +27,7 @@ dialogue) is never imported.
 | Region transit | `sRegionTransitDestinations[]` in `src/region.c`, `data/scripts/region_transit.inc` | Ferry/train helper for scripts. |
 | Multiplayer | `src/mp/mp_presence.c` `sMapGroupSizes` | Presence keys on map group/num; one table entry per new map group. See `docs/multiplayer/design.md`, "Regions". |
 | Pokédex (PS-109) | `RegionInfo.regionalDex` (`struct RegionalDexInfo`, `include/pokedex.h`) | The regional Pokédex of a game **started** in the region (`gSaveBlock2Ptr->startRegion`, not the region the player is in): Hoenn `gRegionalDex_Hoenn` (Emerald's HOENN dex), Kanto `gRegionalDex_Kanto` (FRLG's KANTO dex, national numbers 1..151, `DEX_MODE_KANTO`); NULL: Hoenn's. Until the National Pokédex is enabled it is the dex the Pokédex lists and counts, the number on the summary screen, the trade gate (`IsSpeciesInRegionalDex`), the trainer card count and star and the CONTINUE / save boxes; after that it is the MODE screen's regional row and the label next to the first SEEN / OWN counts (`seenOwnLabelAnim`, a sprite in `graphics/pokedex/interface.png`). Birch's rating (PC, PokéNav) always rates the Hoenn dex. A new regional dex: a `RegionalDexInfo` in `src/pokedex.c`, a `DEX_MODE_*` value, mode texts in `src/strings.c`, a label sprite. |
+| Battle music (PS-106) | `RegionInfo.battleMusic` (`struct RegionBattleMusic`, `include/region.h`) | The region's wild / trainer battle and victory themes, per-class overrides (gym leader, Elite Four, Champion) and the "trainer spotted you" theme per `TRAINER_ENCOUNTER_MUSIC_*`, for every battle in the region that is not a link / recorded, Frontier, Trainer Hill, e-Reader, secret base or Kyogre / Groudon / Regi battle (`GetRegionBattleMusic`, `GetRegionTrainerEncounterMusic`). Kanto: FireRed's (`MUS_RG_*`, as pokefirered chooses them); NULL: Emerald's (Hoenn). |
 
 ### Met locations (u8 in the save)
 
@@ -70,7 +71,7 @@ hold a section id above 0xFF. Rule (`GetMetLocationForMapSec`, `region.c`):
    `METLOC_REGION_START + n`), layout, graphics, Fly spots, `hasPokenavMap`, `popupTheme`,
    `firstBadgeFlag`, `objectPaletteSet`, `getRivalName`, `bedroomPcOffScript`; to start a game there (PS-104):
    `newGameDescription`, `startNewGameIntro` (the professor's speech, ending in `CB2_NewGame`), `newGameScript`
-   (its new-game flags / vars, run for every region on every new game), `newGameFieldCallback`, `newGameMap/X/Y`, `regionalDex` (PS-109: the Pokédex a game started there has);
+   (its new-game flags / vars, run for every region on every new game), `newGameFieldCallback`, `newGameMap/X/Y`, `regionalDex` (PS-109: the Pokédex a game started there has); `battleMusic` (PS-106: its battle, victory and encounter music, NULL = Emerald's);
    a third startable region also needs a third window in `src/main_menu.c` (`REGION_MENU_MAX_ENTRIES`).
 9. **Transit.** Add the region's hub(s) to `sRegionTransitDestinations[]` and give a ferry/train
    NPC the script from `data/scripts/region_transit.inc` (example in the file).
@@ -93,7 +94,7 @@ their interiors (`tools/kanto_import/maps_ps094.txt`), PS-105 imported every map
 every NPC, trainer, sign, hidden item and trigger of Kanto, with pokefirered's Rock Smash rocks, cut trees
 and Strength boulders as Emerald's field-move objects (PS-096) and the two sailors of the boat as extras.
 FRLG-only systems are stubs and the real ports (Marowak ghost, S.S. Anne departure, credits, ...) are PS-107 (the Route 5 Day Care
-is ported: its own save slot, PS-105 round 2); trainer classes / pics are stand-ins until PS-106 (the PS-105 card lists them).
+is ported: its own save slot, PS-105 round 2); Kanto trainers show FireRed's own front pictures and classes (TEAM ROCKET, BOSS, RIVAL, ...; PS-106, `tools/kanto_import/README.md`).
 The imported story lives in its own namespace (`FLAG_KANTO_*`, `VAR_KANTO_*`, `TRAINER_KANTO_*`,
 `OBJ_EVENT_GFX_KANTO_*`, `Kanto*` labels and specials; the Kanto badges are `FLAG_BADGE09..16_GET`),
 with pokefirered's sprites and NPC palettes (u16 graphics ids, `RegionInfo.objectPaletteSet`), its

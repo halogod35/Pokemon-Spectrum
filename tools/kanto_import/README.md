@@ -241,7 +241,7 @@ with the tables below completed so that the run reports nothing untranslated.
 | `FLAG_TEMP_*`, `VAR_TEMP_*`, `VAR_0x800x`, `VAR_RESULT`, `VAR_FACING`, `VAR_LAST_TALKED`, `VAR_OBJ_GFX_ID_*` | unchanged | engine-shared |
 | `FLAG_SYS_POKEDEX_GET`, `FLAG_BADGE01_GET`, `VAR_CABLE_CLUB_STATE`, ... | Emerald's flag / var (`FLAG_BADGE09_GET` for the Kanto badge block) | `shared_ids.tsv` (also the FRLG names that exist here with another meaning and must not be shared: `VAR_STARTER_MON`, `FLAG_SYS_GAME_CLEAR`) |
 | `VAR_X` | `VAR_KANTO_X` | `kanto_ids.tsv` (`VARS_EXT_START + n`) |
-| `TRAINER_X` | `TRAINER_KANTO_X` = `TRAINER_KANTO_BASE` (1030) + pokefirered's id | stable by construction; entries in `src/data/kanto_trainers.h` / `kanto_trainer_parties.h`, classes and pics without a twin through `trainers.tsv` |
+| `TRAINER_X` | `TRAINER_KANTO_X` = `TRAINER_KANTO_BASE` (1030) + pokefirered's id | stable by construction; entries in `src/data/kanto_trainers.h` / `kanto_trainer_parties.h`, PS-106: every picture FireRed's own (`TRAINER_PIC_KANTO_X`), a class without an Emerald twin imported (`TRAINER_CLASS_X`); `trainers.tsv` rows would borrow an Emerald one instead (none left), see "Trainer pictures and classes" |
 | `LOCALID_X` | `LOCALID_KANTO_X` (`local_id` in `map.json`, mapjson defines them) | |
 | `OBJ_EVENT_GFX_X` | `OBJ_EVENT_GFX_KANTO_X` (256+, u16 graphics ids) | `kanto_sprites.tsv` (append-only); pokefirered's picture, pic table and graphics info are copied (`graphics/object_events/pics/kanto/`, `src/data/object_events/kanto/`) |
 | `OBJ_EVENT_GFX_ROCK_SMASH_ROCK` / `CUT_TREE` / `PUSHABLE_BOULDER` | Emerald's `BREAKABLE_ROCK` / `CUTTABLE_TREE` / `PUSHABLE_BOULDER` with Emerald's field-move scripts (PS-096's rule, now the general case) | |
@@ -286,10 +286,38 @@ FRLG-only script macros have shims in `asm/macros/event.inc` (`// PS-100`): `fam
 usual; the rival controller is PS-102/PS-103 work). A pokefirered special that is followed by `waitstate`
 (`StartOldManTutorialBattle`) takes a `stubwait:` row (PS-104, BUG-025): `KantoStub_Resume` re-enables the script on the
 next frame instead of leaving the waitstate hanging; the run rejects a plain `stub:` directly before a `waitstate`. The rival's trainer entries carry an empty name (PS-104, BUG-024,
-`trainers.tsv rival_name`): `src/battle_message.c` announces a `TRAINER_CLASS_RIVAL` trainer with an empty table name by
+`trainers.tsv rival_name`): `src/battle_message.c` announces a rival-class trainer (`TRAINER_CLASS_RIVAL`, and since PS-106 FireRed's `RIVAL_EARLY` / `RIVAL_LATE`) with an empty table name by
 the `{RIVAL}` placeholder, the name chosen in Oak's speech. Clone objects (a neighbour map's tree drawn across
 the border) are dropped with a note; a hidden item's `quantity` and `underfoot` are not in Emerald's
 bg event (noted, one item is given).
+
+Trainer pictures and classes (PS-106, every engine hook `// PS-106:`): every pokefirered front picture a Kanto
+trainer uses is imported, also where Emerald has a picture of the same name (a Kanto Youngster shows FireRed's
+Youngster): the `.png` and `.pal` are copied to `graphics/trainers/kanto/` (built by the INCGFX rules like
+Emerald's), `TRAINER_PIC_KANTO_X` is appended after Emerald's pictures in the `KANTO_PICS` marker block of
+`include/constants/trainers.h` (pokefirered's order, with `TRAINER_PICS_COUNT`), and
+`src/data/trainer_graphics/kanto_front_pics.h` holds the graphics, the one-frame animations and the lists
+`KANTO_TRAINER_FRONT_PIC_ANIMS / _COORDS / _SPRITES / _PALETTES` that close Emerald's four tables
+(pokefirered's coordinates; size, 64x64 and the animation are checked). A pokefirered class with a
+`TRAINER_CLASS_` of the same name here stays shared (YOUNGSTER, LASS, ...; the run reports any whose text
+differs); every other one is appended as `TRAINER_CLASS_X` (the `KANTO_CLASSES` marker block, with
+`TRAINER_CLASSES_COUNT`) with FireRed's class name and prize money, `src/data/kanto_trainer_classes.h`
+(`KANTO_TRAINER_CLASS_NAMES` closes `gTrainerClassNames[]`, `KANTO_TRAINER_MONEY` goes before the end of
+`gTrainerMoneyTable[]`). `src/data.c` asserts that the five tables cover `TRAINER_PICS_COUNT` /
+`TRAINER_CLASSES_COUNT` and that both fit `struct Trainer`'s u8 fields; the run refuses more than 256 pictures
+or 255 classes. A `trainers.tsv` row (`TRAINER_PIC_X` / `TRAINER_CLASS_X` -> an Emerald one) still wins over
+the import; none is left (the run lists the rows it used).
+
+Round 2 of PS-106: every Kanto trainer entry gets `.moneyFactor` = FireRed's prize money factor of its pokefirered class
+(`struct Trainer.moneyFactor`, 0 = Emerald's class table, so Hoenn's entries are unchanged; `battle_script_commands.c
+GetTrainerMoneyFactor`), also for classes shared with Emerald (a Kanto Hiker pays FireRed's 9, a Hoenn Hiker Emerald's 10).
+The rival's entries are pokefirered's RIVAL_EARLY / RIVAL_LATE / CHAMPION trainers with a rival picture: all of them, the
+Champion included, get the empty name that `src/battle_message.c` announces as `{RIVAL}` (the run checks that their class is
+one it knows). The Elite Four / Champion mugshot banner palettes (`lorelei` .. `blue`) are copied to
+`graphics/kanto_field_specials/mugshot_*_bg.pal` for the Kanto mugshot transitions (`src/battle_transition.c`, chosen by
+trainer picture in `src/battle_setup.c`). Kanto's battle, victory and trainer encounter music is the region table's
+(`RegionInfo.battleMusic`, `src/region.c`), not an importer output.
+
 
 Engine side (PS-100): graphics ids are u16 (`struct ObjectEvent` / `ObjectEventTemplate`, save format
 4); a region's NPC palette set is in the region table (`OBJ_PAL_SET_KANTO` loads pokefirered's
@@ -314,10 +342,11 @@ pokefirered's emoticon sheet copied to `graphics/field_effects/pics/kanto_emotic
 Outputs owned by the run (regenerated, never edited by hand): the event arrays and `scripts.inc` of
 the maps in the list, `data/scripts/kanto_shared.inc`, `src/data/object_events/kanto/*.h`,
 `graphics/object_events/pics/kanto/`, `graphics/object_events/palettes/kanto_*.pal`,
-`src/data/kanto_trainers.h`, `src/data/kanto_trainer_parties.h`, `graphics/kanto_oak_speech/`,
+`src/data/kanto_trainers.h`, `src/data/kanto_trainer_parties.h`, `src/data/kanto_trainer_classes.h`,
+`src/data/trainer_graphics/kanto_front_pics.h`, `graphics/trainers/kanto/`, `graphics/kanto_oak_speech/`,
 `src/data/kanto_multichoice.h`, `src/data/kanto_multichoice_table.h`, `src/data/kanto_ingame_trades.h`,
 `src/data/kanto_ingame_trade_mail.h`, `graphics/kanto_field_specials/`, `graphics/field_effects/pics/kanto_emoticons.png`,
-the `KANTO_EVENTS` marker blocks of
+the `KANTO_PICS` / `KANTO_CLASSES` marker blocks of `include/constants/trainers.h`, the `KANTO_EVENTS` marker blocks of
 `include/constants/{flags,vars,opponents,event_objects,metatile_labels,script_menu,trade}.h`, and the allocation tables
 `kanto_ids.tsv` / `kanto_sprites.tsv` (committed: a re-run never renumbers an id a save may hold).
 
