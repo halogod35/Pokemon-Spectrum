@@ -4403,7 +4403,7 @@ const struct Item gItems[] =
         .registrability = TRUE,
         .pocket = POCKET_KEY_ITEMS,
         .type = ITEM_USE_FIELD,
-        .fieldUseFunc = ItemUseOutOfBattle_CannotUse,
+        .fieldUseFunc = ItemUseOutOfBattle_TeachyTv, // PS-107: was ItemUseOutOfBattle_CannotUse
     },
 
     [ITEM_TRI_PASS] =

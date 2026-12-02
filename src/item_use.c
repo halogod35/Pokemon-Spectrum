@@ -35,6 +35,7 @@
 #include "strings.h"
 #include "string_util.h"
 #include "task.h"
+#include "teachy_tv.h" // PS-107: the Teachy TV
 #include "text.h"
 #include "constants/event_bg.h"
 #include "constants/event_objects.h"
@@ -628,6 +629,42 @@ void ItemUseOutOfBattle_PokeblockCase(u8 taskId)
 static void CB2_OpenPokeblockFromBag(void)
 {
     OpenPokeblockCase(PBLOCK_CASE_FIELD, CB2_ReturnToBagMenuPocket);
+}
+
+// PS-107 round 2: pokefirered's FieldUseFunc_TeachyTv: from the bag the Teachy TV returns to the bag (its pocket and
+// cursor as they were), from the field (the registered item) to the field
+static void CB2_OpenTeachyTvFromBag(void)
+{
+    InitTeachyTvController(0, CB2_ReturnToBagMenuPocket);
+}
+
+static void Task_OpenRegisteredTeachyTv(u8 taskId)
+{
+    if (!gPaletteFade.active)
+    {
+        CleanupOverworldWindowsAndTilemaps();
+        InitTeachyTvController(0, CB2_ReturnToField);
+        DestroyTask(taskId);
+    }
+}
+
+void ItemUseOutOfBattle_TeachyTv(u8 taskId)
+{
+    if (MenuHelpers_IsLinkActive() == TRUE)
+    {
+        DisplayDadsAdviceCannotUseItemMessage(taskId, gTasks[taskId].tUsingRegisteredKeyItem);
+    }
+    else if (gTasks[taskId].tUsingRegisteredKeyItem != TRUE)
+    {
+        gBagMenu->newScreenCallback = CB2_OpenTeachyTvFromBag;
+        Task_FadeAndCloseBagMenu(taskId);
+    }
+    else
+    {
+        gFieldCallback = FieldCB_ReturnToFieldNoScript;
+        FadeScreen(FADE_TO_BLACK, 0);
+        gTasks[taskId].func = Task_OpenRegisteredTeachyTv;
+    }
 }
 
 static void Task_OpenRegisteredPokeblockCase(u8 taskId)

@@ -1,6 +1,7 @@
 #include "global.h"
 #include "battle.h"
 #include "battle_anim.h"
+#include "battle_pokedude.h" // PS-107: the Teachy TV's POKé DUDE battles
 #include "decompress.h"
 #include "graphics.h"
 #include "main.h"
@@ -384,6 +385,11 @@ static void Task_DoPokeballSendOutAnim(u8 taskId)
         gBattlerTarget = battler;
         gSprites[ballSpriteId].x = 24;
         gSprites[ballSpriteId].y = 68;
+        if (IsPokedudeBattle()) // PS-107: the POKé DUDE's throw starts at his hand (pokefirered)
+        {
+            gSprites[ballSpriteId].x = 32;
+            gSprites[ballSpriteId].y = 64;
+        }
         gSprites[ballSpriteId].callback = SpriteCB_PlayerMonSendOut_1;
         break;
     case POKEBALL_OPPONENT_SENDOUT:

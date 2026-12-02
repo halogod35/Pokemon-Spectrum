@@ -1,6 +1,8 @@
 #include "global.h"
 #include "item_menu.h"
 #include "battle.h"
+#include "battle_pokedude.h" // PS-107: the POKé DUDE's bag
+#include "teachy_tv.h" // PS-107: TTVSCR_*
 #include "battle_controllers.h"
 #include "battle_pyramid.h"
 #include "frontier_util.h"
@@ -136,6 +138,7 @@ static void DestroyPocketSwitchArrowPair(void);
 static void PrepareTMHMMoveWindow(void);
 static bool8 IsWallysBag(void);
 static void Task_WallyTutorialBagMenu(u8);
+static void Task_PokedudeBagMenu(u8); // PS-107: the POKé DUDE's bag
 static void Task_BagMenu_HandleInput(u8);
 static void GetItemNameFromPocket(u8 *, u16);
 static void PrintItemDescription(int);
@@ -844,7 +847,9 @@ static bool8 LoadBagMenu_Graphics(void)
 static u8 CreateBagInputHandlerTask(u8 location)
 {
     u8 taskId;
-    if (location == ITEMMENULOCATION_WALLY)
+    if (location == ITEMMENULOCATION_WALLY && IsPokedudeBattle()) // PS-107: the POKé DUDE's bag (Wally's bag location, its own script)
+        taskId = CreateTask(Task_PokedudeBagMenu, 0);
+    else if (location == ITEMMENULOCATION_WALLY)
         taskId = CreateTask(Task_WallyTutorialBagMenu, 0);
     else
         taskId = CreateTask(Task_BagMenu_HandleInput, 0);
@@ -2359,6 +2364,118 @@ static void Task_WallyTutorialBagMenu(u8 taskId)
 }
 
 #undef tTimer
+
+// PS-107 round 2: pokefirered's InitPokedudeBag and Task_Bag_TeachyTvStatus / Task_Bag_TeachyTvCatching, the POKé DUDE's
+// bag in the Teachy TV's battles: Wally's tutorial bag (the player's Items and Poké Balls pockets put aside and given back
+// as they were) with pokefirered's items and a scripted cursor. The status show picks an ANTIDOTE and uses it on the
+// POKé DUDE's Pokémon (the scripted party menu, party_menu.c); the catching show shows the balls and picks a POKé BALL.
+// pokefirered's pocket order is Items / Key Items / Poké Balls; Emerald's Poké Balls pocket is the one right of Items.
+// B stops the show: the bag is given back and the Teachy TV's menu returns.
+void DoPokedudeBagMenu(void)
+{
+    PrepareBagForWallyTutorial();
+    AddBagItem(ITEM_POTION, 1);
+    AddBagItem(ITEM_ANTIDOTE, 1);
+    AddBagItem(ITEM_POKE_BALL, 5);
+    AddBagItem(ITEM_GREAT_BALL, 1);
+    AddBagItem(ITEM_NEST_BALL, 1);
+    GoToBagMenu(ITEMMENULOCATION_WALLY, ITEMS_POCKET, CB2_SetUpReshowBattleScreenAfterMenu2);
+}
+
+#define tTimer       data[8]
+#define tContextOpen data[9]
+#define POKEDUDE_BAG_DELAY 102 // pokefirered's frames between two steps
+
+static void PokedudeBagScrollList(u8 taskId, u16 key)
+{
+    s16 *data = gTasks[taskId].data;
+
+    gMain.newKeys = 0;
+    gMain.newAndRepeatedKeys = key;
+    ListMenu_ProcessInput(tListTaskId);
+}
+
+static void PokedudeBagChooseItem(u8 taskId, u16 itemId)
+{
+    s16 *data = gTasks[taskId].data;
+
+    PlaySE(SE_SELECT);
+    BagMenu_PrintCursor(tListTaskId, COLORID_GRAY_CURSOR);
+    gSpecialVar_ItemId = itemId;
+    OpenContextMenu(taskId);
+    tContextOpen = TRUE;
+}
+
+static void PokedudeBagClose(u8 taskId, MainCallback newScreen)
+{
+    s16 *data = gTasks[taskId].data;
+
+    if (tContextOpen)
+        RemoveContextWindow();
+    tContextOpen = FALSE;
+    RestoreBagAfterWallyTutorial();
+    gBagMenu->newScreenCallback = newScreen;
+    Task_FadeAndCloseBagMenu(taskId);
+}
+
+static void Task_PokedudeBagMenu(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+
+    if (gPaletteFade.active)
+        return;
+    if (JOY_NEW(B_BUTTON))
+    {
+        PokedudeBagClose(taskId, CB2_Pokedude_AbortToTeachyTv);
+        return;
+    }
+    if (Pokedude_GetScript() == TTVSCR_CATCHING)
+    {
+        switch (tTimer)
+        {
+        case POKEDUDE_BAG_DELAY * 1:
+            PlaySE(SE_SELECT);
+            SwitchBagPocket(taskId, MENU_CURSOR_DELTA_RIGHT, FALSE);
+            break;
+        case POKEDUDE_BAG_DELAY * 2:
+        case POKEDUDE_BAG_DELAY * 3:
+            PokedudeBagScrollList(taskId, DPAD_DOWN);
+            break;
+        case POKEDUDE_BAG_DELAY * 4:
+        case POKEDUDE_BAG_DELAY * 5:
+            PokedudeBagScrollList(taskId, DPAD_UP);
+            break;
+        case POKEDUDE_BAG_DELAY * 6:
+            PokedudeBagChooseItem(taskId, ITEM_POKE_BALL);
+            break;
+        case POKEDUDE_BAG_DELAY * 7:
+            PlaySE(SE_SELECT);
+            PokedudeBagClose(taskId, NULL); // back to the battle, which throws the ball
+            return;
+        }
+    }
+    else
+    {
+        switch (tTimer)
+        {
+        case POKEDUDE_BAG_DELAY * 1:
+            PokedudeBagScrollList(taskId, DPAD_DOWN);
+            break;
+        case POKEDUDE_BAG_DELAY * 2:
+            PokedudeBagChooseItem(taskId, ITEM_ANTIDOTE);
+            break;
+        case POKEDUDE_BAG_DELAY * 3:
+            PlaySE(SE_SELECT);
+            gItemUseCB = ItemUseCB_Medicine;
+            PokedudeBagClose(taskId, Pokedude_ChooseMonForInBattleItem);
+            return;
+        }
+    }
+    tTimer++;
+}
+
+#undef tTimer
+#undef tContextOpen
 
 // This action is used to show the Apprentice an item when
 // they ask what item they should make their Pokémon hold

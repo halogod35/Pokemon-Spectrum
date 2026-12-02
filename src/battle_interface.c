@@ -3,6 +3,7 @@
 #include "pokemon.h"
 #include "battle_controllers.h"
 #include "battle_interface.h"
+#include "battle_pokedude.h" // PS-107: IsPokedudeBattle
 #include "graphics.h"
 #include "sprite.h"
 #include "window.h"
@@ -1972,6 +1973,8 @@ static void TryAddPokeballIconToHealthbox(u8 healthboxSpriteId, bool8 noStatus)
     u8 battler, healthBarSpriteId;
 
     if (gBattleTypeFlags & BATTLE_TYPE_WALLY_TUTORIAL)
+        return;
+    if (IsPokedudeBattle()) // PS-107: no caught icon in the POKé DUDE's battles (pokefirered)
         return;
     if (gBattleTypeFlags & BATTLE_TYPE_TRAINER)
         return;

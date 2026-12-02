@@ -99,6 +99,7 @@ bool8 UseRegisteredKeyItemOnField(void);
 void CB2_GoToSellMenu(void);
 void GoToBagMenu(u8 location, u8 pocket, MainCallback exitCallback);
 void DoWallyTutorialBagMenu(void);
+void DoPokedudeBagMenu(void); // PS-107: the Teachy TV's POKé DUDE battles
 void ResetBagScrollPositions(void);
 void ChooseBerryForMachine(MainCallback exitCallback);
 void CB2_ChooseBerry(void);

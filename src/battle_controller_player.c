@@ -7,6 +7,7 @@
 #include "battle_interface.h"
 #include "battle_message.h"
 #include "battle_setup.h"
+#include "battle_pokedude.h" // PS-107: the Teachy TV's POKé DUDE battles
 #include "battle_tv.h"
 #include "bg.h"
 #include "data.h"
@@ -100,6 +101,8 @@ static void HandleInputChooseMove(void);
 static void MoveSelectionCreateCursorAt(u8, u8);
 static void MoveSelectionDestroyCursorAt(u8);
 static void MoveSelectionDisplayPPNumber(void);
+static void PokedudeChooseActionInput(void); // PS-107: the Teachy TV's POKé DUDE battles
+static void PokedudeChooseMoveInput(void); // PS-107: the Teachy TV's POKé DUDE battles
 static void MoveSelectionDisplayPPString(void);
 static void MoveSelectionDisplayMoveType(void);
 static void MoveSelectionDisplayMoveNames(void);
@@ -218,6 +221,8 @@ static void PlayerBufferRunCommand(void)
 {
     if (gBattleControllerExecFlags & gBitTable[gActiveBattler])
     {
+        if (IsPokedudeBattle() && Pokedude_TryStartVoiceover()) // PS-107: the POKé DUDE comments first (pokefirered)
+            return;
         if (gBattleBufferA[gActiveBattler][0] < ARRAY_COUNT(sPlayerBufferCommands))
             sPlayerBufferCommands[gBattleBufferA[gActiveBattler][0]]();
         else
@@ -237,6 +242,12 @@ static void HandleInputChooseAction(void)
 
     DoBounceEffect(gActiveBattler, BOUNCE_HEALTHBOX, 7, 1);
     DoBounceEffect(gActiveBattler, BOUNCE_MON, 7, 1);
+
+    if (IsPokedudeBattle()) // PS-107: the POKé DUDE chooses by script
+    {
+        PokedudeChooseActionInput();
+        return;
+    }
 
     if (JOY_REPEAT(DPAD_ANY) && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_L_EQUALS_A)
         gPlayerDpadHoldFrames++;
@@ -469,10 +480,76 @@ static void HandleInputChooseTarget(void)
     }
 }
 
+// PS-107: pokefirered's PokedudeSimulateInputChooseAction for the POKé DUDE's side: the cursor moves halfway through the
+// scripted wait, the choice comes at its end (src/battle_pokedude.c has the scripts)
+static void PokedudeChooseActionInput(void)
+{
+    u8 cursor;
+
+    switch (Pokedude_StepInput(FALSE, gActionSelectionCursor[gActiveBattler], &cursor))
+    {
+    case POKEDUDE_INPUT_MOVE_CURSOR:
+        PlaySE(SE_SELECT);
+        ActionSelectionDestroyCursorAt(gActionSelectionCursor[gActiveBattler]);
+        gActionSelectionCursor[gActiveBattler] = cursor & 3;
+        ActionSelectionCreateCursorAt(gActionSelectionCursor[gActiveBattler], 0);
+        break;
+    case POKEDUDE_INPUT_CONFIRM:
+        PlaySE(SE_SELECT);
+        switch (cursor)
+        {
+        case 0:
+        default:
+            BtlController_EmitTwoReturnValues(B_COMM_TO_ENGINE, B_ACTION_USE_MOVE, 0);
+            break;
+        case 1:
+            BtlController_EmitTwoReturnValues(B_COMM_TO_ENGINE, B_ACTION_USE_ITEM, 0);
+            break;
+        case 2:
+            BtlController_EmitTwoReturnValues(B_COMM_TO_ENGINE, B_ACTION_SWITCH, 0);
+            break;
+        case 3:
+            BtlController_EmitTwoReturnValues(B_COMM_TO_ENGINE, B_ACTION_RUN, 0);
+            break;
+        }
+        PlayerBufferExecCompleted();
+        break;
+    }
+}
+
+// PS-107: pokefirered's PokedudeSimulateInputChooseMove for the POKé DUDE's side
+static void PokedudeChooseMoveInput(void)
+{
+    u8 cursor;
+
+    switch (Pokedude_StepInput(TRUE, gMoveSelectionCursor[gActiveBattler], &cursor))
+    {
+    case POKEDUDE_INPUT_MOVE_CURSOR:
+        PlaySE(SE_SELECT);
+        MoveSelectionDestroyCursorAt(gMoveSelectionCursor[gActiveBattler]);
+        gMoveSelectionCursor[gActiveBattler] = cursor & 3;
+        MoveSelectionCreateCursorAt(gMoveSelectionCursor[gActiveBattler], 0);
+        MoveSelectionDisplayPPNumber();
+        MoveSelectionDisplayMoveType();
+        break;
+    case POKEDUDE_INPUT_CONFIRM:
+        PlaySE(SE_SELECT);
+        BtlController_EmitTwoReturnValues(B_COMM_TO_ENGINE, B_ACTION_EXEC_SCRIPT, (cursor & 3) | (GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT) << 8));
+        PlayerBufferExecCompleted();
+        break;
+    }
+}
+
 static void HandleInputChooseMove(void)
 {
     bool32 canSelectTarget = FALSE;
     struct ChooseMoveStruct *moveInfo = (struct ChooseMoveStruct *)(&gBattleBufferA[gActiveBattler][4]);
+
+    if (IsPokedudeBattle()) // PS-107: the POKé DUDE chooses by script
+    {
+        PokedudeChooseMoveInput();
+        return;
+    }
 
     if (JOY_HELD(DPAD_ANY) && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_L_EQUALS_A)
         gPlayerDpadHoldFrames++;
@@ -1361,7 +1438,10 @@ static void OpenPartyMenuToChooseMon(void)
         caseId = gTasks[gBattleControllerData[gActiveBattler]].data[0];
         DestroyTask(gBattleControllerData[gActiveBattler]);
         FreeAllWindowBuffers();
-        OpenPartyMenuInBattle(caseId);
+        if (IsPokedudeBattle()) // PS-107: the POKé DUDE's scripted party menu (the type matchup show's switch)
+            Pokedude_OpenPartyMenuInBattle();
+        else
+            OpenPartyMenuInBattle(caseId);
     }
 }
 
@@ -1388,7 +1468,10 @@ static void OpenBagAndChooseItem(void)
         gBattlerControllerFuncs[gActiveBattler] = CompleteWhenChoseItem;
         ReshowBattleScreenDummy();
         FreeAllWindowBuffers();
-        CB2_BagMenuFromBattle();
+        if (IsPokedudeBattle()) // PS-107: the POKé DUDE's scripted bag (the status and catching shows)
+            DoPokedudeBagMenu();
+        else
+            CB2_BagMenuFromBattle();
     }
 }
 
@@ -2317,6 +2400,8 @@ static void PlayerHandleDrawTrainerPic(void)
     {
         trainerPicId = gSaveBlock2Ptr->playerGender;
     }
+    if (IsPokedudeBattle()) // PS-107: the POKé DUDE's back picture (pokefirered TRAINER_BACK_PIC_POKEDUDE)
+        trainerPicId = TRAINER_BACK_PIC_KANTO_POKEDUDE;
 
     if (gBattleTypeFlags & BATTLE_TYPE_MULTI)
     {
@@ -2399,6 +2484,8 @@ static void PlayerHandleTrainerSlide(void)
     {
         trainerPicId = gSaveBlock2Ptr->playerGender + TRAINER_BACK_PIC_BRENDAN;
     }
+    if (IsPokedudeBattle()) // PS-107: the POKé DUDE's back picture
+        trainerPicId = TRAINER_BACK_PIC_KANTO_POKEDUDE;
 
     DecompressTrainerBackPic(trainerPicId, gActiveBattler);
     SetMultiuseSpriteTemplateToTrainerBack(trainerPicId, GetBattlerPosition(gActiveBattler));
@@ -2964,7 +3051,7 @@ static void PlayerHandleIntroTrainerBallThrow(void)
     StartSpriteAnim(&gSprites[gBattlerSpriteIds[gActiveBattler]], 1);
 
     paletteNum = AllocSpritePalette(0xD6F8);
-    LoadCompressedPalette(gTrainerBackPicPaletteTable[gSaveBlock2Ptr->playerGender].data, OBJ_PLTT_ID(paletteNum), PLTT_SIZE_4BPP);
+    LoadCompressedPalette(gTrainerBackPicPaletteTable[IsPokedudeBattle() ? TRAINER_BACK_PIC_KANTO_POKEDUDE : gSaveBlock2Ptr->playerGender].data, OBJ_PLTT_ID(paletteNum), PLTT_SIZE_4BPP); // PS-107: the POKé DUDE's palette
     gSprites[gBattlerSpriteIds[gActiveBattler]].oam.paletteNum = paletteNum;
 
     taskId = CreateTask(Task_StartSendOutAnim, 5);

@@ -126,6 +126,22 @@ static const union AnimCmd sAnimCmd_KantoOldMan_1[] =
     ANIMCMD_END,
 };
 
+// PS-107 round 2: pokefirered's sAnimCmd_Pokedude_1 / sBackAnims_Pokedude (the POKé DUDE's ball throw)
+static const union AnimCmd sAnimCmd_KantoPokedude_1[] =
+{
+    ANIMCMD_FRAME(1, 24),
+    ANIMCMD_FRAME(2, 9),
+    ANIMCMD_FRAME(3, 24),
+    ANIMCMD_FRAME(0, 9),
+    ANIMCMD_END,
+};
+
+static const union AnimCmd *const sBackAnims_KantoPokedude[] =
+{
+    sAnim_GeneralFrame0,
+    sAnimCmd_KantoPokedude_1,
+};
+
 static const union AnimCmd *const sBackAnims_KantoOldMan[] =
 {
     sAnim_GeneralFrame0,
@@ -143,4 +159,5 @@ const union AnimCmd *const *const gTrainerBackAnimsPtrTable[] =
     [TRAINER_BACK_PIC_WALLY] = sBackAnims_Wally,
     [TRAINER_BACK_PIC_STEVEN] = sBackAnims_Steven,
     [TRAINER_BACK_PIC_KANTO_OLD_MAN] = sBackAnims_KantoOldMan, // PS-107: the old man's catch demo
+    [TRAINER_BACK_PIC_KANTO_POKEDUDE] = sBackAnims_KantoPokedude, // PS-107: the Teachy TV's battles
 };

@@ -71,6 +71,8 @@ void ChooseMonForMoveTutor(void);
 void ChooseMonForWirelessMinigame(void);
 void OpenPartyMenuInBattle(u8 partyAction);
 void ChooseMonForInBattleItem(void);
+void Pokedude_OpenPartyMenuInBattle(void); // PS-107: the Teachy TV's POKé DUDE battles
+void Pokedude_ChooseMonForInBattleItem(void); // PS-107: its status show's item
 void BufferBattlePartyCurrentOrder(void);
 void BufferBattlePartyCurrentOrderBySide(u8 battler, u8 flankId);
 void SwitchPartyOrderLinkMulti(u8 battler, u8 slot, u8 slot2);

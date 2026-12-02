@@ -91,6 +91,15 @@ BattleScript_WallyBallThrow::
 	setbyte gBattleOutcome, B_OUTCOME_CAUGHT
 	finishturn
 
+@ PS-107: pokefirered's BattleScript_OldMan_Pokedude_CaughtMessage for the Teachy TV's Poke Dude: the Pokemon is not kept.
+@ pokefirered ends it with endlinkbattle, on which its Poke Dude comments; Emerald's player controller would end the battle there,
+@ so the empty string is the cue for that comment instead (src/battle_pokedude.c).
+BattleScript_PokedudeCaughtMessage::
+	printstring STRINGID_GOTCHAPKMNCAUGHTWALLY
+	printstring STRINGID_EMPTYSTRING3
+	setbyte gBattleOutcome, B_OUTCOME_CAUGHT
+	finishturn
+
 BattleScript_ShakeBallThrow::
 	printfromtable gBallEscapeStringIds
 	waitmessage B_WAIT_TIME_LONG

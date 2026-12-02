@@ -4,6 +4,7 @@
 #include "battle_controllers.h"
 #include "battle_message.h"
 #include "battle_setup.h"
+#include "battle_pokedude.h" // PS-107: the Teachy TV's POKé DUDE battles
 #include "battle_tower.h"
 #include "data.h"
 #include "event_data.h"
@@ -463,6 +464,7 @@ const u8 *const gPokeblockWasTooXStringTable[FLAVOR_COUNT] =
 static const u8 sText_PlayerUsedItem[] = _("{B_PLAYER_NAME} used\n{B_LAST_ITEM}!");
 static const u8 sText_WallyUsedItem[] = _("WALLY used\n{B_LAST_ITEM}!");
 static const u8 sText_KantoOldManUsedItem[] = _("The old man used\n{B_LAST_ITEM}!"); // PS-107: pokefirered's sText_OldManUsedItem
+static const u8 sText_KantoPokedudeUsedItem[] = _("The POKé DUDE used\n{B_LAST_ITEM}!"); // PS-107: pokefirered's sText_PokedudeUsedItem
 static const u8 sText_Trainer1UsedItem[] = _("{B_TRAINER1_CLASS} {B_TRAINER1_NAME}\nused {B_LAST_ITEM}!");
 static const u8 sText_TrainerBlockedBall[] = _("The TRAINER blocked the BALL!");
 static const u8 sText_DontBeAThief[] = _("Don't be a thief!");
@@ -2241,6 +2243,12 @@ void BufferStringBattle(u16 stringID)
             }
         }
         break;
+    case STRINGID_PLAYERUSEDITEM: // PS-107: in the Teachy TV's battles the POKé DUDE uses the item (pokefirered STRINGID_POKEDUDEUSED)
+        if (IsPokedudeBattle())
+            stringPtr = sText_KantoPokedudeUsedItem;
+        else
+            stringPtr = gBattleStringsTable[stringID - BATTLESTRINGS_TABLE_START];
+        break;
     case STRINGID_WALLYUSEDITEM: // PS-107: in the Viridian old man's catch demo the old man throws the ball (pokefirered STRINGID_OLDMANUSEDITEM)
         if (IsOldManTutorialBattle())
             stringPtr = sText_KantoOldManUsedItem;
@@ -3106,6 +3114,8 @@ void BattlePutTextOnWindow(const u8 *text, u8 windowId)
         gTextFlags.useAlternateDownArrow = TRUE;
 
     if (gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED))
+        gTextFlags.autoScroll = TRUE;
+    else if (IsPokedudeBattle() && !Pokedude_IsVoiceoverActive()) // PS-107: the POKé DUDE battle's messages run by themselves, his comments wait for A (pokefirered)
         gTextFlags.autoScroll = TRUE;
     else
         gTextFlags.autoScroll = FALSE;

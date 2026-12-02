@@ -30,6 +30,7 @@
 #include "task.h"
 #include "naming_screen.h"
 #include "battle_setup.h"
+#include "battle_pokedude.h" // PS-107: the Teachy TV's POKé DUDE battles
 #include "overworld.h"
 #include "party_menu.h"
 #include "battle_arena.h"
@@ -1120,6 +1121,12 @@ static void Cmd_accuracycheck(void)
         if (move == ACC_CURR_MOVE)
             move = gCurrentMove;
 
+        if (IsPokedudeBattle()) // PS-107: pokefirered: a POKé DUDE battle has no accuracy roll, its show must go as written
+        {
+            JumpIfMoveFailed(DSIZE8BIT + DSIZEPTR + DSIZE16BIT, move);
+            return;
+        }
+
         GET_MOVE_TYPE(move, type);
 
         if (JumpIfMoveAffectedByProtect(move))
@@ -1281,6 +1288,7 @@ static void Cmd_critcalc(void)
     if ((gBattleMons[gBattlerTarget].ability != ABILITY_BATTLE_ARMOR && gBattleMons[gBattlerTarget].ability != ABILITY_SHELL_ARMOR)
      && !(gStatuses3[gBattlerAttacker] & STATUS3_CANT_SCORE_A_CRIT)
      && !(gBattleTypeFlags & (BATTLE_TYPE_WALLY_TUTORIAL | BATTLE_TYPE_FIRST_BATTLE))
+     && !IsPokedudeBattle() // PS-107: no critical hit in a POKé DUDE battle (pokefirered)
      && !(Random() % sCriticalHitChance[critChance]))
         gCritMultiplier = 2;
     else
@@ -2251,6 +2259,12 @@ void SetMoveEffect(bool8 primary, u8 certain)
         gEffectBattler = gBattlerTarget;
         gBattleScripting.battler = gBattlerAttacker;
     }
+
+    // PS-107: pokefirered: in a POKé DUDE battle no effect lands on the wild Pokémon but sleep (the catching show's Sleep
+    // Powder); the POKé DUDE's own Pokémon can be poisoned (the status show)
+    if (IsPokedudeBattle() && gBattleCommunication[MOVE_EFFECT_BYTE] != MOVE_EFFECT_SLEEP
+     && GetBattlerSide(gEffectBattler) == B_SIDE_OPPONENT)
+        INCREMENT_RESET_RETURN
 
     if (gBattleMons[gEffectBattler].ability == ABILITY_SHIELD_DUST && !(gHitMarker & HITMARKER_STATUS_ABILITY_EFFECT)
         && !primary && gBattleCommunication[MOVE_EFFECT_BYTE] <= 9)
@@ -3359,7 +3373,8 @@ static void Cmd_getexp(void)
             else
             {
                 // music change in wild battle after fainting a poke
-                if (!(gBattleTypeFlags & BATTLE_TYPE_TRAINER) && gBattleMons[0].hp != 0 && !gBattleStruct->wildVictorySong)
+                if (!(gBattleTypeFlags & BATTLE_TYPE_TRAINER) && gBattleMons[0].hp != 0 && !gBattleStruct->wildVictorySong
+                 && !IsPokedudeBattle()) // PS-107: the POKé DUDE's comment plays the victory theme (src/battle_pokedude.c)
                 {
                     BattleStopLowHpSound();
                     PlayBGM(GetRegionBattleMusic(TRUE) != 0 ? GetRegionBattleMusic(TRUE) : MUS_VICTORY_WILD); // PS-106 round 2: Kanto's wild victory theme (region table)
@@ -3380,7 +3395,7 @@ static void Cmd_getexp(void)
                     if (gBattleTypeFlags & BATTLE_TYPE_TRAINER)
                         gBattleMoveDamage = (gBattleMoveDamage * 150) / 100;
 
-                    if (IsTradedMon(&gPlayerParty[gBattleStruct->expGetterMonId]))
+                    if (IsTradedMon(&gPlayerParty[gBattleStruct->expGetterMonId]) && !IsPokedudeBattle()) // PS-107 (pokefirered)
                     {
                         // check if the Pokémon doesn't belong to the player
                         if (gBattleTypeFlags & BATTLE_TYPE_INGAME_PARTNER && gBattleStruct->expGetterMonId >= 3)
@@ -4708,7 +4723,8 @@ static void Cmd_switchinanim(void)
                                  | BATTLE_TYPE_EREADER_TRAINER
                                  | BATTLE_TYPE_RECORDED_LINK
                                  | BATTLE_TYPE_TRAINER_HILL
-                                 | BATTLE_TYPE_FRONTIER)))
+                                 | BATTLE_TYPE_FRONTIER))
+        && !IsPokedudeBattle()) // PS-107: not entered in the Pokédex (pokefirered)
         HandleSetPokedexFlag(SpeciesToNationalPokedexNum(gBattleMons[gActiveBattler].species), FLAG_SET_SEEN, gBattleMons[gActiveBattler].personality);
 
     gAbsentBattlerFlags &= ~(gBitTable[gActiveBattler]);
@@ -9957,6 +9973,12 @@ static void Cmd_handleballthrow(void)
         BtlController_EmitBallThrowAnim(B_COMM_TO_CONTROLLER, BALL_3_SHAKES_SUCCESS);
         MarkBattlerForControllerExec(gActiveBattler);
         gBattlescriptCurrInstr = BattleScript_WallyBallThrow;
+    }
+    else if (IsPokedudeBattle()) // PS-107: pokefirered: the POKé DUDE's ball always catches and the Pokémon is not kept
+    {
+        BtlController_EmitBallThrowAnim(B_COMM_TO_CONTROLLER, BALL_3_SHAKES_SUCCESS);
+        MarkBattlerForControllerExec(gActiveBattler);
+        gBattlescriptCurrInstr = BattleScript_PokedudeCaughtMessage;
     }
     else
     {

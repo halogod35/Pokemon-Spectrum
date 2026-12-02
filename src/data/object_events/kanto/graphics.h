@@ -115,3 +115,4 @@ const u32 gObjectEventPic_KantoVoltorb[] = INCGFX_U32("graphics/object_events/pi
 const u32 gObjectEventPic_KantoWigglytuff[] = INCGFX_U32("graphics/object_events/pics/kanto/pokemon/wigglytuff.png", ".4bpp", "-mwidth 2 -mheight 2");
 const u32 gObjectEventPic_KantoWorkerM[] = INCGFX_U32("graphics/object_events/pics/kanto/people/worker_m.png", ".4bpp", "-mwidth 2 -mheight 4");
 const u32 gObjectEventPic_KantoZapdos[] = INCGFX_U32("graphics/object_events/pics/kanto/pokemon/zapdos.png", ".4bpp", "-mwidth 4 -mheight 4");
+const u32 gObjectEventPic_KantoTeachyTVHost[] = INCGFX_U32("graphics/object_events/pics/kanto/people/teachy_tv_host.png", ".4bpp", "-mwidth 2 -mheight 4");

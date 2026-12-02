@@ -1243,3 +1243,15 @@ static const struct SpriteFrameImage sPicTable_KantoZapdos[] = {
     overworld_frame(gObjectEventPic_KantoZapdos, 4, 4, 0),
     overworld_frame(gObjectEventPic_KantoZapdos, 4, 4, 0),
 };
+
+static const struct SpriteFrameImage sPicTable_KantoTeachyTVHost[] = {
+    overworld_frame(gObjectEventPic_KantoTeachyTVHost, 2, 4, 0),
+    overworld_frame(gObjectEventPic_KantoTeachyTVHost, 2, 4, 1),
+    overworld_frame(gObjectEventPic_KantoTeachyTVHost, 2, 4, 2),
+    overworld_frame(gObjectEventPic_KantoTeachyTVHost, 2, 4, 3),
+    overworld_frame(gObjectEventPic_KantoTeachyTVHost, 2, 4, 4),
+    overworld_frame(gObjectEventPic_KantoTeachyTVHost, 2, 4, 5),
+    overworld_frame(gObjectEventPic_KantoTeachyTVHost, 2, 4, 6),
+    overworld_frame(gObjectEventPic_KantoTeachyTVHost, 2, 4, 7),
+    overworld_frame(gObjectEventPic_KantoTeachyTVHost, 2, 4, 8),
+};

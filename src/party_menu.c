@@ -5,6 +5,7 @@
 #include "battle_controllers.h"
 #include "battle_gfx_sfx_util.h"
 #include "battle_interface.h"
+#include "battle_pokedude.h" // PS-107: CB2_Pokedude_AbortToTeachyTv
 #include "battle_pike.h"
 #include "battle_pyramid.h"
 #include "battle_pyramid_bag.h"
@@ -5837,6 +5838,89 @@ void OpenPartyMenuInBattle(u8 partyAction)
 void ChooseMonForInBattleItem(void)
 {
     InitPartyMenu(PARTY_MENU_TYPE_IN_BATTLE, GetPartyLayoutFromBattleType(), PARTY_ACTION_USE_ITEM, FALSE, PARTY_MSG_USE_ON_WHICH_MON, Task_HandleChooseMonInput, CB2_ReturnToBagMenu);
+    ReshowBattleScreenDummy();
+    UpdatePartyToBattleOrder();
+}
+
+// PS-107 round 2: pokefirered's Pokedude_OpenPartyMenuInBattle / Pokedude_ChooseMonForInBattleItem and their scripted tasks,
+// the POKé DUDE's party menu in the Teachy TV's battles. B stops the show (back to the Teachy TV's menu).
+static bool8 PartyMenuPokedudeIsCancelled(u8 taskId)
+{
+    if (JOY_NEW(B_BUTTON))
+    {
+        sPartyMenuInternal->exitCallback = CB2_Pokedude_AbortToTeachyTv;
+        Task_ClosePartyMenu(taskId);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+// the type matchup show: the cursor goes to the second Pokémon, its menu opens, SHIFT is chosen
+static void Task_PartyMenu_PokedudeStep(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+
+    if (!gPaletteFade.active && PartyMenuPokedudeIsCancelled(taskId) != TRUE)
+    {
+        switch (data[0])
+        {
+        case 80:
+            UpdateCurrentPartySelection(&gPartyMenu.slotId, MENU_DIR_RIGHT);
+            break;
+        case 160:
+            PlaySE(SE_SELECT);
+            CreateSelectionWindow(taskId);
+            break;
+        case 240:
+            PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[2]);
+            sCursorOptions[sPartyMenuInternal->actions[0]].func(taskId);
+            return;
+        }
+        data[0]++;
+    }
+}
+
+static void Task_PartyMenu_Pokedude(u8 taskId)
+{
+    gTasks[taskId].data[0] = 0;
+    gTasks[taskId].func = Task_PartyMenu_PokedudeStep;
+}
+
+// the status show: the ANTIDOTE goes to the first Pokémon (no item leaves the bag: a reusable-item party action)
+static void Task_PartyMenuFromBag_PokedudeStep(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+
+    if (!gPaletteFade.active && PartyMenuPokedudeIsCancelled(taskId) != TRUE)
+    {
+        if (data[0] != 80)
+        {
+            data[0]++;
+        }
+        else
+        {
+            sPartyMenuInternal->exitCallback = CB2_SetUpExitToBattleScreen;
+            gItemUseCB(taskId, Task_ClosePartyMenuAfterText);
+        }
+    }
+}
+
+static void Task_PartyMenuFromBag_Pokedude(u8 taskId)
+{
+    gTasks[taskId].data[0] = 0;
+    gTasks[taskId].func = Task_PartyMenuFromBag_PokedudeStep;
+}
+
+void Pokedude_OpenPartyMenuInBattle(void)
+{
+    InitPartyMenu(PARTY_MENU_TYPE_IN_BATTLE, GetPartyLayoutFromBattleType(), PARTY_ACTION_CHOOSE_MON, FALSE, PARTY_MSG_CHOOSE_MON, Task_PartyMenu_Pokedude, CB2_SetUpReshowBattleScreenAfterMenu);
+    ReshowBattleScreenDummy();
+    UpdatePartyToBattleOrder();
+}
+
+void Pokedude_ChooseMonForInBattleItem(void)
+{
+    InitPartyMenu(PARTY_MENU_TYPE_IN_BATTLE, GetPartyLayoutFromBattleType(), PARTY_ACTION_REUSABLE_ITEM, FALSE, PARTY_MSG_USE_ON_WHICH_MON, Task_PartyMenuFromBag_Pokedude, CB2_SetUpReshowBattleScreenAfterMenu);
     ReshowBattleScreenDummy();
     UpdatePartyToBattleOrder();
 }
