@@ -624,7 +624,8 @@ extern u16 gBattle_WIN0H;
 extern u16 gBattle_WIN0V;
 extern u16 gBattle_WIN1H;
 extern u16 gBattle_WIN1V;
-extern u8 gDisplayedStringBattle[300];
+#define DISPLAYED_STRING_BATTLE_SIZE 0x3E8 // PS-113: was 300 (see battle_main.c)
+extern u8 gDisplayedStringBattle[DISPLAYED_STRING_BATTLE_SIZE];
 extern u8 gBattleTextBuff1[TEXT_BUFF_ARRAY_COUNT];
 extern u8 gBattleTextBuff2[TEXT_BUFF_ARRAY_COUNT];
 extern u8 gBattleTextBuff3[TEXT_BUFF_ARRAY_COUNT];

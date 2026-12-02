@@ -134,10 +134,14 @@ EWRAM_DATA u16 gBattle_WIN0H = 0;
 EWRAM_DATA u16 gBattle_WIN0V = 0;
 EWRAM_DATA u16 gBattle_WIN1H = 0;
 EWRAM_DATA u16 gBattle_WIN1V = 0;
-EWRAM_DATA u8 gDisplayedStringBattle[300] = {0};
+// PS-113: was 300, the GBA size. pokefirered's gym leader defeat texts (badge text included, Brock's about 430 bytes) and
+// Juan's are longer and overflowed into the arrays below; on the PC build that corrupted the battle screen. As large as
+// gStringVar4, through which a trainer's lose / win text is expanded.
+EWRAM_DATA u8 gDisplayedStringBattle[DISPLAYED_STRING_BATTLE_SIZE] = {0};
 EWRAM_DATA u8 gBattleTextBuff1[TEXT_BUFF_ARRAY_COUNT] = {0};
 EWRAM_DATA u8 gBattleTextBuff2[TEXT_BUFF_ARRAY_COUNT] = {0};
 EWRAM_DATA u8 gBattleTextBuff3[TEXT_BUFF_ARRAY_COUNT] = {0};
+// PS-113: gDisplayedStringBattle is now large enough, the note below is the GBA history.
 // The below array is never intentionally used. However, Juan's
 // defeat text (SootopolisCity_Gym_1F_Text_JuanDefeat) is too long
 // for gDisplayedStringBattle and overflows into this array. If it
