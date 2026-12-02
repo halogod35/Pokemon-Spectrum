@@ -11,6 +11,7 @@
 #include "battle_pyramid.h"
 #include "battle_scripts.h"
 #include "battle_setup.h"
+#include "battle_pokedude.h" // PS-107: the Teachy TV's POKé DUDE battles
 #include "battle_tower.h"
 #include "battle_util.h"
 #include "berry.h"
@@ -74,6 +75,7 @@ static void CB2_PreInitIngamePlayerPartnerBattle(void);
 static void CB2_HandleStartMultiPartnerBattle(void);
 static void CB2_HandleStartMultiBattle(void);
 static void CB2_HandleStartBattle(void);
+static void CB2_QuitPokedudeBattle(void); // PS-107: the Teachy TV's POKé DUDE battles
 static void TryCorrectShedinjaLanguage(struct Pokemon *mon);
 static u8 CreateNPCTrainerParty(struct Pokemon *party, u16 trainerNum, bool8 firstTrainer);
 static void BattleMainCB1(void);
@@ -681,6 +683,8 @@ static void CB2_InitBattleInternal(void)
     gBattleEnvironment = BattleSetup_GetEnvironmentId();
     if (gBattleTypeFlags & BATTLE_TYPE_RECORDED)
         gBattleEnvironment = BATTLE_ENVIRONMENT_BUILDING;
+    if (IsPokedudeBattle()) // PS-107: the POKé DUDE battles in tall grass wherever the Teachy TV is watched (pokefirered)
+        gBattleEnvironment = BATTLE_ENVIRONMENT_GRASS;
 
     InitBattleBgsVideo();
     LoadBattleTextboxAndBackground();
@@ -1893,9 +1897,30 @@ void BattleMainCB2(void)
         BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
         SetMainCallback2(CB2_QuitRecordedBattle);
     }
+    // PS-107: pokefirered's B in a POKé DUDE battle: the show is stopped and the Teachy TV's menu comes back (B_OUTCOME_DREW
+    // tells the Teachy TV's callback to resume its menu)
+    else if (JOY_HELD(B_BUTTON) && IsPokedudeBattle())
+    {
+        gBattleOutcome = B_OUTCOME_DREW;
+        ResetPaletteFadeControl();
+        BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
+        SetMainCallback2(CB2_QuitPokedudeBattle);
+    }
 }
 
-static void FreeRestoreBattleData(void)
+// PS-107: pokefirered's CB2_QuitPokedudeBattle
+static void CB2_QuitPokedudeBattle(void)
+{
+    UpdatePaletteFade();
+    if (!gPaletteFade.active)
+    {
+        FreeRestoreBattleData();
+        FreeAllWindowBuffers();
+        SetMainCallback2(gMain.savedCallback);
+    }
+}
+
+void FreeRestoreBattleData(void) // PS-107: no longer static (the POKé DUDE's bag and party menu quit the battle too)
 {
     gMain.callback1 = gPreBattleCallback1;
     gScanlineEffect.state = 3;
@@ -3101,7 +3126,7 @@ static void BattleStartClearSetData(void)
 
     if (!(gBattleTypeFlags & BATTLE_TYPE_RECORDED))
     {
-        if (!(gBattleTypeFlags & BATTLE_TYPE_LINK) && gSaveBlock2Ptr->optionsBattleSceneOff == TRUE)
+        if (!(gBattleTypeFlags & BATTLE_TYPE_LINK) && gSaveBlock2Ptr->optionsBattleSceneOff == TRUE && !IsPokedudeBattle()) // PS-107: the show always animates
             gHitMarker |= HITMARKER_NO_ANIMATIONS;
     }
     else if (!(gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK)) && GetBattleSceneInRecordedBattle())
@@ -3479,7 +3504,7 @@ static void BattleIntroDrawTrainersOrMonsSprites(void)
                                       | BATTLE_TYPE_LINK
                                       | BATTLE_TYPE_RECORDED_LINK
                                       | BATTLE_TYPE_TRAINER_HILL))
-                 && !IsOldManTutorialBattle()) // PS-107: the old man's Weedle is not entered in the Pokédex (pokefirered)
+                 && !IsOldManTutorialBattle() && !IsPokedudeBattle()) // PS-107: the old man's Weedle and the POKé DUDE's opponents are not entered in the Pokédex (pokefirered)
                 {
                     HandleSetPokedexFlag(SpeciesToNationalPokedexNum(gBattleMons[gActiveBattler].species), FLAG_SET_SEEN, gBattleMons[gActiveBattler].personality);
                 }
@@ -5176,7 +5201,8 @@ static void HandleEndTurn_FinishBattle(void)
                                   | BATTLE_TYPE_SAFARI
                                   | BATTLE_TYPE_EREADER_TRAINER
                                   | BATTLE_TYPE_WALLY_TUTORIAL
-                                  | BATTLE_TYPE_FRONTIER)))
+                                  | BATTLE_TYPE_FRONTIER))
+         && !IsPokedudeBattle()) // PS-107: no TV show about the POKé DUDE's battles
         {
             for (gActiveBattler = 0; gActiveBattler < gBattlersCount; gActiveBattler++)
             {
@@ -5205,7 +5231,8 @@ static void HandleEndTurn_FinishBattle(void)
                                   | BATTLE_TYPE_FRONTIER
                                   | BATTLE_TYPE_EREADER_TRAINER
                                   | BATTLE_TYPE_WALLY_TUTORIAL))
-            && gBattleResults.shinyWildMon)
+            && gBattleResults.shinyWildMon
+            && !IsPokedudeBattle()) // PS-107: the Teachy TV's POKé DUDE battles
         {
             TryPutBreakingNewsOnAir();
         }
@@ -5237,7 +5264,7 @@ static void FreeResetData_ReturnToOvOrDoEvolutions(void)
     }
 #endif
         ResetSpriteData();
-        if (gLeveledUpInBattle == 0 || gBattleOutcome != B_OUTCOME_WON)
+        if (gLeveledUpInBattle == 0 || gBattleOutcome != B_OUTCOME_WON || IsPokedudeBattle()) // PS-107: the POKé DUDE's party is a loan, no evolution
         {
             gBattleMainFunc = ReturnFromBattleToOverworld;
             return;

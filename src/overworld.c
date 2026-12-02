@@ -2,6 +2,7 @@
 #include "overworld.h"
 #include "battle_pyramid.h"
 #include "battle_setup.h"
+#include "battle_pokedude.h" // PS-107: the Teachy TV's POKé DUDE battles
 #include "berry.h"
 #include "bg.h"
 #include "cable_club.h"
@@ -1412,6 +1413,8 @@ mapsec_t GetCurrentRegionMapSectionId(void)
 
 u8 GetCurrentMapBattleScene(void)
 {
+    if (IsPokedudeBattle()) // PS-107: the Teachy TV's battles are in plain tall grass wherever it is watched
+        return MAP_BATTLE_SCENE_NORMAL;
     return Overworld_GetMapHeaderByGroupAndId(gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum)->battleType;
 }
 

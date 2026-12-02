@@ -7,6 +7,7 @@
 #include "battle_message.h"
 #include "battle_interface.h"
 #include "battle_setup.h"
+#include "battle_pokedude.h" // PS-107: the Teachy TV's POKé DUDE battles
 #include "battle_tower.h"
 #include "battle_tv.h"
 #include "bg.h"
@@ -181,6 +182,8 @@ static void OpponentBufferRunCommand(void)
 {
     if (gBattleControllerExecFlags & gBitTable[gActiveBattler])
     {
+        if (IsPokedudeBattle() && Pokedude_TryStartVoiceover()) // PS-107: the POKé DUDE comments first (pokefirered)
+            return;
         if (gBattleBufferA[gActiveBattler][0] < ARRAY_COUNT(sOpponentBufferCommands))
             sOpponentBufferCommands[gBattleBufferA[gActiveBattler][0]]();
         else
@@ -1537,8 +1540,47 @@ static void OpponentHandlePrintSelectionString(void)
     OpponentBufferExecCompleted();
 }
 
+// PS-107: pokefirered's PokedudeSimulateInputChooseAction for the wild side of a POKé DUDE battle (always FIGHT in its
+// scripts, after the scripted wait)
+static void PokedudeOpponentChooseAction(void)
+{
+    u8 cursor;
+
+    if (Pokedude_StepInput(FALSE, 0, &cursor) == POKEDUDE_INPUT_CONFIRM)
+    {
+        switch (cursor)
+        {
+        case 0:
+        default:
+            BtlController_EmitTwoReturnValues(B_COMM_TO_ENGINE, B_ACTION_USE_MOVE, 0);
+            break;
+        case 3:
+            BtlController_EmitTwoReturnValues(B_COMM_TO_ENGINE, B_ACTION_RUN, 0);
+            break;
+        }
+        OpponentBufferExecCompleted();
+    }
+}
+
+// PS-107: pokefirered's PokedudeSimulateInputChooseMove for the wild side: the scripted move slot, at the POKé DUDE's Pokémon
+static void PokedudeOpponentChooseMove(void)
+{
+    u8 cursor;
+
+    if (Pokedude_StepInput(TRUE, 0, &cursor) == POKEDUDE_INPUT_CONFIRM)
+    {
+        BtlController_EmitTwoReturnValues(B_COMM_TO_ENGINE, B_ACTION_EXEC_SCRIPT, (cursor & 3) | (GetBattlerAtPosition(B_POSITION_PLAYER_LEFT) << 8));
+        OpponentBufferExecCompleted();
+    }
+}
+
 static void OpponentHandleChooseAction(void)
 {
+    if (IsPokedudeBattle()) // PS-107: scripted, no AI
+    {
+        gBattlerControllerFuncs[gActiveBattler] = PokedudeOpponentChooseAction;
+        return;
+    }
     AI_TrySwitchOrUseItem();
     OpponentBufferExecCompleted();
 }
@@ -1550,6 +1592,11 @@ static void OpponentHandleYesNoBox(void)
 
 static void OpponentHandleChooseMove(void)
 {
+    if (IsPokedudeBattle()) // PS-107: scripted, no AI
+    {
+        gBattlerControllerFuncs[gActiveBattler] = PokedudeOpponentChooseMove;
+        return;
+    }
     if (gBattleTypeFlags & BATTLE_TYPE_PALACE)
     {
         BtlController_EmitTwoReturnValues(B_COMM_TO_ENGINE, B_ACTION_EXEC_SCRIPT, ChooseMoveAndTargetInBattlePalace());

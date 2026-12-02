@@ -44,6 +44,7 @@ struct MultiPartnerMenuPokemon
 void CB2_InitBattle(void);
 void BattleMainCB2(void);
 void CB2_QuitRecordedBattle(void);
+void FreeRestoreBattleData(void); // PS-107: also used by the POKé DUDE battles (src/battle_pokedude.c)
 void VBlankCB_Battle(void);
 void SpriteCB_VsLetterDummy(struct Sprite *sprite);
 void SpriteCB_VsLetterInit(struct Sprite *sprite);

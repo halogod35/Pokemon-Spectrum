@@ -3080,6 +3080,8 @@ extern const u8 gTrainerBackPic_Wally[];
 extern const u8 gTrainerBackPic_Steven[];
 extern const u8 gTrainerBackPic_KantoOldMan[]; // PS-107: the old man's catch demo
 extern const u32 gTrainerBackPicPalette_KantoOldMan[]; // PS-107: the old man's catch demo
+extern const u8 gTrainerBackPic_KantoPokedude[]; // PS-107: the Teachy TV's battles
+extern const u32 gTrainerBackPicPalette_KantoPokedude[]; // PS-107: the Teachy TV's battles
 
 extern const u32 gTrainerBackPicPalette_Red[];
 extern const u32 gTrainerBackPicPalette_Leaf[];

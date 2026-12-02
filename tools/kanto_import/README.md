@@ -353,13 +353,21 @@ the S.S. ANNE departure (`KantoDoSSAnneDepartureCutscene`) are ports in `src/kan
 back picture and palette, `graphics/script_menu/*_fossil.png`, `graphics/ss_anne/wake.png` / `smoke.png`) are copied to
 `graphics/kanto_field_specials/` with the other engine graphics (`@ENGINE_GRAPHICS` in `KantoEvents.pm`).
 
+PS-107 round 2: the Teachy TV (`src/teachy_tv.c`, the item's field use) and the POKé DUDE's demo battles
+(`src/battle_pokedude.c`; hooks `// PS-107:` in the player / opponent controllers, `battle_main.c`, `battle_script_commands.c`,
+`item_menu.c`, `party_menu.c` and others; no battle type bit, `IsPokedudeBattle()`). The run copies their pictures (the TV's
+tiles, palettes and tilemaps, the POKé DUDE's back picture) to `graphics/kanto_field_specials/`, imports pokefirered's
+`OBJ_EVENT_GFX_TEACHY_TV_HOST` although no map uses it (`@ENGINE_SPRITES`: `OBJ_EVENT_GFX_KANTO_TEACHY_TV_HOST`, an
+append-only id like the others) and writes `src/data/kanto_teachy_tv_text.h` from pokefirered's `src/data/text/teachy_tv.h`
+and `data/text/pokedude.inc` (`gX` -> `gKantoX`, `Pokedude_Text_X` -> `gKantoPokedude_Text_X`).
+
 Outputs owned by the run (regenerated, never edited by hand): the event arrays and `scripts.inc` of
 the maps in the list, `data/scripts/kanto_shared.inc`, `src/data/object_events/kanto/*.h`,
 `graphics/object_events/pics/kanto/`, `graphics/object_events/palettes/kanto_*.pal`,
 `src/data/kanto_trainers.h`, `src/data/kanto_trainer_parties.h`, `src/data/kanto_trainer_classes.h`,
 `src/data/trainer_graphics/kanto_front_pics.h`, `graphics/trainers/kanto/`, `graphics/kanto_oak_speech/`,
 `src/data/kanto_multichoice.h`, `src/data/kanto_multichoice_table.h`, `src/data/kanto_ingame_trades.h`,
-`src/data/kanto_ingame_trade_mail.h`, `graphics/kanto_field_specials/`, `graphics/field_effects/pics/kanto_emoticons.png`,
+`src/data/kanto_ingame_trade_mail.h`, `src/data/kanto_teachy_tv_text.h`, `graphics/kanto_field_specials/`, `graphics/field_effects/pics/kanto_emoticons.png`,
 the `KANTO_PICS` / `KANTO_CLASSES` marker blocks of `include/constants/trainers.h`, the `KANTO_EVENTS` marker blocks of
 `include/constants/{flags,vars,opponents,event_objects,metatile_labels,script_menu,trade}.h`, and the allocation tables
 `kanto_ids.tsv` / `kanto_sprites.tsv` (committed: a re-run never renumbers an id a save may hold).

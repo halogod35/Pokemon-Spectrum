@@ -9,6 +9,7 @@
 #include "item.h"
 #include "util.h"
 #include "battle_scripts.h"
+#include "battle_pokedude.h" // PS-107: the Teachy TV's POKé DUDE battles
 #include "random.h"
 #include "text.h"
 #include "safari_zone.h"
@@ -3927,6 +3928,8 @@ u8 IsMonDisobedient(void)
     u8 obedienceLevel = 0;
 
     if (gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK))
+        return DISOBEDIENCE_OBEDIENT;
+    if (IsPokedudeBattle()) // PS-107: the POKé DUDE's Pokémon always obey (pokefirered)
         return DISOBEDIENCE_OBEDIENT;
     if (GetBattlerSide(gBattlerAttacker) == B_SIDE_OPPONENT)
         return DISOBEDIENCE_OBEDIENT;

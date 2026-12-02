@@ -106,3 +106,4 @@
     [OBJ_EVENT_GFX_KANTO_WIGGLYTUFF]              = &gObjectEventGraphicsInfo_KantoWigglytuff,
     [OBJ_EVENT_GFX_KANTO_WORKER_M]                = &gObjectEventGraphicsInfo_KantoWorkerM,
     [OBJ_EVENT_GFX_KANTO_ZAPDOS]                  = &gObjectEventGraphicsInfo_KantoZapdos,
+    [OBJ_EVENT_GFX_KANTO_TEACHY_TV_HOST]          = &gObjectEventGraphicsInfo_KantoTeachyTVHost,

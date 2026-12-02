@@ -106,3 +106,4 @@ extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_KantoVoltor
 extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_KantoWigglytuff;
 extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_KantoWorkerM;
 extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_KantoZapdos;
+extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_KantoTeachyTVHost;
