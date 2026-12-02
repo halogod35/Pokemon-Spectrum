@@ -927,7 +927,7 @@ void CopyBattleSpriteInvisibility(u8 battler)
 
 // PS-114: pokefirered's ghost picture (graphics/pokemon/ghost/front.png, copied by tools/kanto_import to
 // graphics/kanto_field_specials/), shown for the opponent of a ghost battle until the SILPH SCOPE unveils it
-static const u8 sGhostFrontPic[] = INCGFX_U8("graphics/kanto_field_specials/ghost_front.png", ".4bpp");
+static const u32 sGhostFrontPic[] = INCGFX_U32("graphics/kanto_field_specials/ghost_front.png", ".4bpp");
 static const u16 sGhostFrontPicPal[] = INCGFX_U16("graphics/kanto_field_specials/ghost_front.png", ".gbapal");
 
 // PS-114: pokefirered's DecompressGhostFrontPic. The picture has one frame; it goes into every frame of the battler's
