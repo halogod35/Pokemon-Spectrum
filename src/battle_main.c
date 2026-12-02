@@ -3478,7 +3478,8 @@ static void BattleIntroDrawTrainersOrMonsSprites(void)
                                       | BATTLE_TYPE_FRONTIER
                                       | BATTLE_TYPE_LINK
                                       | BATTLE_TYPE_RECORDED_LINK
-                                      | BATTLE_TYPE_TRAINER_HILL)))
+                                      | BATTLE_TYPE_TRAINER_HILL))
+                 && !IsOldManTutorialBattle()) // PS-107: the old man's Weedle is not entered in the Pokédex (pokefirered)
                 {
                     HandleSetPokedexFlag(SpeciesToNationalPokedexNum(gBattleMons[gActiveBattler].species), FLAG_SET_SEEN, gBattleMons[gActiveBattler].personality);
                 }
@@ -3888,6 +3889,13 @@ static void TryDoEventsBeforeFirstTurn(void)
         gBattleStruct->overworldWeatherDone = TRUE;
         return;
     }
+    // PS-107: in the old man's catch demo the player's lead (battler 0) stays in its ball: no switch-in ability or item of
+    // either side (pokefirered's player there is a starter without one; a Hoenn lead's Intimidate or Drizzle would show)
+    if (IsOldManTutorialBattle())
+    {
+        gBattleStruct->switchInAbilitiesCounter = gBattlersCount;
+        gBattleStruct->switchInItemsCounter = gBattlersCount;
+    }
     // Check all switch in abilities happening from the fastest mon to slowest.
     while (gBattleStruct->switchInAbilitiesCounter < gBattlersCount)
     {
@@ -3899,9 +3907,9 @@ static void TryDoEventsBeforeFirstTurn(void)
         if (effect != 0)
             return;
     }
-    if (AbilityBattleEffects(ABILITYEFFECT_INTIMIDATE1, 0, 0, 0, 0) != 0)
+    if (!IsOldManTutorialBattle() && AbilityBattleEffects(ABILITYEFFECT_INTIMIDATE1, 0, 0, 0, 0) != 0) // PS-107: see above
         return;
-    if (AbilityBattleEffects(ABILITYEFFECT_TRACE, 0, 0, 0, 0) != 0)
+    if (!IsOldManTutorialBattle() && AbilityBattleEffects(ABILITYEFFECT_TRACE, 0, 0, 0, 0) != 0) // PS-107: see above
         return;
     // Check all switch in items having effect from the fastest mon to slowest.
     while (gBattleStruct->switchInItemsCounter < gBattlersCount)
@@ -5290,7 +5298,7 @@ static void WaitForEvoSceneToFinish(void)
 
 static void ReturnFromBattleToOverworld(void)
 {
-    if (!(gBattleTypeFlags & BATTLE_TYPE_LINK))
+    if (!(gBattleTypeFlags & BATTLE_TYPE_LINK) && !IsOldManTutorialBattle()) // PS-107: the old man's catch demo leaves the player's party as it was
     {
         RandomlyGivePartyPokerus(gPlayerParty);
         PartySpreadPokerus(gPlayerParty);

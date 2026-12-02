@@ -7,6 +7,7 @@
 #include "credits.h" // PS-105: gHasHallOfFameRecords (KantoEnterHallOfFame)
 #include "daycare.h" // PS-105: the Route 5 Day Care uses Emerald's Day Care helpers
 #include "event_data.h"
+#include "event_object_movement.h" // PS-107: the S.S. ANNE object (KantoDoSSAnneDepartureCutscene)
 #include "fieldmap.h"
 #include "field_camera.h"
 #include "field_player_avatar.h"
@@ -22,14 +23,17 @@
 #include "pokemon.h"
 #include "random.h" // PS-105
 #include "script.h" // PS-104: ScriptContext_Enable (KantoStub_Resume)
+#include "script_menu.h" // PS-107: CreateWindowFromRect (the museum fossil picture)
 #include "script_pokemon_util.h" // PS-105: HealPlayerParty
 #include "sound.h" // PS-105
+#include "sprite.h" // PS-107: the fossil picture and the S.S. ANNE wake / smoke sprites
 #include "string_util.h" // PS-105
 #include "strings.h" // PS-105: the floor names
 #include "task.h"
 #include "text.h" // PS-105
 #include "window.h" // PS-105
 #include "constants/flags.h"
+#include "constants/event_objects.h" // PS-107: LOCALID_KANTO_SS_ANNE
 #include "constants/game_stat.h" // PS-105
 #include "constants/heal_locations.h" // PS-105
 #include "constants/maps.h" // PS-105: MAP_KANTO_* for the elevator floor table and the League rooms
@@ -1020,3 +1024,362 @@ void KantoEnterHallOfFame(void)
     }
     SetMainCallback2(CB2_DoHallOfFameScreen);
 }
+
+// --- PS-107: the cutscenes the import had stubbed -------------------------------------------------------
+// (the Viridian old man's catch demo is KantoStartOldManTutorialBattle in src/battle_setup.c)
+
+// PS-107: pokefirered's OpenMuseumFossilPic / CloseMuseumFossilPic / Task_WaitMuseumFossilPic (src/script_menu.c), the Pewter
+// Museum's Kabutops and Aerodactyl fossils: the 64x64 picture (VAR_0x8004 = the species) in a framed 8x8 window at tile
+// (VAR_0x8005, VAR_0x8006) while the script shows the text; closing removes the picture, then the window. pokefirered loads
+// the palette into OBJ slot 13 by hand; here it is a tagged sprite palette, since the overworld hands out its OBJ slots by tag.
+// The pictures are pokefirered's graphics/script_menu/*_fossil.png, copied by tools/kanto_import (--events).
+#define TAG_KANTO_MUSEUM_FOSSIL 0x2F10 // tiles and palette (pokefirered's GFXTAG_FOSSIL)
+
+static const u32 sKantoMuseumKabutopsFossil_Gfx[] = INCGFX_U32("graphics/kanto_field_specials/museum_kabutops_fossil.png", ".4bpp");
+static const u16 sKantoMuseumKabutopsFossil_Pal[] = INCGFX_U16("graphics/kanto_field_specials/museum_kabutops_fossil.png", ".gbapal");
+static const u32 sKantoMuseumAerodactylFossil_Gfx[] = INCGFX_U32("graphics/kanto_field_specials/museum_aerodactyl_fossil.png", ".4bpp");
+static const u16 sKantoMuseumAerodactylFossil_Pal[] = INCGFX_U16("graphics/kanto_field_specials/museum_aerodactyl_fossil.png", ".gbapal");
+
+static const struct SpriteSheet sKantoMuseumKabutopsFossilSheet = {sKantoMuseumKabutopsFossil_Gfx, sizeof(sKantoMuseumKabutopsFossil_Gfx), TAG_KANTO_MUSEUM_FOSSIL};
+static const struct SpriteSheet sKantoMuseumAerodactylFossilSheet = {sKantoMuseumAerodactylFossil_Gfx, sizeof(sKantoMuseumAerodactylFossil_Gfx), TAG_KANTO_MUSEUM_FOSSIL};
+static const struct SpritePalette sKantoMuseumKabutopsFossilPalette = {sKantoMuseumKabutopsFossil_Pal, TAG_KANTO_MUSEUM_FOSSIL};
+static const struct SpritePalette sKantoMuseumAerodactylFossilPalette = {sKantoMuseumAerodactylFossil_Pal, TAG_KANTO_MUSEUM_FOSSIL};
+
+static const struct OamData sKantoMuseumFossilOam =
+{
+    .shape = SPRITE_SHAPE(64x64),
+    .size = SPRITE_SIZE(64x64),
+    .priority = 0,
+};
+
+static const union AnimCmd sKantoMuseumFossilAnim[] =
+{
+    ANIMCMD_FRAME(0, 10),
+    ANIMCMD_END,
+};
+
+static const union AnimCmd *const sKantoMuseumFossilAnims[] =
+{
+    sKantoMuseumFossilAnim,
+};
+
+static const struct SpriteTemplate sKantoMuseumFossilTemplate =
+{
+    .tileTag = TAG_KANTO_MUSEUM_FOSSIL,
+    .paletteTag = TAG_KANTO_MUSEUM_FOSSIL,
+    .oam = &sKantoMuseumFossilOam,
+    .anims = sKantoMuseumFossilAnims,
+    .images = NULL,
+    .affineAnims = gDummySpriteAffineAnimTable,
+    .callback = SpriteCallbackDummy,
+};
+
+#define tState    data[0]
+#define tWindowId data[1]
+#define tSpriteId data[2]
+
+static void Task_KantoMuseumFossilPic(u8 taskId)
+{
+    struct Task *task = &gTasks[taskId];
+
+    switch (task->tState)
+    {
+    case 0:
+        task->tState++;
+        break;
+    case 1:
+        // until KantoCloseMuseumFossilPic advances the state
+        break;
+    case 2:
+        DestroySprite(&gSprites[task->tSpriteId]);
+        FreeSpriteTilesByTag(TAG_KANTO_MUSEUM_FOSSIL);
+        FreeSpritePaletteByTag(TAG_KANTO_MUSEUM_FOSSIL);
+        task->tState++;
+        break;
+    case 3:
+        ClearToTransparentAndRemoveWindow(task->tWindowId);
+        DestroyTask(taskId);
+        break;
+    }
+}
+
+u16 KantoOpenMuseumFossilPic(void)
+{
+    const struct SpriteSheet *sheet;
+    const struct SpritePalette *palette;
+    u8 spriteId;
+    u8 taskId;
+
+    if (FindTaskIdByFunc(Task_KantoMuseumFossilPic) != TASK_NONE)
+        return FALSE;
+    if (gSpecialVar_0x8004 == SPECIES_KABUTOPS)
+    {
+        sheet = &sKantoMuseumKabutopsFossilSheet;
+        palette = &sKantoMuseumKabutopsFossilPalette;
+    }
+    else if (gSpecialVar_0x8004 == SPECIES_AERODACTYL)
+    {
+        sheet = &sKantoMuseumAerodactylFossilSheet;
+        palette = &sKantoMuseumAerodactylFossilPalette;
+    }
+    else
+    {
+        return FALSE;
+    }
+    if (gSpecialVar_0x8005 > 20 || gSpecialVar_0x8006 > 10) // the 8x8 window and its frame must fit the 30x20 tile screen
+        return FALSE;
+    LoadSpriteSheet(sheet);
+    LoadSpritePalette(palette);
+    spriteId = CreateSprite(&sKantoMuseumFossilTemplate, gSpecialVar_0x8005 * 8 + 40, gSpecialVar_0x8006 * 8 + 40, 0);
+    if (spriteId == MAX_SPRITES)
+    {
+        FreeSpriteTilesByTag(TAG_KANTO_MUSEUM_FOSSIL);
+        FreeSpritePaletteByTag(TAG_KANTO_MUSEUM_FOSSIL);
+        return FALSE;
+    }
+    taskId = CreateTask(Task_KantoMuseumFossilPic, 80);
+    gTasks[taskId].tWindowId = CreateWindowFromRect(gSpecialVar_0x8005, gSpecialVar_0x8006, 8, 8);
+    gTasks[taskId].tState = 0;
+    gTasks[taskId].tSpriteId = spriteId;
+    SetStandardWindowBorderStyle(gTasks[taskId].tWindowId, TRUE);
+    ScheduleBgCopyTilemapToVram(0);
+    return TRUE;
+}
+
+u16 KantoCloseMuseumFossilPic(void)
+{
+    u8 taskId = FindTaskIdByFunc(Task_KantoMuseumFossilPic);
+
+    if (taskId == TASK_NONE)
+        return FALSE;
+    if (gTasks[taskId].tState < 2)
+        gTasks[taskId].tState = 2;
+    return TRUE;
+}
+
+#undef tState
+#undef tWindowId
+#undef tSpriteId
+
+// PS-107: pokefirered's DoSSAnneDepartureCutscene (src/ss_anne.c): the horn, then after 50 frames the S.S. ANNE (the map's
+// LOCALID_KANTO_SS_ANNE object) slides left one pixel every five frames with its wake behind it and a puff of smoke from its
+// funnel every 70 frames; once it is 120 pixels off the left edge the horn sounds again and 40 frames later the script that
+// waits for it (waitstate) goes on and removes the ship object. The wake and the smoke are pokefirered's graphics/ss_anne
+// pictures (copied by tools/kanto_import --events), drawn with the ship's palette as in pokefirered.
+#define TAG_KANTO_SS_ANNE_WAKE  0x2F11
+#define TAG_KANTO_SS_ANNE_SMOKE 0x2F12
+
+static void SpriteCB_KantoSSAnneWake(struct Sprite *sprite);
+static void SpriteCB_KantoSSAnneSmoke(struct Sprite *sprite);
+
+static const u32 sKantoSSAnneWake_Gfx[] = INCGFX_U32("graphics/kanto_field_specials/ss_anne_wake.png", ".4bpp");
+static const u32 sKantoSSAnneSmoke_Gfx[] = INCGFX_U32("graphics/kanto_field_specials/ss_anne_smoke.png", ".4bpp");
+
+static const struct SpriteSheet sKantoSSAnneSpriteSheets[] =
+{
+    {sKantoSSAnneWake_Gfx, sizeof(sKantoSSAnneWake_Gfx), TAG_KANTO_SS_ANNE_WAKE},
+    {sKantoSSAnneSmoke_Gfx, sizeof(sKantoSSAnneSmoke_Gfx), TAG_KANTO_SS_ANNE_SMOKE},
+    {0},
+};
+
+static const union AnimCmd sKantoSSAnneWakeAnim[] =
+{
+    ANIMCMD_FRAME(0, 12),
+    ANIMCMD_FRAME(8, 12),
+    ANIMCMD_JUMP(0),
+};
+
+static const union AnimCmd *const sKantoSSAnneWakeAnims[] =
+{
+    sKantoSSAnneWakeAnim,
+};
+
+static const struct OamData sKantoSSAnneWakeOam =
+{
+    .shape = SPRITE_SHAPE(16x32),
+    .size = SPRITE_SIZE(16x32),
+};
+
+static const struct SpriteTemplate sKantoSSAnneWakeTemplate =
+{
+    .tileTag = TAG_KANTO_SS_ANNE_WAKE,
+    .paletteTag = TAG_NONE,
+    .oam = &sKantoSSAnneWakeOam,
+    .anims = sKantoSSAnneWakeAnims,
+    .images = NULL,
+    .affineAnims = gDummySpriteAffineAnimTable,
+    .callback = SpriteCB_KantoSSAnneWake,
+};
+
+static const union AnimCmd sKantoSSAnneSmokeAnim[] =
+{
+    ANIMCMD_FRAME(0, 10),
+    ANIMCMD_FRAME(4, 20),
+    ANIMCMD_FRAME(8, 20),
+    ANIMCMD_FRAME(12, 30),
+    ANIMCMD_END,
+};
+
+static const union AnimCmd *const sKantoSSAnneSmokeAnims[] =
+{
+    sKantoSSAnneSmokeAnim,
+};
+
+static const struct OamData sKantoSSAnneSmokeOam =
+{
+    .shape = SPRITE_SHAPE(16x16),
+    .size = SPRITE_SIZE(16x16),
+};
+
+static const struct SpriteTemplate sKantoSSAnneSmokeTemplate =
+{
+    .tileTag = TAG_KANTO_SS_ANNE_SMOKE,
+    .paletteTag = TAG_NONE,
+    .oam = &sKantoSSAnneSmokeOam,
+    .anims = sKantoSSAnneSmokeAnims,
+    .images = NULL,
+    .affineAnims = gDummySpriteAffineAnimTable,
+    .callback = SpriteCB_KantoSSAnneSmoke,
+};
+
+// the ship's sprite, or NULL when the object is not on the map (the cutscene then just ends)
+static struct Sprite *GetKantoSSAnneSprite(void)
+{
+    u8 objectEventId;
+
+    if (TryGetObjectEventIdByLocalIdAndMap(LOCALID_KANTO_SS_ANNE, gSaveBlock1Ptr->location.mapNum, gSaveBlock1Ptr->location.mapGroup, &objectEventId))
+        return NULL;
+    return &gSprites[gObjectEvents[objectEventId].spriteId];
+}
+
+static void CreateKantoSSAnneWake(void)
+{
+    struct Sprite *ship = GetKantoSSAnneSprite();
+    u8 spriteId;
+
+    if (ship == NULL)
+        return;
+    spriteId = CreateSprite(&sKantoSSAnneWakeTemplate, ship->x + ship->x2 + 80, 109, 0xFF);
+    if (spriteId != MAX_SPRITES)
+    {
+        gSprites[spriteId].oam.priority = 2;
+        gSprites[spriteId].oam.paletteNum = ship->oam.paletteNum;
+    }
+}
+
+static void SpriteCB_KantoSSAnneWake(struct Sprite *sprite)
+{
+    struct Sprite *ship = GetKantoSSAnneSprite();
+
+    if (ship == NULL)
+    {
+        DestroySprite(sprite);
+        return;
+    }
+    sprite->x = ship->x + ship->x2 + 80;
+    if (sprite->data[0] / 6 < 22)
+        sprite->data[0]++;
+    sprite->x2 = sprite->data[0] / 6;
+    if (sprite->x + sprite->x2 < -18)
+        DestroySprite(sprite);
+}
+
+static void CreateKantoSSAnneSmoke(void)
+{
+    struct Sprite *ship = GetKantoSSAnneSprite();
+    s16 x;
+    u8 spriteId;
+
+    if (ship == NULL)
+        return;
+    x = ship->x + ship->x2 + 49;
+    if (x >= -32)
+    {
+        spriteId = CreateSprite(&sKantoSSAnneSmokeTemplate, x, 78, 8);
+        if (spriteId != MAX_SPRITES)
+            gSprites[spriteId].oam.paletteNum = ship->oam.paletteNum;
+    }
+}
+
+static void SpriteCB_KantoSSAnneSmoke(struct Sprite *sprite)
+{
+    sprite->data[0]++;
+    sprite->x2 = sprite->data[0] / 4;
+    if (sprite->animEnded)
+        DestroySprite(sprite);
+}
+
+#define tTimer      data[0]
+#define tSmokeTimer data[1]
+#define tMoveTimer  data[2]
+#define tEndTimer   data[3]
+
+static void Task_KantoSSAnneFinish(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+    u32 i;
+
+    if (++tEndTimer == 40)
+    {
+        // a puff of smoke can outlive the ship's exit (pokefirered freed its tiles under it): remove what is left first
+        for (i = 0; i < MAX_SPRITES; i++)
+        {
+            if (gSprites[i].inUse && (gSprites[i].callback == SpriteCB_KantoSSAnneWake || gSprites[i].callback == SpriteCB_KantoSSAnneSmoke))
+                DestroySprite(&gSprites[i]);
+        }
+        FreeSpriteTilesByTag(TAG_KANTO_SS_ANNE_WAKE);
+        FreeSpriteTilesByTag(TAG_KANTO_SS_ANNE_SMOKE);
+        DestroyTask(taskId);
+        ScriptContext_Enable();
+    }
+}
+
+static void Task_KantoSSAnneRun(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+    struct Sprite *ship = GetKantoSSAnneSprite();
+
+    tSmokeTimer++;
+    tMoveTimer++;
+    if (tSmokeTimer == 70)
+    {
+        tSmokeTimer = 0;
+        CreateKantoSSAnneSmoke();
+    }
+    if (ship == NULL || ship->x + ship->x2 < -120)
+    {
+        PlaySE(SE_RG_SS_ANNE_HORN);
+        gTasks[taskId].func = Task_KantoSSAnneFinish;
+    }
+    else
+    {
+        ship->x2 = -(tMoveTimer / 5);
+    }
+}
+
+static void Task_KantoSSAnneInit(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+
+    if (--tTimer == 0)
+    {
+        LoadSpriteSheets(sKantoSSAnneSpriteSheets);
+        CreateKantoSSAnneWake();
+        gTasks[taskId].func = Task_KantoSSAnneRun;
+    }
+}
+
+u16 KantoDoSSAnneDepartureCutscene(void)
+{
+    u8 taskId;
+
+    PlaySE(SE_RG_SS_ANNE_HORN);
+    taskId = CreateTask(Task_KantoSSAnneInit, 8);
+    gTasks[taskId].tTimer = 50;
+    return 0;
+}
+
+#undef tTimer
+#undef tSmokeTimer
+#undef tMoveTimer
+#undef tEndTimer

@@ -1125,8 +1125,24 @@ for my $m (@mapOrder)
                 }
             }
             $text =~ s/^\s+|\s+$//g;
-            push @objectEntries, map { "    $_" } json_array_elements(substr($text, 1, length($text) - 2)); # the elements of the extras array, as written there
-            $extrasUsed{$m}{objects} = scalar @$parsed;
+            # PS-107: on an event map, a scenery extras object (no script) standing where an imported pokefirered object stands
+            # is dropped: the import brings pokefirered's own (the S.S. ANNE at its dock, PS-098's extras ship; the departure
+            # cutscene sails pokefirered's away and the extras copy would stay behind). An extras object with a script stays
+            # (the Vermilion sailor of the boat back to Hoenn). Without --events every extras object is kept.
+            my %importedAt;
+            if ($isEventMap{$m})
+            {
+                for my $e (@objectEntries) { my $o = eval { decode_json($e) }; $importedAt{"$o->{x},$o->{y}"} = $o->{graphics_id} if $o && defined $o->{x} && defined $o->{y} }
+            }
+            my $kept = 0;
+            for my $e (json_array_elements(substr($text, 1, length($text) - 2))) # the elements of the extras array, as written there
+            {
+                my $o = decode_json($e);
+                if (($o->{script} // '0x0') eq '0x0' && defined(my $there = $importedAt{"$o->{x},$o->{y}"})) { note("extras: $m.objects.json: $o->{graphics_id} at $o->{x},$o->{y} dropped: the imported $there stands there (PS-107)"); next }
+                push @objectEntries, "    $e";
+                $kept++;
+            }
+            $extrasUsed{$m}{objects} = $kept;
         }
     }
     my $objects = @objectEntries ? "[\n" . join(",\n", @objectEntries) . "\n  ]" : "[]";
@@ -1405,7 +1421,7 @@ info(sprintf("kanto_import: %d maps in %d groups, %d layouts, %d tilesets (%d pr
 for my $sym (sort keys %writtenTilesets) { my $w = $writtenTilesets{$sym}; info("  tileset $sym: $w->{dir} ($w->{nTiles} tiles, $w->{nMetatiles} metatiles" . ($w->{shared} ? ", graphics of " . our_tileset_sym($w->{shared}, undef) : "") . ($w->{callback} ne 'NULL' ? ", animated: $w->{callback}, $animFramesCopied{$sym} frames" : "") . ")") }
 info("  tileset animations: " . scalar(keys %animFramesCopied) . " tilesets with a callback, " . eval { my $s = 0; $s += $_ for values %animFramesCopied; $s } . " frames copied (" . join(", ", sort keys %animFramesCopied) . ")");
 info("  behaviours on the imported maps: " . join(", ", map { "$_" } sort keys %behaviorUsed));
-for my $m (sort keys %extrasUsed) { info("  extras: $m: " . join(", ", ($extrasUsed{$m}{objects} ? "$extrasUsed{$m}{objects} object event(s)" : ()), ($extrasUsed{$m}{scripts} ? "scripts appended" : ()))) }
+for my $m (sort keys %extrasUsed) { info("  extras: $m: " . join(", ", (defined $extrasUsed{$m}{objects} ? "$extrasUsed{$m}{objects} object event(s)" : ()), ($extrasUsed{$m}{scripts} ? "scripts appended" : ()))) }
 info("  $_") for @eventSummary; # PS-100
 info("  note: $_") for @notes;
 # the audits (every one of them fails the run above when something is wrong; this is the summary)

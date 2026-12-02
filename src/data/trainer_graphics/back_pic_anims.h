@@ -116,6 +116,22 @@ static const union AnimCmd *const sBackAnims_Steven[] =
     sAnimCmd_May_Steven_1,
 };
 
+// PS-107: pokefirered's sAnimCmd_OldMan_1 / sBackAnims_OldMan (the old man's ball throw)
+static const union AnimCmd sAnimCmd_KantoOldMan_1[] =
+{
+    ANIMCMD_FRAME(1, 24),
+    ANIMCMD_FRAME(2, 9),
+    ANIMCMD_FRAME(3, 24),
+    ANIMCMD_FRAME(0, 9),
+    ANIMCMD_END,
+};
+
+static const union AnimCmd *const sBackAnims_KantoOldMan[] =
+{
+    sAnim_GeneralFrame0,
+    sAnimCmd_KantoOldMan_1,
+};
+
 const union AnimCmd *const *const gTrainerBackAnimsPtrTable[] =
 {
     [TRAINER_BACK_PIC_BRENDAN] = sBackAnims_Brendan,
@@ -126,4 +142,5 @@ const union AnimCmd *const *const gTrainerBackAnimsPtrTable[] =
     [TRAINER_BACK_PIC_RUBY_SAPPHIRE_MAY] = sBackAnims_RubySapphireMay,
     [TRAINER_BACK_PIC_WALLY] = sBackAnims_Wally,
     [TRAINER_BACK_PIC_STEVEN] = sBackAnims_Steven,
+    [TRAINER_BACK_PIC_KANTO_OLD_MAN] = sBackAnims_KantoOldMan, // PS-107: the old man's catch demo
 };

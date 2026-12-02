@@ -103,6 +103,7 @@ EWRAM_DATA u16 gTrainerBattleOpponent_B = 0;
 EWRAM_DATA u16 gPartnerTrainerId = 0;
 EWRAM_DATA static u16 sTrainerObjectEventLocalId = 0;
 EWRAM_DATA static u16 sRivalBattleFlags = 0; // PS-112: RIVAL_BATTLE_* of a TRAINER_BATTLE_EARLY_RIVAL battle
+EWRAM_DATA static bool8 sOldManTutorialBattle = FALSE; // PS-107: the tutorial battle is the Viridian old man's (IsOldManTutorialBattle)
 EWRAM_DATA static u8 *sTrainerAIntroSpeech = NULL;
 EWRAM_DATA static u8 *sTrainerBIntroSpeech = NULL;
 EWRAM_DATA static u8 *sTrainerADefeatSpeech = NULL;
@@ -504,6 +505,36 @@ void StartWallyTutorialBattle(void)
     LockPlayerFieldControls();
     gMain.savedCallback = CB2_ReturnToFieldContinueScriptPlayMapMusic;
     gBattleTypeFlags = BATTLE_TYPE_WALLY_TUTORIAL;
+    sOldManTutorialBattle = FALSE; // PS-107: Wally's own tutorial, never the old man's variant
+    CreateBattleStartTask(B_TRANSITION_SLICE, 0);
+}
+
+// PS-107: pokefirered's StartOldManTutorialBattle (battle_setup.c), the Viridian City old man's Weedle catch demo. pokefirered's
+// BATTLE_TYPE_OLD_MAN_TUTORIAL is the same bit as Emerald's BATTLE_TYPE_WALLY_TUTORIAL, so the battle is Wally's tutorial
+// (battle_controller_wally.c, Wally's bag, the guaranteed catch that is not kept) in an old man variant that this flag selects:
+// the old man's back picture, no Pokémon sent out (the player's lead is battler 0 but stays in its ball: no healthbox, no
+// switch-in ability or item), the action cursor goes straight to BAG, "The old man used POKé BALL!", no Pokédex entry, no
+// Pokérus roll on the player's party. Every hook is marked PS-107 and asks IsOldManTutorialBattle(). The flag is cleared on
+// the way back to the field and by Wally's battle, and only counts together with the tutorial bit.
+static void CB2_EndOldManTutorialBattle(void)
+{
+    sOldManTutorialBattle = FALSE;
+    SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic); // the script's waitstate goes on ("That was educational")
+}
+
+bool32 IsOldManTutorialBattle(void)
+{
+    return sOldManTutorialBattle && (gBattleTypeFlags & BATTLE_TYPE_WALLY_TUTORIAL);
+}
+
+void KantoStartOldManTutorialBattle(void)
+{
+    ZeroEnemyPartyMons();
+    CreateMaleMon(&gEnemyParty[0], SPECIES_WEEDLE, 5);
+    LockPlayerFieldControls();
+    gMain.savedCallback = CB2_EndOldManTutorialBattle;
+    gBattleTypeFlags = BATTLE_TYPE_WALLY_TUTORIAL;
+    sOldManTutorialBattle = TRUE;
     CreateBattleStartTask(B_TRANSITION_SLICE, 0);
 }
 

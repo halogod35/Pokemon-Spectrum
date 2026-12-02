@@ -3,6 +3,7 @@
 #include "battle_anim.h"
 #include "battle_controllers.h"
 #include "battle_interface.h"
+#include "battle_setup.h" // PS-107: IsOldManTutorialBattle
 #include "decompress.h"
 #include "dma3.h"
 #include "gpu_regs.h"
@@ -794,7 +795,12 @@ void AnimTask_ThrowBall_StandingTrainer(u8 taskId)
     u8 subpriority;
     u8 spriteId;
 
-    if (gBattleTypeFlags & BATTLE_TYPE_WALLY_TUTORIAL)
+    if (IsOldManTutorialBattle()) // PS-107: pokefirered's AnimTask_ThrowBallSpecial, the old man's throw
+    {
+        x = 28;
+        y = 11;
+    }
+    else if (gBattleTypeFlags & BATTLE_TYPE_WALLY_TUTORIAL)
     {
         x = 32;
         y = 11;

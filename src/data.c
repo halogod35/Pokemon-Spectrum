@@ -112,6 +112,15 @@ const struct SpriteFrameImage gTrainerBackPicTable_Steven[] =
     {gTrainerBackPic_Steven + TRAINER_PIC_SIZE * 3, TRAINER_PIC_SIZE},
 };
 
+// PS-107: pokefirered's gTrainerBackPicTable_OldMan (four 64x64 frames)
+const struct SpriteFrameImage gTrainerBackPicTable_KantoOldMan[] =
+{
+    {gTrainerBackPic_KantoOldMan + TRAINER_PIC_SIZE * 0, TRAINER_PIC_SIZE},
+    {gTrainerBackPic_KantoOldMan + TRAINER_PIC_SIZE * 1, TRAINER_PIC_SIZE},
+    {gTrainerBackPic_KantoOldMan + TRAINER_PIC_SIZE * 2, TRAINER_PIC_SIZE},
+    {gTrainerBackPic_KantoOldMan + TRAINER_PIC_SIZE * 3, TRAINER_PIC_SIZE},
+};
+
 static const union AnimCmd sAnim_GeneralFrame0[] =
 {
     ANIMCMD_FRAME(0, 0),

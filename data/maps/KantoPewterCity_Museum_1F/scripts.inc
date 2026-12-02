@@ -177,9 +177,9 @@ KantoPewterCity_Museum_1F_EventScript_AerodactylFossil::
 	setvar VAR_0x8004, SPECIES_AERODACTYL
 	setvar VAR_0x8005, 10
 	setvar VAR_0x8006, 3
-	special KantoStub_Nop
+	special KantoOpenMuseumFossilPic
 	msgbox KantoPewterCity_Museum_1F_Text_AerodactylFossil
-	special KantoStub_Nop
+	special KantoCloseMuseumFossilPic
 	releaseall
 	end
 
@@ -188,9 +188,9 @@ KantoPewterCity_Museum_1F_EventScript_KabutopsFossil::
 	setvar VAR_0x8004, SPECIES_KABUTOPS
 	setvar VAR_0x8005, 10
 	setvar VAR_0x8006, 3
-	special KantoStub_Nop
+	special KantoOpenMuseumFossilPic
 	msgbox KantoPewterCity_Museum_1F_Text_KabutopsFossil
-	special KantoStub_Nop
+	special KantoCloseMuseumFossilPic
 	releaseall
 	end
 
