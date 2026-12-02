@@ -354,6 +354,14 @@ the S.S. ANNE departure (`KantoDoSSAnneDepartureCutscene`) are ports in `src/kan
 back picture and palette, `graphics/script_menu/*_fossil.png`, `graphics/ss_anne/wake.png` / `smoke.png`) are copied to
 `graphics/kanto_field_specials/` with the other engine graphics (`@ENGINE_GRAPHICS` in `KantoEvents.pm`).
 
+PS-107 round 2: the Teachy TV (`src/teachy_tv.c`, the item's field use) and the POKé DUDE's demo battles
+(`src/battle_pokedude.c`; hooks `// PS-107:` in the player / opponent controllers, `battle_main.c`, `battle_script_commands.c`,
+`item_menu.c`, `party_menu.c` and others; no battle type bit, `IsPokedudeBattle()`). The run copies their pictures (the TV's
+tiles, palettes and tilemaps, the POKé DUDE's back picture) to `graphics/kanto_field_specials/`, imports pokefirered's
+`OBJ_EVENT_GFX_TEACHY_TV_HOST` although no map uses it (`@ENGINE_SPRITES`: `OBJ_EVENT_GFX_KANTO_TEACHY_TV_HOST`, an
+append-only id like the others) and writes `src/data/kanto_teachy_tv_text.h` from pokefirered's `src/data/text/teachy_tv.h`
+and `data/text/pokedude.inc` (`gX` -> `gKantoX`, `Pokedude_Text_X` -> `gKantoPokedude_Text_X`).
+
 Engine side (PS-114, every hook `// PS-114:`): the Pokémon Tower ghosts and the Saffron Pokémon Trainer Fan Club. Ghost battles
 are pokefirered's `BATTLE_TYPE_GHOST` (`| BATTLE_TYPE_GHOST_UNVEILED`) without a battle type bit (pokefirered's bits are Emerald's
 `TWO_OPPONENTS` / `LEGENDARY`): `src/battle_setup.c` keeps a flag (`IsGhostBattle`, `IsGhostBattleWithoutScope`,
@@ -365,14 +373,6 @@ battle scripts and the three animations (`B_ANIM_MON_SCARED`, `B_ANIM_GHOST_GET_
 (`specials.tsv` `port:Kanto*`, `src/field_specials.c`) run Emerald's Lilycove fan club logic on the Saffron club's own vars
 (`engine_ids.tsv`: `VAR_KANTO_FANCLUB_FAN_COUNTER`, `VAR_KANTO_FANCLUB_LOSE_FAN_TIMER`), its `FLAG_KANTO_HIDE_SAFFRON_FAN_CLUB_*`
 flags and pokefirered's member orders; Lance's room now counts toward the Saffron club, not Lilycove's.
-
-PS-107 round 2: the Teachy TV (`src/teachy_tv.c`, the item's field use) and the POKé DUDE's demo battles
-(`src/battle_pokedude.c`; hooks `// PS-107:` in the player / opponent controllers, `battle_main.c`, `battle_script_commands.c`,
-`item_menu.c`, `party_menu.c` and others; no battle type bit, `IsPokedudeBattle()`). The run copies their pictures (the TV's
-tiles, palettes and tilemaps, the POKé DUDE's back picture) to `graphics/kanto_field_specials/`, imports pokefirered's
-`OBJ_EVENT_GFX_TEACHY_TV_HOST` although no map uses it (`@ENGINE_SPRITES`: `OBJ_EVENT_GFX_KANTO_TEACHY_TV_HOST`, an
-append-only id like the others) and writes `src/data/kanto_teachy_tv_text.h` from pokefirered's `src/data/text/teachy_tv.h`
-and `data/text/pokedude.inc` (`gX` -> `gKantoX`, `Pokedude_Text_X` -> `gKantoPokedude_Text_X`).
 
 Outputs owned by the run (regenerated, never edited by hand): the event arrays and `scripts.inc` of
 the maps in the list, `data/scripts/kanto_shared.inc`, `src/data/object_events/kanto/*.h`,
