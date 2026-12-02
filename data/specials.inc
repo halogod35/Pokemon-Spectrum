@@ -598,3 +598,5 @@ gSpecials::
 	def_special KantoTryLoseFansFromPlayTime
 	def_special KantoUpdateTrainerFanClubGameClear
 	def_special KantoTryGainNewFanFromCounter
+	@ PS-115: FireRed's credits the import had stubbed (tools/kanto_import/specials.tsv)
+	def_special KantoDoCredits @ src/kanto_credits.c

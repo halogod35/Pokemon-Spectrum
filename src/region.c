@@ -22,6 +22,7 @@
 #include "battle_setup.h"
 #include "data.h"
 #include "item.h" // PS-114: CheckBagHasItem (the region's ghost unveiling item)
+#include "kanto_credits.h" // PS-115: FireRed's credits
 #include "constants/battle.h"
 #include "constants/items.h"
 #include "constants/opponents.h"
@@ -175,6 +176,7 @@ static const struct RegionInfo sRegions[REGIONS_COUNT] =
         .regionalDex = &gRegionalDex_Kanto,                   // PS-109: FRLG's KANTO Pokédex (national numbers 1..151) until Oak's National upgrade
         .battleMusic = &sKantoBattleMusic,                    // PS-106 round 2: FireRed's battle, victory and trainer encounter music
         .ghostMaps = &sKantoGhostMaps,                        // PS-114: the Pokémon Tower's ghosts and the SILPH SCOPE
+        .startCredits = KantoCredits_SetWarpsToRollCredits,  // PS-115: FireRed's post-Hall-of-Fame scene at Indigo Plateau and its credits (src/kanto_credits.c)
     },
 };
 

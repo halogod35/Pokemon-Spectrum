@@ -734,7 +734,9 @@ void ApplyWeatherColorMapIfIdle_Gradual(u8 colorMapIndex, u8 targetColorMapIndex
     }
 }
 
-void FadeScreen(u8 mode, s8 delay)
+// PS-115: pokefirered's FadeSelectedPals (FadeScreen for some palettes only), for FireRed's credits; FadeScreen is
+// it for every palette
+void FadeSelectedPals(u8 mode, s8 delay, u32 selectedPalettes)
 {
     u32 fadeColor;
     bool8 fadeOut;
@@ -783,7 +785,7 @@ void FadeScreen(u8 mode, s8 delay)
         if (useWeatherPal)
             CpuFastCopy(gPlttBufferFaded, gPlttBufferUnfaded, PLTT_SIZE);
 
-        BeginNormalPaletteFade(PALETTES_ALL, delay, 0, 16, fadeColor);
+        BeginNormalPaletteFade(selectedPalettes, delay, 0, 16, fadeColor);
         gWeatherPtr->palProcessingState = WEATHER_PAL_STATE_SCREEN_FADING_OUT;
     }
     else
@@ -792,7 +794,7 @@ void FadeScreen(u8 mode, s8 delay)
         if (useWeatherPal)
             gWeatherPtr->fadeScreenCounter = 0;
         else
-            BeginNormalPaletteFade(PALETTES_ALL, delay, 16, 0, fadeColor);
+            BeginNormalPaletteFade(selectedPalettes, delay, 16, 0, fadeColor);
 
         gWeatherPtr->palProcessingState = WEATHER_PAL_STATE_SCREEN_FADING_IN;
         gWeatherPtr->fadeInFirstFrame = TRUE;
@@ -800,6 +802,11 @@ void FadeScreen(u8 mode, s8 delay)
         Weather_SetBlendCoeffs(gWeatherPtr->currBlendEVA, gWeatherPtr->currBlendEVB);
         gWeatherPtr->readyForInit = TRUE;
     }
+}
+
+void FadeScreen(u8 mode, s8 delay)
+{
+    FadeSelectedPals(mode, delay, PALETTES_ALL); // PS-115
 }
 
 bool8 IsWeatherNotFadingIn(void)

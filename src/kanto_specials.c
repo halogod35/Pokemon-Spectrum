@@ -991,7 +991,7 @@ void KantoDoPokemonLeagueLightingEffect(void)
 // PS-105: pokefirered's EnterHallOfFame (post_battle_event_funcs.c), the Kanto twin of Emerald's GameClear: the
 // Kanto league's own clear flag (FLAG_KANTO_SYS_GAME_CLEAR; Hoenn's FLAG_SYS_GAME_CLEAR is the Hoenn league,
 // shared_ids.tsv), the first-clear play time, the continue warp to Pallet Town, a Champion Ribbon for the party,
-// then Emerald's Hall of Fame screen (it saves and rolls Emerald's credits; pokefirered's credits scene is PS-107).
+// then Emerald's Hall of Fame screen (it saves; PS-115: Kanto's RegionInfo.startCredits then rolls FireRed's credits, src/kanto_credits.c).
 // FRLG's event tickets (REVISION >= 0xA) are not given: the tickets are Emerald's own events.
 void KantoEnterHallOfFame(void)
 {

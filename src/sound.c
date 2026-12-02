@@ -7,6 +7,7 @@
 #include "pokemon.h"
 #include "constants/songs.h"
 #include "task.h"
+#include "overworld.h" // PS-115: gDisableMapMusicChangeOnMapLoad (FireRed's credits)
 
 struct Fanfare
 {
@@ -574,6 +575,8 @@ void PlayBGM(u16 songNum)
 
 void PlaySE(u16 songNum)
 {
+    if (gDisableMapMusicChangeOnMapLoad != MUSIC_DISABLE_OFF) // PS-115: pokefirered's PlaySE: FireRed's post-Hall-of-Fame scene and credits are silent but for their music
+        return;
     m4aSongNumStart(songNum);
 }
 

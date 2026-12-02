@@ -84,7 +84,7 @@ KantoIndigoPlateau_Exterior_EventScript_Credits::
 	setvar VAR_KANTO_MAP_SCENE_INDIGO_PLATEAU_EXTERIOR, 0
 	removeobject LOCALID_KANTO_CREDITS_RIVAL
 	removeobject LOCALID_KANTO_CREDITS_PROF_OAK
-	special KantoStub_Resume
+	special KantoDoCredits
 	waitstate
 	releaseall
 	end
