@@ -125,7 +125,8 @@ The Options menu scrolls: seven rows at a time, with arrows on the frame when th
 - **Start in Kanto.** NEW GAME asks where your story starts: **HOENN** (Professor Birch, Littleroot Town, as always) or **KANTO**. Kanto opens with Professor Oak's speech from FireRed: you name yourself and your rival, then wake up in your bedroom in Pallet Town. A game started in Kanto has FireRed's **KANTO Pokédex** (the 151 Kanto Pokémon) instead of Hoenn's.
 - **FireRed's story.** Kanto has FireRed's people, trainers, items, signs and events: Oak's lab and your rival, the eight gyms, Team Rocket, the S.S. Anne, Silph Co., the Safari Zone, the Pokémon League, and the rest. Kanto's eight badges are separate from Hoenn's, and FireRed's wild Pokémon live in its grass, caves and water.
 - **By boat.** After the Hall of Fame, a sailor in Slateport's harbour sails to Vermilion City, and one on Vermilion's pier sails back.
-- **Not finished yet.** Kanto's trainers borrow Hoenn's trainer classes and pictures for now (Team Rocket appears as Team Magma, the gym leaders wear Hoenn leaders' pictures). A few FireRed scenes are simplified: the old man's catching demo, the S.S. Anne sailing away, the ghost Marowak (a plain Marowak), the museum's fossil pictures, and the Trainer Fan Club. You play as Brendan or May in both regions.
+- **FireRed's trainers and scenes.** Kanto's trainers have FireRed's own pictures and trainer classes, and battles in Kanto play FireRed's music. The old man in Viridian City shows you how to catch Pokémon and gives you the **Teachy TV**, with the POKé DUDE's programs on battling, status problems, type matchups and catching.
+- **Not finished yet.** The ghost Marowak is a plain Marowak, the Trainer Fan Club has no fans, and the Teachy TV has no programs on TMs and registering items. You play as Brendan or May in both regions.
 
 ### Save file
 
@@ -135,37 +136,4 @@ Saves from versions before 0.5.0 can't be loaded: the game prints a message in i
 
 ## Ideas under consideration
 
-Nothing here is decided or scheduled. These are the open ideas, with the options discussed for each.
-
-### More Mystery Gift
-The built-in distributor (see "Mystery Gift" above) is the base for these:
-- **Daily lottery:** once per real day, Mystery Gift gives a random prize: Master Ball, Rare Candy, vitamins, sometimes a ticket. "Come back tomorrow!" if you try again. Needs a prize list, odds, and a rule against changing the PC clock to get extra draws.
-- **Monthly events:** the distributor offers a different ticket each month, like the real events.
-- **Wonder News:** use the in-game news screens for release notes or event announcements.
-- **Gift folder:** drop gift files next to the game for fan events. Needs our own safe file format.
-- **Gifts between friends:** pass a Wonder Card to another player online. The largest and riskiest option.
-
-### Ruby/Sapphire graphics
-- **Graphics pack:** an optional folder of your own Ruby/Sapphire images, chosen when the game is built. Players with either look can still play together. No Ruby/Sapphire files would be stored in this project.
-- **What it would cover:** Pokémon sprites, trainers, the player, and the title screen. Map tiles, redesigned menus, and the Emerald-only areas (Battle Frontier) would stay as Emerald.
-- **Full swap:** about 2–3 months of work, and the result would still be a mix of both looks. Not recommended.
-- **In-game toggle:** switch looks from the Options menu, realistic only for the main sprites.
-- **First step:** a 1–2 day comparison of the two games' files, to answer the open questions (mainly the map tiles).
-
-### Multiplayer
-- **Faster battles:** the faster link cable is enough for now. Two bigger steps if battles ever feel slow:
-  - send battle commands directly, without the simulated cable;
-  - run the whole battle on the host, with players only sending their choices (like Pokémon Showdown).
-- **Lost players:** fade out the avatar of a player who lost their connection. Show a "Reconnecting…" marker that stays on screen, even in menus.
-- **Hosting options:** choose the port, and pick which network adapter to host on.
-- **More players:** only send each player the positions of players near them, if the player limit ever grows.
-
-### Game and PC polish
-- **Graphics polish:** small visual issues spotted in play-tests, still to be listed and looked at.
-- **Sound:**
-  - a limiter if loud battles with Pokémon cries ever distort;
-  - a filter if low "thumps" are heard at the end of notes.
-- **Console window:** clicking inside the game's console window freezes the game while text is selected there (a Windows console quirk). Turn that selection mode off at startup, or log to a file instead.
-
-### Developer housekeeping
-- A debug build with memory-error checking (sanitizers).
+The open ideas, none of them decided or scheduled, are in [IDEAS.md](IDEAS.md).
