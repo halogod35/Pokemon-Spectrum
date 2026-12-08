@@ -126,7 +126,9 @@ The Options menu scrolls: seven rows at a time, with arrows on the frame when th
 - **FireRed's story.** Kanto has FireRed's people, trainers, items, signs and events: Oak's lab and your rival, the eight gyms, Team Rocket, the S.S. Anne, Silph Co., the Safari Zone, the Pokémon League, and the rest. Kanto's eight badges are separate from Hoenn's, and FireRed's wild Pokémon live in its grass, caves and water.
 - **By boat.** After the Hall of Fame, a sailor in Slateport's harbour sails to Vermilion City, and one on Vermilion's pier sails back.
 - **FireRed's trainers and scenes.** Kanto's trainers have FireRed's own pictures and trainer classes, and battles in Kanto play FireRed's music. The old man in Viridian City shows you how to catch Pokémon and gives you the **Teachy TV**, with the POKé DUDE's programs on battling, status problems, type matchups and catching.
-- **Not finished yet.** The ghost Marowak is a plain Marowak, the Trainer Fan Club has no fans, and the Teachy TV has no programs on TMs and registering items. You play as Brendan or May in both regions.
+- **Red and Leaf.** A game started in Kanto plays as FireRed's Red or Leaf, in both regions; a game started in Hoenn plays as Brendan or May. Other players in a multiplayer session see you in your own look.
+- **The Pokémon Tower, the Fan Club, and the credits.** Without the SILPH SCOPE, the Pokémon Tower's ghosts can't be identified, and the scope unveils the ghost Marowak. The Trainer Fan Club in Saffron City gains and loses fans as in FireRed. After Kanto's Hall of Fame you see FireRed's credits.
+- **Not finished yet.** The Teachy TV has no programs on TMs and registering items.
 
 ### Save file
 
