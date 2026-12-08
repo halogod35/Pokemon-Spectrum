@@ -31,9 +31,10 @@ u8 MpAvatar_SlotForLocalId(u8 localId);
 // MP_MAX_REMOTE_AVATARS; always leaves MP_AVATAR_RESERVE_SLOTS free.
 u8 MpAvatar_Budget(u8 activeOthers, u8 pendingNpcs);
 
-// OBJ_EVENT_GFX_* for a remote player: Brendan / May by `gender` (anything but FEMALE = male)
-// in the sprite of `avatarState` (MP_AVATAR_*; out of range = on foot).
-u16 MpAvatar_GraphicsId(u8 gender, u8 avatarState); // PS-100: u16 graphics ids
+// OBJ_EVENT_GFX_* for a remote player: the look of `avatarStyle` (MP_AVATAR_STYLE_*, PS-116: Brendan / May or Red / Leaf;
+// out of range = Brendan / May) by `gender` (anything but FEMALE = male) in the sprite of `avatarState` (MP_AVATAR_*; out of
+// range = on foot).
+u16 MpAvatar_GraphicsId(u8 avatarStyle, u8 gender, u8 avatarState); // PS-100: u16 graphics ids
 
 // DIR_* of a 1-tile step from (0,0) to (dx,dy); the dominant axis wins, x on a tie.
 // DIR_NONE for (0,0).

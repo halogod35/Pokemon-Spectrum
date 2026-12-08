@@ -1,8 +1,9 @@
 // Remote avatars (PS-031): pure decision logic (see include/mp/mp_avatar.h).
-// Only constant headers are included; nothing here reads or writes game state.
+// Only constant headers and constant data are used (PS-116: the region table's player looks);
+// nothing here reads or writes game state.
 
-#include "gba/types.h"
-#include "gba/defines.h"
+#include "global.h" // PS-116: the region table's player looks (constant data)
+#include "region.h"
 #include "mp/mp.h"
 #include "mp/mp_avatar.h"
 #include "constants/global.h"
@@ -41,20 +42,24 @@ u8 MpAvatar_Budget(u8 activeOthers, u8 pendingNpcs)
     return (u8)freeSlots;
 }
 
-u16 MpAvatar_GraphicsId(u8 gender, u8 avatarState) // PS-100: u16 graphics ids
+// PS-116: the sprite of the remote player's look (avatarStyle: the region table's player look that carries it, constant data
+// only) in the PLAYER_AVATAR_STATE_* of its MP_AVATAR_* state
+u16 MpAvatar_GraphicsId(u8 avatarStyle, u8 gender, u8 avatarState) // PS-100: u16 graphics ids
 {
-    static const u16 sGfx[MP_AVATAR_STATE_COUNT][2] =
+    static const u8 sPlayerAvatarState[MP_AVATAR_STATE_COUNT] =
     {
-        [MP_AVATAR_ON_FOOT]    = { OBJ_EVENT_GFX_BRENDAN_NORMAL,     OBJ_EVENT_GFX_MAY_NORMAL },
-        [MP_AVATAR_MACH_BIKE]  = { OBJ_EVENT_GFX_BRENDAN_MACH_BIKE,  OBJ_EVENT_GFX_MAY_MACH_BIKE },
-        [MP_AVATAR_ACRO_BIKE]  = { OBJ_EVENT_GFX_BRENDAN_ACRO_BIKE,  OBJ_EVENT_GFX_MAY_ACRO_BIKE },
-        [MP_AVATAR_SURFING]    = { OBJ_EVENT_GFX_BRENDAN_SURFING,    OBJ_EVENT_GFX_MAY_SURFING },
-        [MP_AVATAR_UNDERWATER] = { OBJ_EVENT_GFX_BRENDAN_UNDERWATER, OBJ_EVENT_GFX_MAY_UNDERWATER },
+        [MP_AVATAR_ON_FOOT]    = PLAYER_AVATAR_STATE_NORMAL,
+        [MP_AVATAR_MACH_BIKE]  = PLAYER_AVATAR_STATE_MACH_BIKE,
+        [MP_AVATAR_ACRO_BIKE]  = PLAYER_AVATAR_STATE_ACRO_BIKE,
+        [MP_AVATAR_SURFING]    = PLAYER_AVATAR_STATE_SURFING,
+        [MP_AVATAR_UNDERWATER] = PLAYER_AVATAR_STATE_UNDERWATER,
     };
 
     if (avatarState >= MP_AVATAR_STATE_COUNT)
         avatarState = MP_AVATAR_ON_FOOT;
-    return sGfx[avatarState][(gender == FEMALE) ? 1 : 0];
+    if (avatarStyle >= MP_AVATAR_STYLE_COUNT)
+        avatarStyle = MP_AVATAR_STYLE_PLAYER;
+    return GetPlayerLookAvatarGfx(GetPlayerLookByAvatarStyle(avatarStyle), sPlayerAvatarState[avatarState], (gender == FEMALE) ? FEMALE : MALE);
 }
 
 u8 MpAvatar_DirectionOf(s16 dx, s16 dy)

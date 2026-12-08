@@ -2241,6 +2241,15 @@ static u8 VersionToCardType(u8 version)
         return CARD_TYPE_RS;
 }
 
+// PS-116: the facility class whose front picture shows the card's owner: an Emerald card shows the look of the region its owner
+// started in (Red / Leaf for Kanto; a partner's start region comes with the card, PS-110), other versions their own players
+static u16 GetTrainerCardFacilityClass(void)
+{
+    if (sData->cardType == CARD_TYPE_EMERALD && sData->trainerCard.hasRegionData && sData->trainerCard.startRegion < REGIONS_COUNT)
+        return GetPlayerLookFacilityClass(GetRegionPlayerLook(sData->trainerCard.startRegion), sData->trainerCard.gender);
+    return sTrainerPicFacilityClass[sData->cardType][sData->trainerCard.gender];
+}
+
 static void CreateTrainerCardTrainerPic(void)
 {
     if (InUnionRoom() == TRUE && gReceivedRemoteLinkPlayers == 1)
@@ -2254,7 +2263,7 @@ static void CreateTrainerCardTrainerPic(void)
     }
     else
     {
-        CreateTrainerCardTrainerPicSprite(FacilityClassToPicIndex(sTrainerPicFacilityClass[sData->cardType][sData->trainerCard.gender]),
+        CreateTrainerCardTrainerPicSprite(FacilityClassToPicIndex(GetTrainerCardFacilityClass()), // PS-116: the owner's look
                     TRUE,
                     sTrainerPicOffset[sData->isHoenn][sData->trainerCard.gender][0],
                     sTrainerPicOffset[sData->isHoenn][sData->trainerCard.gender][1],

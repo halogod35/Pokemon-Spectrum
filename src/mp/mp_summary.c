@@ -5,7 +5,8 @@
 // and holds the --name override (MP_SetNameOverride, declared in mp.h).
 //
 // AD-10: this file NEVER writes to a save block. It only reads gSaveBlock2Ptr
-// (playerName, playerGender, playerTrainerId) and the badge flags via FlagGet() (every region's, PS-111).
+// (playerName, playerGender, playerTrainerId, PS-116: startRegion for the avatar style) and the badge flags via FlagGet()
+// (every region's, PS-111).
 // MP_ReadPlayerSummary is a pure function (protocol.md 8.3): no global state, no I/O.
 
 #include "global.h"
@@ -208,6 +209,8 @@ void MP_BuildPlayerSummary(struct MpPlayerSummary *out)
     {
         MpSanitizeSaveName(out->name, save2->playerName);
         out->gender = (save2->playerGender == FEMALE) ? FEMALE : MALE;
+        // PS-116: the start region's player look (Brendan / May, or Red / Leaf for a game started in Kanto)
+        out->avatarStyle = GetRegionPlayerLook(save2->startRegion)->mpAvatarStyle;
         // Same value as GetTrainerId() (new_game.c), computed without signed shifts.
         tid = save2->playerTrainerId;
         out->trainerId = (u32)tid[0]
@@ -568,7 +571,8 @@ static void MpSelfTestTargeted(void)
     SELFTEST_CHECK(MpSummaryIsZero(&r));
     SELFTEST_CHECK(!MpReadFixtureWith(SUMMARY_OFS_GENDER, 0xFF, &r));
 
-    // Avatar style (only 0 in M1).
+    // Avatar style (0 = Brendan / May; PS-116: 1 = Red / Leaf, a game started in Kanto).
+    SELFTEST_CHECK(MpReadFixtureWith(SUMMARY_OFS_AVATAR_STYLE, MP_AVATAR_STYLE_KANTO, &r) && r.avatarStyle == MP_AVATAR_STYLE_KANTO);
     SELFTEST_CHECK(!MpReadFixtureWith(SUMMARY_OFS_AVATAR_STYLE, MP_AVATAR_STYLE_COUNT, &r));
     SELFTEST_CHECK(!MpReadFixtureWith(SUMMARY_OFS_AVATAR_STYLE, 0xFF, &r));
 
@@ -620,9 +624,9 @@ static void MpSelfTestBitFlips(void)
         // Gender bit 0 gives FEMALE (valid); every other gender bit is invalid.
         if (byteIndex == SUMMARY_OFS_GENDER)
             SELFTEST_CHECK(ok1 == (bit % 8 == 0));
-        // Any avatarStyle bit makes it >= MP_AVATAR_STYLE_COUNT.
+        // avatarStyle bit 0 gives MP_AVATAR_STYLE_KANTO (valid, PS-116); every other bit makes it >= MP_AVATAR_STYLE_COUNT.
         if (byteIndex == SUMMARY_OFS_AVATAR_STYLE)
-            SELFTEST_CHECK(!ok1);
+            SELFTEST_CHECK(ok1 == (bit % 8 == 0));
     }
     MpSelfTestReport("single-bit flips", before);
 }
@@ -824,6 +828,15 @@ static void MpSelfTestBuild(void)
     SELFTEST_CHECK(s.badges == 4); // PS-111: three Hoenn badges and one Kanto badge
     SELFTEST_CHECK(s.summaryFlags == 0);
     SELFTEST_CHECK(s.trainerId == 0x80053039);
+
+    // PS-116: a game started in Kanto is drawn as Red / Leaf (and survives the wire); an unknown start region is Brendan / May
+    sTestSave2.startRegion = REGION_KANTO;
+    MpSelfTestBuildFromCurrentSave(&s);
+    SELFTEST_CHECK(s.avatarStyle == MP_AVATAR_STYLE_KANTO);
+    sTestSave2.startRegion = 0xEE;
+    MpSelfTestBuildFromCurrentSave(&s);
+    SELFTEST_CHECK(s.avatarStyle == MP_AVATAR_STYLE_PLAYER);
+    sTestSave2.startRegion = REGION_HOENN;
 
     // The --name override replaces only the name.
     SELFTEST_CHECK(MP_SetNameOverride("Bob"));

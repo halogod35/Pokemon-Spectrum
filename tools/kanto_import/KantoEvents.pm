@@ -1073,10 +1073,25 @@ my %PAL_TAG = (
     OBJ_EVENT_PAL_TAG_NPC_GREEN_REFLECTION => 'OBJ_EVENT_PAL_TAG_KANTO_NPC_GREEN_REFLECTION', OBJ_EVENT_PAL_TAG_NPC_WHITE_REFLECTION => 'OBJ_EVENT_PAL_TAG_KANTO_NPC_WHITE_REFLECTION',
     OBJ_EVENT_PAL_TAG_SS_ANNE => 'OBJ_EVENT_PAL_TAG_SS_ANNE', OBJ_EVENT_PAL_TAG_SEAGALLOP => 'OBJ_EVENT_PAL_TAG_KANTO_SEAGALLOP', OBJ_EVENT_PAL_TAG_METEORITE => 'OBJ_EVENT_PAL_TAG_KANTO_METEORITE',
     OBJ_EVENT_PAL_TAG_NONE => 'OBJ_EVENT_PAL_TAG_NONE',
+    # PS-116: Red's and Leaf's sprites (@ENGINE_SPRITES): pokefirered's player palette (one for both) and its bridge reflection
+    OBJ_EVENT_PAL_TAG_PLAYER_RED => 'OBJ_EVENT_PAL_TAG_KANTO_PLAYER', OBJ_EVENT_PAL_TAG_PLAYER_GREEN => 'OBJ_EVENT_PAL_TAG_KANTO_PLAYER',
+    OBJ_EVENT_PAL_TAG_BRIDGE_REFLECTION => 'OBJ_EVENT_PAL_TAG_KANTO_BRIDGE_REFLECTION',
 );
 # the palettes those tags name (copied every run; the table entries are hand-written in event_object_movement.c)
-my @KANTO_PALETTES = qw(npc_blue npc_pink npc_green npc_white npc_blue_reflection npc_pink_reflection npc_green_reflection npc_white_reflection seagallop meteorite);
-my %ANIMS = (sAnimTable_Standard => 1, sAnimTable_Inanimate => 1, sAnimTable_Nurse => 1, sAnimTable_HoOh => 1, sAnimTable_RockSmashRock => 'sAnimTable_BreakableRock', sAnimTable_CutTree => 'sAnimTable_CuttableTree');
+my @KANTO_PALETTES = qw(npc_blue npc_pink npc_green npc_white npc_blue_reflection npc_pink_reflection npc_green_reflection npc_white_reflection seagallop meteorite
+                        player player_reflection bridge_reflection); # PS-116: Red / Leaf (OBJ_EVENT_PAL_TAG_KANTO_PLAYER, its reflection, the bridge reflection)
+my %ANIMS = (sAnimTable_Standard => 1, sAnimTable_Inanimate => 1, sAnimTable_Nurse => 1, sAnimTable_HoOh => 1, sAnimTable_RockSmashRock => 'sAnimTable_BreakableRock', sAnimTable_CutTree => 'sAnimTable_CuttableTree',
+    # PS-116: Red's / Leaf's tables. Walking, surfing, the field move and fishing use Emerald's frame numbers, running does not
+    # (pokefirered's run frames are laid out differently: sAnimTable_KantoPlayerNormal, src/data/object_events/object_event_anims.h)
+    sAnimTable_RedGreenNormal => 'sAnimTable_KantoPlayerNormal', sAnimTable_RedGreenSurf => 'sAnimTable_Surfing',
+    sAnimTable_RedGreenFieldMove => 'sAnimTable_FieldMove', sAnimTable_RedGreenFish => 'sAnimTable_Fishing');
+# PS-116: graphics ids that draw a pokefirered sprite with another graphics info (another animation table). FireRed has one
+# bike: the Acro Bike state rides it with an animation table that keeps the Acro Bike's tricks inside its nine frames
+# (sAnimTable_KantoAcroBike); an id of its own keeps the player's state readable from the graphics id (field_player_avatar.c).
+my %SPRITE_VARIANTS = (
+    OBJ_EVENT_GFX_KANTO_RED_ACRO_BIKE   => { from => 'OBJ_EVENT_GFX_RED_BIKE',   info => 'RedAcroBike',   anims => 'sAnimTable_KantoAcroBike' },
+    OBJ_EVENT_GFX_KANTO_GREEN_ACRO_BIKE => { from => 'OBJ_EVENT_GFX_GREEN_BIKE', info => 'GreenAcroBike', anims => 'sAnimTable_KantoAcroBike' },
+);
 sub finish_sprites
 {
     my (@gfxLines, @picDecls, @picTables, @infos, @infoDecls, @pointers);
@@ -1109,9 +1124,11 @@ sub finish_sprites
         my $frg = $spritesUsed{$ours};
         my $infoSym = $frGfxInfo{$frg};
         my $info = $frInfo{$infoSym} or do { err("sprite $frg: $infoSym is not in pokefirered's object_event_graphics_info.h"); next };
+        my $variant = $SPRITE_VARIANTS{$ours}; # PS-116
         (my $ourInfo = $infoSym) =~ s/^gObjectEventGraphicsInfo_/gObjectEventGraphicsInfo_$PFX/;
+        $ourInfo = "gObjectEventGraphicsInfo_$PFX$variant->{info}" if $variant;
         push @pointers, sprintf("    [%-44s = &%s,", "$ours]", $ourInfo);
-        next if $infoDone{$infoSym}++;
+        next if $infoDone{$ourInfo}++;
         push @infoDecls, "extern const struct ObjectEventGraphicsInfo $ourInfo;";
         my $where = "sprite $frg";
         my $picTable = $info->{images} // '';
@@ -1160,12 +1177,13 @@ sub finish_sprites
         my $palTag = $PAL_TAG{$info->{paletteTag} // ''} or err("$where: palette tag $info->{paletteTag} has no Kanto palette here (player palettes are not imported)");
         my $reflTag = $PAL_TAG{$info->{reflectionPaletteTag} // ''} or err("$where: reflection palette tag $info->{reflectionPaletteTag} unknown");
         my $anims = $info->{anims} // ''; my $ourAnims = $ANIMS{$anims}; $ourAnims = $anims if defined $ourAnims && $ourAnims eq '1';
+        $ourAnims = $variant->{anims} if $variant; # PS-116
         err("$where: animation table $anims has no twin here") unless $ourAnims;
         my $oam = $info->{oam} // ''; err("$where: $oam is not a base OAM here") unless $oam =~ /^&gObjectEventBaseOam_(8x8|16x16|16x32|32x16|32x32|64x64)$/; # 32x16: ported for pokefirered's Town Map (PS-100)
         (my $sub = $info->{subspriteTables} // '') =~ s/^gObjectEventSpriteOamTables_/sOamTables_/; err("$where: subsprite table $info->{subspriteTables} has no twin here") unless $sub =~ /^sOamTables_(16x16|16x32|32x32|64x64|128x64)$/;
         for my $k (qw(tileTag size width height paletteSlot shadowSize inanimate disableReflectionPaletteLoad tracks)) { err("$where: field $k missing") unless defined $info->{$k} }
         push @infos, join("\n",
-            "const struct ObjectEventGraphicsInfo $ourInfo = { // pokefirered $infoSym",
+            "const struct ObjectEventGraphicsInfo $ourInfo = { // pokefirered $infoSym" . ($variant ? " with $variant->{anims} (PS-116)" : ""),
             "    .tileTag = $info->{tileTag},",
             "    .paletteTag = " . ($palTag // 'OBJ_EVENT_PAL_TAG_NONE') . ",",
             "    .reflectionPaletteTag = " . ($reflTag // 'OBJ_EVENT_PAL_TAG_NONE') . ",",
@@ -1194,7 +1212,8 @@ sub finish_sprites
 
 # PS-104: pokefirered's graphics/oak_speech pictures for src/kanto_oak_speech.c (the Kanto new-game intro), copied byte for
 # byte into graphics/kanto_oak_speech/ (the build converts them like any other picture: INCGFX in the C file). Red's and
-# Leaf's pictures are not copied: the player is drawn with Emerald's Brendan / May trainer pic (card PS-104). The controls
+# Leaf's pictures are not copied: the player is drawn with a trainer pic (card PS-104; since PS-116 the start region's player
+# look, TRAINER_PIC_RED / TRAINER_PIC_LEAF for Kanto, which Emerald already has). The controls
 # guide tilemaps are not copied either (the GBA button pages are dropped).
 my @OAK_SPEECH_FILES = (
     [ 'oak/pic.png',                 'oak.png' ],           # Oak, 64x96 8bpp (BG2)
@@ -1332,14 +1351,27 @@ my @ENGINE_GRAPHICS = (
            pokeball.png pokeball.bin pokeball_charizard.pal pokeball_venusaur.pal pokeball_blastoise.pal pokeball_pikachu.pal
            white_circle.png white_circle.pal white_circle.bin player_male.png player_female.png rival.png
            ground_grass.png ground_dirt.png ground_city.png copyright.png copyright.bin the_end.png the_end.bin)),
+    # PS-116: Red's and Leaf's heads on the Fly / PokeNav map of a game started in Kanto (RegionPlayerLook.mapIcon*, src/region_map.c)
+    [ 'graphics/region_map/player_icon_red.png',          'graphics/kanto_field_specials/map_icon_red.png' ],
+    [ 'graphics/region_map/player_icon_red.pal',          'graphics/kanto_field_specials/map_icon_red.pal' ],
+    [ 'graphics/region_map/player_icon_leaf.png',         'graphics/kanto_field_specials/map_icon_leaf.png' ],
+    [ 'graphics/region_map/player_icon_leaf.pal',         'graphics/kanto_field_specials/map_icon_leaf.pal' ],
 );
 
 # PS-107 round 2: pokefirered sprites the engine uses although no imported map does (the Teachy TV's POKé DUDE walks on its
 # screen: src/teachy_tv.c). They get OBJ_EVENT_GFX_KANTO_* ids like the maps' sprites (kanto_sprites.tsv, append-only).
-my @ENGINE_SPRITES = ('OBJ_EVENT_GFX_TEACHY_TV_HOST');
+# PS-116: Red's and Leaf's sprites (pokefirered's GREEN_* are Leaf's) for the player of a game started in Kanto
+# (RegionInfo.playerLook, src/region.c) and the Acro Bike variants of their bike (%SPRITE_VARIANTS).
+my @ENGINE_SPRITES = ('OBJ_EVENT_GFX_TEACHY_TV_HOST',
+    map { ("OBJ_EVENT_GFX_${_}_NORMAL", "OBJ_EVENT_GFX_${_}_BIKE", "OBJ_EVENT_GFX_${_}_SURF", "OBJ_EVENT_GFX_${_}_FIELD_MOVE", "OBJ_EVENT_GFX_${_}_FISH") } qw(RED GREEN));
 sub use_engine_sprites
 {
     translate_gfx($_, 'engine sprite (KantoEvents.pm @ENGINE_SPRITES)') for @ENGINE_SPRITES;
+    for my $v (sort keys %SPRITE_VARIANTS) # PS-116
+    {
+        translate_gfx($SPRITE_VARIANTS{$v}{from}, "sprite variant $v (KantoEvents.pm %SPRITE_VARIANTS)");
+        $spritesUsed{$v} = $SPRITE_VARIANTS{$v}{from};
+    }
 }
 
 # PS-107 round 2: the Teachy TV's texts, pokefirered's src/data/text/teachy_tv.h (the program list and the POKé DUDE's

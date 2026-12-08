@@ -28,6 +28,7 @@
 #include "constants/songs.h"
 #include "constants/trainers.h"
 #include "recorded_battle.h"
+#include "region.h" // PS-116: the player's look
 
 static void LinkOpponentHandleGetMonData(void);
 static void LinkOpponentHandleGetRawMonData(void);
@@ -1252,7 +1253,8 @@ static void LinkOpponentHandleDrawTrainerPic(void)
             }
             else
             {
-                trainerPicId = PlayerGenderToFrontTrainerPicId(gLinkPlayers[GetBattlerMultiplayerId(gActiveBattler)].gender);
+                // PS-116: an Emerald link player's look (Red / Leaf for a game started in Kanto: LinkPlayer.lp_field_2)
+                trainerPicId = GetPlayerLookFrontPic(GetLinkPlayerLook(&gLinkPlayers[GetBattlerMultiplayerId(gActiveBattler)]), gLinkPlayers[GetBattlerMultiplayerId(gActiveBattler)].gender);
             }
         }
     }
@@ -1281,7 +1283,8 @@ static void LinkOpponentHandleDrawTrainerPic(void)
         }
         else
         {
-            trainerPicId = PlayerGenderToFrontTrainerPicId(gLinkPlayers[GetMultiplayerId() ^ BIT_SIDE].gender);
+            // PS-116: an Emerald link player's look (Red / Leaf for a game started in Kanto: LinkPlayer.lp_field_2)
+            trainerPicId = GetPlayerLookFrontPic(GetLinkPlayerLook(&gLinkPlayers[GetMultiplayerId() ^ BIT_SIDE]), gLinkPlayers[GetMultiplayerId() ^ BIT_SIDE].gender);
         }
     }
 

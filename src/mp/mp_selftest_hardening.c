@@ -24,6 +24,7 @@
 #include "mail.h"
 #include "main.h"
 #include "pokemon.h"
+#include "region.h" // PS-116: the link partner's look
 #include "string_util.h"
 #include "task.h"
 #include "trainer_card.h"
@@ -38,6 +39,7 @@
 #include "constants/moves.h"
 #include "constants/songs.h"
 #include "constants/species.h"
+#include "constants/trainers.h" // PS-116: TRAINER_BACK_PIC_LEAF
 #include "mp/mp.h"
 #include "mp/mp_internal.h"
 #include "mp/mp_link.h"
@@ -290,12 +292,15 @@ static void TestLinkPlayer(void)
     gRemoteLinkPlayersNotReceived[0] = FALSE;
     gRemoteLinkPlayersNotReceived[1] = TRUE;
     BuildPlayerBlock(&block, name, 0xEE, 9, 77);
+    block.linkPlayer.lp_field_2 = LINK_PLAYER_LOOK_STAMP | 0xEE; // PS-116: an unknown avatar style
     FeedBlock(1, (const u8 *)&block, sizeof(block));
     H_CHECK(gLinkPlayers[1].trainerId == 0x12345678, "the link player was received");
     H_CHECK(gLinkPlayers[1].name[PLAYER_NAME_LENGTH] == EOS, "an unterminated name is terminated");
     H_CHECK(gLinkPlayers[1].language == LANGUAGE_ENGLISH, "an out-of-range language is clamped");
     H_CHECK(gLinkPlayers[1].gender <= FEMALE, "an out-of-range gender is clamped");
     H_CHECK(gLinkPlayers[1].id < MAX_LINK_PLAYERS, "an out-of-range battler id is clamped");
+    H_CHECK(gLinkPlayers[1].lp_field_2 == (LINK_PLAYER_LOOK_STAMP | MP_AVATAR_STYLE_PLAYER)
+         && GetLinkPlayerLook(&gLinkPlayers[1]) == GetRegionPlayerLook(REGION_HOENN), "PS-116: an unknown avatar style is Brendan / May");
     H_CHECK(gMain.callback2 != CB2_LinkError && gReceivedRemoteLinkPlayers, "valid magic: the exchange completes");
 
     // Japanese: ConvertInternationalString grows the name by 4 bytes in place. A 7-letter
@@ -307,8 +312,11 @@ static void TestLinkPlayer(void)
         name[i] = CHAR_A + i;
     name[PLAYER_NAME_LENGTH] = EOS;
     BuildPlayerBlock(&block, name, LANGUAGE_JAPANESE, FEMALE, 1);
+    block.linkPlayer.lp_field_2 = LINK_PLAYER_LOOK_STAMP | MP_AVATAR_STYLE_KANTO; // PS-116: a game started in Kanto
     FeedBlock(1, (const u8 *)&block, sizeof(block));
     H_CHECK(gLinkPlayers[1].gender == FEMALE, "a long Japanese name does not overwrite the gender");
+    H_CHECK(GetLinkPlayerLook(&gLinkPlayers[1]) == GetRegionPlayerLook(REGION_KANTO)
+         && GetPlayerLookBackPic(GetLinkPlayerLook(&gLinkPlayers[1]), gLinkPlayers[1].gender) == TRAINER_BACK_PIC_LEAF, "PS-116: the Kanto style is Leaf");
     H_CHECK(gLinkPlayers[1].name[0] == EXT_CTRL_CODE_BEGIN && gLinkPlayers[1].name[1] == EXT_CTRL_CODE_JPN, "the Japanese name is still converted");
 
     // Unterminated magic: refused (link error), without strcmp running off the buffer.
@@ -320,7 +328,7 @@ static void TestLinkPlayer(void)
     FillRow(1, 0x4747); // the rest of the buffer has no NUL either
     FeedBlock(1, (const u8 *)&block, sizeof(block));
     H_CHECK(gMain.callback2 == CB2_LinkError, "unterminated magic: the link-error path");
-    Report("R6 link player name / language / gender / id, magic strings", failuresBefore);
+    Report("R6 link player name / language / gender / id / avatar style, magic strings", failuresBefore);
 }
 
 static void TestRecvFuzz(void)

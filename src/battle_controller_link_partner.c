@@ -28,6 +28,7 @@
 #include "constants/songs.h"
 #include "constants/trainers.h"
 #include "recorded_battle.h"
+#include "region.h" // PS-116: the player's look
 
 static void LinkPartnerHandleGetMonData(void);
 static void LinkPartnerHandleGetRawMonData(void);
@@ -1135,7 +1136,8 @@ static void LinkPartnerHandleDrawTrainerPic(void)
     }
     else
     {
-        trainerPicId = gLinkPlayers[GetBattlerMultiplayerId(gActiveBattler)].gender;
+        // PS-116: an Emerald link player's look (Red / Leaf for a game started in Kanto: LinkPlayer.lp_field_2)
+        trainerPicId = GetPlayerLookBackPic(GetLinkPlayerLook(&gLinkPlayers[GetBattlerMultiplayerId(gActiveBattler)]), gLinkPlayers[GetBattlerMultiplayerId(gActiveBattler)].gender);
     }
 
     DecompressTrainerBackPic(trainerPicId, gActiveBattler);
@@ -1555,7 +1557,8 @@ static void LinkPartnerHandleIntroTrainerBallThrow(void)
     }
     else
     {
-        trainerPicId = gLinkPlayers[GetBattlerMultiplayerId(gActiveBattler)].gender;
+        // PS-116: an Emerald link player's look (Red / Leaf for a game started in Kanto: LinkPlayer.lp_field_2)
+        trainerPicId = GetPlayerLookBackPic(GetLinkPlayerLook(&gLinkPlayers[GetBattlerMultiplayerId(gActiveBattler)]), gLinkPlayers[GetBattlerMultiplayerId(gActiveBattler)].gender);
     }
 
     LoadCompressedPalette(gTrainerBackPicPaletteTable[trainerPicId].data, OBJ_PLTT_ID(paletteNum), PLTT_SIZE_4BPP);

@@ -1,7 +1,7 @@
 // --mp-selftest, PS-031 remote-avatar group (pure logic, no game state):
 //  - localId <-> slot mapping and MP_IsRemoteAvatarLocalId;
 //  - the object-slot budget (never more than 3, always 2 slots left for NPCs / scripts);
-//  - graphics ids per gender and avatar state;
+//  - graphics ids per avatar style (PS-116), gender and avatar state;
 //  - presence movement -> MOVEMENT_ACTION_* translation;
 //  - the per-update plan (turn / step / run / ledge jump / hop / snap) and the snap rule;
 //  - a replay simulation: a remote path fed through the planner like mp_avatars.c does,
@@ -84,13 +84,22 @@ static void TestGraphicsAndActions(void)
     u32 failuresBefore = sFail;
     u8 d;
 
-    A_CHECK(MpAvatar_GraphicsId(MALE, MP_AVATAR_ON_FOOT) == OBJ_EVENT_GFX_BRENDAN_NORMAL, "Brendan on foot");
-    A_CHECK(MpAvatar_GraphicsId(FEMALE, MP_AVATAR_ON_FOOT) == OBJ_EVENT_GFX_MAY_NORMAL, "May on foot");
-    A_CHECK(MpAvatar_GraphicsId(MALE, MP_AVATAR_MACH_BIKE) == OBJ_EVENT_GFX_BRENDAN_MACH_BIKE, "Brendan mach bike");
-    A_CHECK(MpAvatar_GraphicsId(FEMALE, MP_AVATAR_ACRO_BIKE) == OBJ_EVENT_GFX_MAY_ACRO_BIKE, "May acro bike");
-    A_CHECK(MpAvatar_GraphicsId(MALE, MP_AVATAR_SURFING) == OBJ_EVENT_GFX_BRENDAN_SURFING, "Brendan surfing");
-    A_CHECK(MpAvatar_GraphicsId(FEMALE, MP_AVATAR_UNDERWATER) == OBJ_EVENT_GFX_MAY_UNDERWATER, "May underwater");
-    A_CHECK(MpAvatar_GraphicsId(2, MP_AVATAR_STATE_COUNT) == OBJ_EVENT_GFX_BRENDAN_NORMAL, "bad gender / state -> Brendan on foot");
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_PLAYER, MALE, MP_AVATAR_ON_FOOT) == OBJ_EVENT_GFX_BRENDAN_NORMAL, "Brendan on foot");
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_PLAYER, FEMALE, MP_AVATAR_ON_FOOT) == OBJ_EVENT_GFX_MAY_NORMAL, "May on foot");
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_PLAYER, MALE, MP_AVATAR_MACH_BIKE) == OBJ_EVENT_GFX_BRENDAN_MACH_BIKE, "Brendan mach bike");
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_PLAYER, FEMALE, MP_AVATAR_ACRO_BIKE) == OBJ_EVENT_GFX_MAY_ACRO_BIKE, "May acro bike");
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_PLAYER, MALE, MP_AVATAR_SURFING) == OBJ_EVENT_GFX_BRENDAN_SURFING, "Brendan surfing");
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_PLAYER, FEMALE, MP_AVATAR_UNDERWATER) == OBJ_EVENT_GFX_MAY_UNDERWATER, "May underwater");
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_PLAYER, 2, MP_AVATAR_STATE_COUNT) == OBJ_EVENT_GFX_BRENDAN_NORMAL, "bad gender / state -> Brendan on foot");
+    // PS-116: the Kanto style (a game started in Kanto) is FireRed's Red / Leaf, its two bike states apart; FireRed has no diver
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_KANTO, MALE, MP_AVATAR_ON_FOOT) == OBJ_EVENT_GFX_KANTO_RED_NORMAL, "Red on foot");
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_KANTO, FEMALE, MP_AVATAR_ON_FOOT) == OBJ_EVENT_GFX_KANTO_GREEN_NORMAL, "Leaf on foot");
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_KANTO, MALE, MP_AVATAR_MACH_BIKE) == OBJ_EVENT_GFX_KANTO_RED_BIKE, "Red mach bike");
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_KANTO, FEMALE, MP_AVATAR_ACRO_BIKE) == OBJ_EVENT_GFX_KANTO_GREEN_ACRO_BIKE, "Leaf acro bike");
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_KANTO, MALE, MP_AVATAR_SURFING) == OBJ_EVENT_GFX_KANTO_RED_SURF, "Red surfing");
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_KANTO, FEMALE, MP_AVATAR_UNDERWATER) == OBJ_EVENT_GFX_MAY_UNDERWATER, "Leaf underwater (Emerald's diver)");
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_COUNT, FEMALE, MP_AVATAR_ON_FOOT) == OBJ_EVENT_GFX_MAY_NORMAL, "bad style -> Brendan / May");
+    A_CHECK(MpAvatar_GraphicsId(0xFF, MALE, MP_AVATAR_SURFING) == OBJ_EVENT_GFX_BRENDAN_SURFING, "bad style keeps the state");
 
     A_CHECK(MpAvatar_DirectionOf(1, 0) == DIR_EAST && MpAvatar_DirectionOf(-1, 0) == DIR_WEST, "direction x");
     A_CHECK(MpAvatar_DirectionOf(0, 1) == DIR_SOUTH && MpAvatar_DirectionOf(0, -2) == DIR_NORTH, "direction y");

@@ -20,6 +20,7 @@
 #include "constants/pokemon.h"
 #include "constants/species.h"
 #include "mp/mp.h"
+#include "region.h" // PS-116: LINK_PLAYER_LOOK_STAMP
 
 #define MP_MAX_CONTEST_RIBBON_COUNT (CONTEST_RANK_MASTER + 1) // Normal, Super, Hyper, Master
 
@@ -187,6 +188,13 @@ bool8 MP_SanitizeLinkPlayer(struct LinkPlayer *player)
     }
     MP_CLAMP_FIELD(player->gender, GENDER_COUNT, MALE);
     MP_CLAMP_FIELD(player->id, MAX_LINK_PLAYERS, 0);
+    // PS-116: lp_field_2 is Emerald's 0x8000 with the avatar style in the low byte (GetLinkPlayerLookStamp); an unknown style
+    // is Brendan / May (GetLinkPlayerLook reads only this field)
+    if ((player->lp_field_2 & 0xFF00) == LINK_PLAYER_LOOK_STAMP && (player->lp_field_2 & 0xFF) >= MP_AVATAR_STYLE_COUNT)
+    {
+        player->lp_field_2 = LINK_PLAYER_LOOK_STAMP | MP_AVATAR_STYLE_PLAYER;
+        changed = TRUE;
+    }
     return !changed;
 }
 

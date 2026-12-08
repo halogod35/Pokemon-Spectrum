@@ -28,6 +28,10 @@
 #include "constants/opponents.h"
 #include "constants/songs.h"
 #include "constants/trainers.h"
+#include "link.h" // PS-116: struct LinkPlayer (a link partner's look)
+#include "mp/mp.h" // PS-116: MP_AVATAR_STYLE_*
+#include "pokemon.h" // PS-116: FacilityClassToPicIndex
+#include "constants/event_objects.h"
 
 STATIC_ASSERT(METLOC_REGION_START == MAPSEC_NONE + 1, MetLocRegionStartFollowsMapSecNone);
 STATIC_ASSERT(METLOC_REGION_END < METLOC_SPECIAL_EGG, MetLocRegionEndBeforeSpecials);
@@ -116,6 +120,62 @@ static const struct RegionGhostMaps sKantoGhostMaps =
     .unveilItem = ITEM_SILPH_SCOPE,
 };
 
+// PS-116: the player's look. Emerald's Brendan / May (a region with a NULL playerLook, Hoenn) and FireRed's Red / Leaf (a game
+// started in Kanto). Red's and Leaf's sprites are pokefirered's, copied by tools/kanto_import (OBJ_EVENT_GFX_KANTO_RED_* /
+// _GREEN_*: pokefirered calls Leaf's sprites GREEN); their back and front pictures and the NPC-palette Red / Leaf sprites are
+// Emerald's own (it has them for FRLG link partners). FireRed has no underwater, watering or decorating sprite: underwater
+// keeps Emerald's diver, watering shows the walking sprite, decorating Emerald's Red / Leaf.
+static const struct RegionPlayerLook sPlayerLook_Emerald =
+{
+    .avatarGfx =
+    {
+        [PLAYER_AVATAR_STATE_NORMAL]     = {OBJ_EVENT_GFX_BRENDAN_NORMAL,     OBJ_EVENT_GFX_MAY_NORMAL},
+        [PLAYER_AVATAR_STATE_MACH_BIKE]  = {OBJ_EVENT_GFX_BRENDAN_MACH_BIKE,  OBJ_EVENT_GFX_MAY_MACH_BIKE},
+        [PLAYER_AVATAR_STATE_ACRO_BIKE]  = {OBJ_EVENT_GFX_BRENDAN_ACRO_BIKE,  OBJ_EVENT_GFX_MAY_ACRO_BIKE},
+        [PLAYER_AVATAR_STATE_SURFING]    = {OBJ_EVENT_GFX_BRENDAN_SURFING,    OBJ_EVENT_GFX_MAY_SURFING},
+        [PLAYER_AVATAR_STATE_UNDERWATER] = {OBJ_EVENT_GFX_BRENDAN_UNDERWATER, OBJ_EVENT_GFX_MAY_UNDERWATER},
+        [PLAYER_AVATAR_STATE_FIELD_MOVE] = {OBJ_EVENT_GFX_BRENDAN_FIELD_MOVE, OBJ_EVENT_GFX_MAY_FIELD_MOVE},
+        [PLAYER_AVATAR_STATE_FISHING]    = {OBJ_EVENT_GFX_BRENDAN_FISHING,    OBJ_EVENT_GFX_MAY_FISHING},
+        [PLAYER_AVATAR_STATE_WATERING]   = {OBJ_EVENT_GFX_BRENDAN_WATERING,   OBJ_EVENT_GFX_MAY_WATERING},
+    },
+    .npcGfx = {OBJ_EVENT_GFX_RIVAL_BRENDAN_NORMAL, OBJ_EVENT_GFX_RIVAL_MAY_NORMAL},
+    .decoratingGfx = {OBJ_EVENT_GFX_BRENDAN_DECORATING, OBJ_EVENT_GFX_MAY_DECORATING},
+    .contestGfx = {OBJ_EVENT_GFX_LINK_BRENDAN, OBJ_EVENT_GFX_LINK_MAY},
+    .backPic = {TRAINER_BACK_PIC_BRENDAN, TRAINER_BACK_PIC_MAY},
+    .facilityClass = {FACILITY_CLASS_BRENDAN, FACILITY_CLASS_MAY},
+    .mapIconGfx = {NULL, NULL}, // region_map.c's own Brendan / May icons
+    .mapIconPal = {NULL, NULL},
+    .mpAvatarStyle = MP_AVATAR_STYLE_PLAYER,
+};
+
+static const u8 sKantoMapIconRed_Gfx[] = INCGFX_U8("graphics/kanto_field_specials/map_icon_red.png", ".4bpp");
+static const u16 sKantoMapIconRed_Pal[] = INCGFX_U16("graphics/kanto_field_specials/map_icon_red.pal", ".gbapal");
+static const u8 sKantoMapIconLeaf_Gfx[] = INCGFX_U8("graphics/kanto_field_specials/map_icon_leaf.png", ".4bpp");
+static const u16 sKantoMapIconLeaf_Pal[] = INCGFX_U16("graphics/kanto_field_specials/map_icon_leaf.pal", ".gbapal");
+
+static const struct RegionPlayerLook sPlayerLook_Kanto =
+{
+    .avatarGfx =
+    {
+        [PLAYER_AVATAR_STATE_NORMAL]     = {OBJ_EVENT_GFX_KANTO_RED_NORMAL,     OBJ_EVENT_GFX_KANTO_GREEN_NORMAL},
+        [PLAYER_AVATAR_STATE_MACH_BIKE]  = {OBJ_EVENT_GFX_KANTO_RED_BIKE,       OBJ_EVENT_GFX_KANTO_GREEN_BIKE},
+        [PLAYER_AVATAR_STATE_ACRO_BIKE]  = {OBJ_EVENT_GFX_KANTO_RED_ACRO_BIKE,  OBJ_EVENT_GFX_KANTO_GREEN_ACRO_BIKE},
+        [PLAYER_AVATAR_STATE_SURFING]    = {OBJ_EVENT_GFX_KANTO_RED_SURF,       OBJ_EVENT_GFX_KANTO_GREEN_SURF},
+        [PLAYER_AVATAR_STATE_UNDERWATER] = {OBJ_EVENT_GFX_BRENDAN_UNDERWATER,   OBJ_EVENT_GFX_MAY_UNDERWATER},
+        [PLAYER_AVATAR_STATE_FIELD_MOVE] = {OBJ_EVENT_GFX_KANTO_RED_FIELD_MOVE, OBJ_EVENT_GFX_KANTO_GREEN_FIELD_MOVE},
+        [PLAYER_AVATAR_STATE_FISHING]    = {OBJ_EVENT_GFX_KANTO_RED_FISH,       OBJ_EVENT_GFX_KANTO_GREEN_FISH},
+        [PLAYER_AVATAR_STATE_WATERING]   = {OBJ_EVENT_GFX_KANTO_RED_NORMAL,     OBJ_EVENT_GFX_KANTO_GREEN_NORMAL},
+    },
+    .npcGfx = {OBJ_EVENT_GFX_RED, OBJ_EVENT_GFX_LEAF},
+    .decoratingGfx = {OBJ_EVENT_GFX_RED, OBJ_EVENT_GFX_LEAF},
+    .contestGfx = {OBJ_EVENT_GFX_RED, OBJ_EVENT_GFX_LEAF},
+    .backPic = {TRAINER_BACK_PIC_RED, TRAINER_BACK_PIC_LEAF},
+    .facilityClass = {FACILITY_CLASS_RED, FACILITY_CLASS_LEAF},
+    .mapIconGfx = {sKantoMapIconRed_Gfx, sKantoMapIconLeaf_Gfx}, // pokefirered's graphics/region_map/player_icon_*.png
+    .mapIconPal = {sKantoMapIconRed_Pal, sKantoMapIconLeaf_Pal},
+    .mpAvatarStyle = MP_AVATAR_STYLE_KANTO,
+};
+
 static const struct RegionInfo sRegions[REGIONS_COUNT] =
 {
     [REGION_HOENN] =
@@ -177,6 +237,7 @@ static const struct RegionInfo sRegions[REGIONS_COUNT] =
         .battleMusic = &sKantoBattleMusic,                    // PS-106 round 2: FireRed's battle, victory and trainer encounter music
         .ghostMaps = &sKantoGhostMaps,                        // PS-114: the Pokémon Tower's ghosts and the SILPH SCOPE
         .startCredits = KantoCredits_SetWarpsToRollCredits,  // PS-115: FireRed's post-Hall-of-Fame scene at Indigo Plateau and its credits (src/kanto_credits.c)
+        .playerLook = &sPlayerLook_Kanto,                     // PS-116: a game started here plays as FireRed's Red / Leaf
     },
 };
 
@@ -265,6 +326,85 @@ bool8 PlayerHasGhostUnveilItem(u8 region)
     if (ghosts == NULL)
         return TRUE;
     return CheckBagHasItem(ghosts->unveilItem, 1);
+}
+
+// PS-116: the look of a game started in `region` (RegionInfo.playerLook); Emerald's for a region without one or an unknown region
+const struct RegionPlayerLook *GetRegionPlayerLook(u8 region)
+{
+    const struct RegionPlayerLook *look = GetRegionInfo(region)->playerLook;
+
+    return (look != NULL) ? look : &sPlayerLook_Emerald;
+}
+
+// PS-116: the local player's look: the start region's. The one place that decides how the player looks.
+const struct RegionPlayerLook *GetPlayerLook(void)
+{
+    return GetRegionPlayerLook(gSaveBlock2Ptr->startRegion);
+}
+
+// PS-116: the look another player announced (struct MpPlayerSummary.avatarStyle, LinkPlayer.lp_field_2): the first region whose
+// look carries that style; Emerald's for MP_AVATAR_STYLE_PLAYER or an unknown style
+const struct RegionPlayerLook *GetPlayerLookByAvatarStyle(u8 mpAvatarStyle)
+{
+    u32 i;
+
+    for (i = 0; i < REGIONS_COUNT; i++)
+    {
+        if (sRegions[i].playerLook != NULL && sRegions[i].playerLook->mpAvatarStyle == mpAvatarStyle)
+            return sRegions[i].playerLook;
+    }
+    return &sPlayerLook_Emerald;
+}
+
+// PS-116: InitLocalLinkPlayer's LinkPlayer.lp_field_2: Emerald's 0x8000 with the local player's avatar style in the low byte
+// (multiplayer link battles draw the partner with it; nothing else reads the field, MP_SanitizeLinkPlayer range-checks it)
+u16 GetLinkPlayerLookStamp(void)
+{
+    return LINK_PLAYER_LOOK_STAMP | GetPlayerLook()->mpAvatarStyle;
+}
+
+// PS-116: the look of a link partner from its LinkPlayer (an Emerald-version partner; FRLG / RS versions keep their own branches)
+const struct RegionPlayerLook *GetLinkPlayerLook(const struct LinkPlayer *linkPlayer)
+{
+    if (linkPlayer == NULL || (linkPlayer->lp_field_2 & 0xFF00) != LINK_PLAYER_LOOK_STAMP)
+        return &sPlayerLook_Emerald;
+    return GetPlayerLookByAvatarStyle(linkPlayer->lp_field_2 & 0xFF);
+}
+
+u16 GetPlayerLookAvatarGfx(const struct RegionPlayerLook *look, u8 state, u8 gender)
+{
+    if (look == NULL)
+        look = &sPlayerLook_Emerald;
+    if (state >= PLAYER_AVATAR_STATE_COUNT)
+        state = PLAYER_AVATAR_STATE_NORMAL;
+    return look->avatarGfx[state][gender == FEMALE ? FEMALE : MALE];
+}
+
+u16 GetPlayerLookNpcGfx(const struct RegionPlayerLook *look, u8 gender)
+{
+    if (look == NULL)
+        look = &sPlayerLook_Emerald;
+    return look->npcGfx[gender == FEMALE ? FEMALE : MALE];
+}
+
+u16 GetPlayerLookBackPic(const struct RegionPlayerLook *look, u8 gender)
+{
+    if (look == NULL)
+        look = &sPlayerLook_Emerald;
+    return look->backPic[gender == FEMALE ? FEMALE : MALE];
+}
+
+u16 GetPlayerLookFacilityClass(const struct RegionPlayerLook *look, u8 gender)
+{
+    if (look == NULL)
+        look = &sPlayerLook_Emerald;
+    return look->facilityClass[gender == FEMALE ? FEMALE : MALE];
+}
+
+// TRAINER_PIC_* of the look's front picture
+u16 GetPlayerLookFrontPic(const struct RegionPlayerLook *look, u8 gender)
+{
+    return FacilityClassToPicIndex(GetPlayerLookFacilityClass(look, gender));
 }
 
 const struct RegionInfo *GetRegionInfo(u8 region)

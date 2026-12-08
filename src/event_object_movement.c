@@ -485,6 +485,11 @@ const u8 gInitialMovementTypeFacingDirections[] = {
 #define OBJ_EVENT_PAL_TAG_KANTO_NPC_WHITE_REFLECTION  0x112C
 #define OBJ_EVENT_PAL_TAG_KANTO_SEAGALLOP             0x112D
 #define OBJ_EVENT_PAL_TAG_KANTO_METEORITE             0x112E
+// PS-116: Red's and Leaf's sprites (a game started in Kanto): pokefirered's player palette, its reflection and its bridge
+// reflection, copied by tools/kanto_import --events (graphics/object_events/palettes/kanto_player*.pal, kanto_bridge_reflection.pal)
+#define OBJ_EVENT_PAL_TAG_KANTO_PLAYER                0x112F
+#define OBJ_EVENT_PAL_TAG_KANTO_PLAYER_REFLECTION     0x1130
+#define OBJ_EVENT_PAL_TAG_KANTO_BRIDGE_REFLECTION     0x1131
 #define OBJ_EVENT_PAL_TAG_NONE                    0x11FF
 
 #include "data/object_events/object_event_graphics_info_pointers.h"
@@ -542,6 +547,9 @@ static const struct SpritePalette sObjectEventSpritePalettes[] = {
     {gObjectEventPal_KantoNpcWhiteReflection, OBJ_EVENT_PAL_TAG_KANTO_NPC_WHITE_REFLECTION},
     {gObjectEventPal_KantoSeagallop,          OBJ_EVENT_PAL_TAG_KANTO_SEAGALLOP},
     {gObjectEventPal_KantoMeteorite,          OBJ_EVENT_PAL_TAG_KANTO_METEORITE},
+    {gObjectEventPal_KantoPlayer,             OBJ_EVENT_PAL_TAG_KANTO_PLAYER}, // PS-116: Red / Leaf
+    {gObjectEventPal_KantoPlayerReflection,   OBJ_EVENT_PAL_TAG_KANTO_PLAYER_REFLECTION},
+    {gObjectEventPal_KantoBridgeReflection,   OBJ_EVENT_PAL_TAG_KANTO_BRIDGE_REFLECTION},
 #ifdef BUGFIX
     {NULL,                                  OBJ_EVENT_PAL_TAG_NONE},
 #else
@@ -571,10 +579,18 @@ static const u16 sReflectionPaletteTags_PlayerUnderwater[] = {
     OBJ_EVENT_PAL_TAG_PLAYER_UNDERWATER,
 };
 
+static const u16 sReflectionPaletteTags_KantoPlayer[] = { // PS-116
+    OBJ_EVENT_PAL_TAG_KANTO_PLAYER_REFLECTION,
+    OBJ_EVENT_PAL_TAG_KANTO_PLAYER_REFLECTION,
+    OBJ_EVENT_PAL_TAG_KANTO_PLAYER_REFLECTION,
+    OBJ_EVENT_PAL_TAG_KANTO_PLAYER_REFLECTION,
+};
+
 static const struct PairedPalettes sPlayerReflectionPaletteSets[] = {
     {OBJ_EVENT_PAL_TAG_BRENDAN,           sReflectionPaletteTags_Brendan},
     {OBJ_EVENT_PAL_TAG_MAY,               sReflectionPaletteTags_May},
     {OBJ_EVENT_PAL_TAG_PLAYER_UNDERWATER, sReflectionPaletteTags_PlayerUnderwater},
+    {OBJ_EVENT_PAL_TAG_KANTO_PLAYER,      sReflectionPaletteTags_KantoPlayer}, // PS-116: Red / Leaf
     {OBJ_EVENT_PAL_TAG_NONE,              NULL},
 };
 
@@ -669,6 +685,7 @@ static const struct PairedPalettes sSpecialObjectReflectionPaletteSets[] = {
     {OBJ_EVENT_PAL_TAG_NPC_3,            sReflectionPaletteTags_Npc3},
     {OBJ_EVENT_PAL_TAG_SUBMARINE_SHADOW, sReflectionPaletteTags_SubmarineShadow},
     {OBJ_EVENT_PAL_TAG_RED_LEAF,         sReflectionPaletteTags_RedLeaf},
+    {OBJ_EVENT_PAL_TAG_KANTO_PLAYER,     sReflectionPaletteTags_KantoPlayer}, // PS-116: Red / Leaf
     {OBJ_EVENT_PAL_TAG_NONE,             NULL},
 };
 

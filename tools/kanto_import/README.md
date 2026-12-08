@@ -383,6 +383,18 @@ Emerald's engine. The scroll scenes use pokefirered's overworld credits code por
 (`src/field_camera.c`) and `FadeSelectedPals` (`src/field_weather.c`). The run copies pokefirered's `graphics/credits/*` to
 `graphics/kanto_credits/` (`@ENGINE_GRAPHICS`) and writes `src/data/kanto_credits_text.h` from pokefirered's `src/strings.c`
 (`gString_PokemonFireRed_Staff` and every `gCreditsString_*`, `gX` -> `gKantoX`, the staff names unchanged).
+Engine side (PS-116, every hook `// PS-116:`): a game started in Kanto plays as FireRed's Red / Leaf (`RegionInfo.playerLook`,
+`src/region.c`, see `docs/regions.md`). The run imports pokefirered's player sprites although no map uses them (`@ENGINE_SPRITES`:
+`RED_NORMAL` / `BIKE` / `SURF` / `FIELD_MOVE` / `FISH` and the same five `GREEN_*`, pokefirered's name for Leaf, as append-only
+`OBJ_EVENT_GFX_KANTO_RED_*` / `_GREEN_*` ids), with pokefirered's player palette, its reflection and its bridge reflection
+(`kanto_player.pal`, `kanto_player_reflection.pal`, `kanto_bridge_reflection.pal`; `OBJ_EVENT_PAL_TAG_KANTO_PLAYER` and its
+two partners, hand-written in `src/event_object_movement.c`). Their animation tables map to Emerald's (`%ANIMS`), except
+running: pokefirered's run frames are laid out differently, so the walking sheet gets `sAnimTable_KantoPlayerNormal`.
+FireRed has one bike: `%SPRITE_VARIANTS` gives it a second id, `OBJ_EVENT_GFX_KANTO_RED_ACRO_BIKE` / `_GREEN_ACRO_BIKE`, the same
+pictures with `sAnimTable_KantoAcroBike` (every Acro Bike trick index exists, drawn with the nine riding frames), so the
+player's state stays readable from the graphics id. Red's and Leaf's heads for the Fly / PokéNav map
+(`graphics/region_map/player_icon_*.png` / `.pal`) are copied to `graphics/kanto_field_specials/map_icon_*` (`@ENGINE_GRAPHICS`).
+The back and front pictures and the NPC-palette `OBJ_EVENT_GFX_RED` / `LEAF` are Emerald's own.
 
 Outputs owned by the run (regenerated, never edited by hand): the event arrays and `scripts.inc` of
 the maps in the list, `data/scripts/kanto_shared.inc`, `src/data/object_events/kanto/*.h`,

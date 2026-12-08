@@ -28,6 +28,7 @@
 #include "constants/rgb.h"
 #include "constants/trade.h"
 #include "mp/mp.h" // MP: PS-046 virtual link cable
+#include "region.h" // MP: PS-116 the player's look in the LinkPlayer
 
 // Window IDs for the link error screens
 enum {
@@ -333,7 +334,7 @@ static void InitLocalLinkPlayer(void)
     gLocalLinkPlayer.linkType = gLinkType;
     gLocalLinkPlayer.language = gGameLanguage;
     gLocalLinkPlayer.version = gGameVersion + 0x4000;
-    gLocalLinkPlayer.lp_field_2 = 0x8000;
+    gLocalLinkPlayer.lp_field_2 = GetLinkPlayerLookStamp(); // MP: PS-116 0x8000 | the avatar style (Red / Leaf in a link battle)
     gLocalLinkPlayer.progressFlags = IsNationalPokedexEnabled();
     if (FlagGet(FLAG_IS_CHAMPION))
     {
