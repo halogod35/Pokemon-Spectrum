@@ -40,6 +40,37 @@ struct LinkPlayerObjectEvent
     u8 movementMode;
 };
 
+// PS-115: pokefirered's credits scroll scenes (Overworld_DoScrollSceneForCredits): a map to load and where, then camera
+// pans. A script is CREDITSOVWLDLOADMAP, CREDITSOVWLDSCROLL..., CREDITSOVWLDEND (below).
+struct CreditsOverworldCmd
+{
+    s16 unk_0;
+    s16 unk_2;
+    s16 unk_4;
+};
+
+#define CREDITSOVWLDCMD_FB 0xFB
+#define CREDITSOVWLDCMD_FC 0xFC
+#define CREDITSOVWLDCMD_END 0xFD
+#define CREDITSOVWLDCMD_LOADMAP 0xFE
+#define CREDITSOVWLDCMD_FF 0xFF
+
+#define CREDITSOVWLDLOADMAP(_map, _x, _y, _delay)               \
+    { CREDITSOVWLDCMD_LOADMAP, MAP_GROUP(_map), MAP_NUM(_map) }, \
+    { _x, _y, _delay }
+
+#define CREDITSOVWLDSCROLL(_xspeed, _yspeed, _length) \
+    { _xspeed, _yspeed, _length }
+
+#define CREDITSOVWLDEND \
+    { CREDITSOVWLDCMD_END, CREDITSOVWLDCMD_END, CREDITSOVWLDCMD_END }
+
+// PS-115: pokefirered's gDisableMapMusicChangeOnMapLoad: while FireRed's post-Hall-of-Fame scene and credits run, map
+// loads keep the credits music (no map music, no ambient cries, no sound effects). Not saved; a soft reset clears it.
+#define MUSIC_DISABLE_OFF 0
+#define MUSIC_DISABLE_STOP 1
+#define MUSIC_DISABLE_KEEP 2
+
 extern struct WarpData gLastUsedWarp;
 extern struct LinkPlayerObjectEvent gLinkPlayerObjectEvents[4];
 
@@ -51,6 +82,7 @@ extern void (*gFieldCallback)(void);
 extern bool8 (*gFieldCallback2)(void);
 extern u8 gLocalLinkPlayerId;
 extern u8 gFieldLinkPlayerCount;
+extern u8 gDisableMapMusicChangeOnMapLoad; // PS-115
 
 extern const struct UCoords32 gDirectionToVectors[];
 
@@ -134,6 +166,8 @@ void SetUnusedCallback(void *func);
 void CB2_NewGame(void);
 void CB2_WhiteOut(void);
 void CB2_LoadMap(void);
+void Overworld_CreditsMainCB(void); // PS-115: pokefirered's credits scroll scenes
+bool32 Overworld_DoScrollSceneForCredits(u8 *state, const struct CreditsOverworldCmd *script);
 void CB2_ReturnToFieldContestHall(void);
 void CB2_ReturnToFieldCableClub(void);
 void CB2_ReturnToField(void);

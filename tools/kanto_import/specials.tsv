@@ -68,7 +68,7 @@ StartLegendaryBattle	=BattleSetup_StartLegendaryBattle	Emerald's special gained 
 Script_HasEnoughBerryPowder	=HasEnoughBerryPowder	Emerald has the Berry Powder (berry_powder.c); the same VAR_0x8005 contract
 Script_TakeBerryPowder	=TakeBerryPowder	see above
 StartMarowakBattle	port:KantoStartMarowakBattle	src/battle_setup.c: a scripted wild battle against the Lv30 Marowak whose outcome goes to VAR_RESULT (FALSE = defeated) as pokefirered's CB2_EndMarowakBattle; the ghost presentation (BATTLE_TYPE_GHOST, "GHOST", the Silph Scope) is PS-107
-EnterHallOfFame	port:KantoEnterHallOfFame	the Kanto game clear: FLAG_KANTO_SYS_GAME_CLEAR, champion ribbons, continue warp to Pallet Town, then Emerald's Hall of Fame screen and credits (pokefirered's own credits scene, DoCredits, is PS-107)
+EnterHallOfFame	port:KantoEnterHallOfFame	the Kanto game clear: FLAG_KANTO_SYS_GAME_CLEAR, champion ribbons, continue warp to Pallet Town, then Emerald's Hall of Fame screen; PS-115: Kanto's RegionInfo.startCredits then rolls FireRed's credits (DoCredits)
 # Stubs (FRLG-only systems; what the player sees is in the PS-105 Handoff)
 OpenMuseumFossilPic	port:KantoOpenMuseumFossilPic	PS-107: Pewter Museum: the Kabutops / Aerodactyl fossil picture in a window (pokefirered script_menu.c; VAR_0x8004 species, VAR_0x8005/6 the window's tile position)
 CloseMuseumFossilPic	port:KantoCloseMuseumFossilPic	PS-107: closes it (the picture, then the window)
@@ -83,7 +83,7 @@ DrawSeagallopDestinationMenu	stubwait:KantoStub_Resume	Sevii destination menu (u
 GetSelectedSeagallopDestination	stub:KantoStub_False	0 = SEAGALLOP_VERMILION_CITY
 GetSeagallopNumber	stub:KantoStub_False	the ferry's number in "All aboard SEAGALLOP x" (unreachable)
 DoSSAnneDepartureCutscene	port:KantoDoSSAnneDepartureCutscene	PS-107: the S.S. Anne sails away (pokefirered ss_anne.c: the horn, the ship sliding left with its wake and smoke, the horn again), then re-enables the script for the waitstate that follows
-DoCredits	stubwait:KantoStub_Resume	pokefirered's credits (PS-107); only reached by its own post-Hall-of-Fame scene, which Emerald's Hall of Fame does not start (see EnterHallOfFame)
+DoCredits	port:KantoDoCredits	PS-115: pokefirered's credits (src/kanto_credits.c), rolled by its own post-Hall-of-Fame scene at Indigo Plateau: RegionInfo.startCredits (KantoCredits_SetWarpsToRollCredits) warps there after the Hall of Fame screen
 # PS-105, found by the shared scripts of the full run
 IsThereMonInRoute5Daycare	port:KantoIsThereMonInRoute5Daycare	the Route 5 Day Care keeps one Pokémon in a save slot of its own (pokefirered's route5DayCareMon): SaveBlock1.kantoRoute5DayCareMon, appended within save format 5 (user ruling 2026-11-29, round 2; stubs + a line patch in round 1)
 PutMonInRoute5Daycare	port:KantoPutMonInRoute5Daycare	Emerald's StorePokemonInDaycare on that slot

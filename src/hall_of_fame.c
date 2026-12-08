@@ -34,6 +34,7 @@
 #include "data.h"
 #include "confetti_util.h"
 #include "constants/rgb.h"
+#include "region.h" // PS-115: RegionInfo.startCredits
 
 #define HALL_OF_FAME_MAX_TEAMS 50
 #define TAG_CONFETTI 1001
@@ -778,6 +779,14 @@ static void Task_Hof_HandleExit(u8 taskId)
 
 static void StartCredits(void)
 {
+    // PS-115: the credits of the region the Hall of Fame happened in (Kanto: FireRed's); NULL: Emerald's
+    void (*startCredits)(void) = GetRegionInfo(GetCurrentRegion())->startCredits;
+
+    if (startCredits != NULL)
+    {
+        startCredits();
+        return;
+    }
     SetMainCallback2(CB2_StartCreditsSequence);
 }
 

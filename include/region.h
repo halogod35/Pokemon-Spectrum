@@ -83,6 +83,7 @@ struct RegionInfo
     const struct RegionalDexInfo *regionalDex;      // PS-109: the regional Pokédex of a game STARTED here (until the National Pokédex): Hoenn gRegionalDex_Hoenn, Kanto gRegionalDex_Kanto (pokedex.h); NULL: Hoenn's
     const struct RegionBattleMusic *battleMusic;   // PS-106 round 2: this region's battle / victory / trainer encounter music; NULL: Emerald's (Hoenn)
     const struct RegionGhostMaps *ghostMaps;       // PS-114: haunted maps and the item that unveils their ghosts; NULL: none (Hoenn)
+    void (*startCredits)(void);                    // PS-115: what follows this region's Hall of Fame screen (the region the Hall of Fame happened in: Kanto, FireRed's post-Hall-of-Fame scene and credits, KantoCredits_SetWarpsToRollCredits); NULL: Emerald's credits (CB2_StartCreditsSequence)
 };
 
 // PS-100: NPC object palette sets (slots PALSLOT_NPC_1..4 and their reflections), see InitObjectEventPalettes()

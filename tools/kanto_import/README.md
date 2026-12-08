@@ -337,7 +337,7 @@ window, floor table keyed by `gSaveBlock1Ptr->dynamicWarp`, camera shake and win
 from `field_player_avatar.c` when a push ends; `MB_STRENGTH_BUTTON` is a real behaviour now,
 `behaviors.tsv`); Bill's teleporter animation; the Pokémon League lighting (its palettes copied to
 `graphics/kanto_field_specials/`); the Kanto Hall of Fame (`KantoEnterHallOfFame`: `FLAG_KANTO_SYS_GAME_CLEAR`,
-then Emerald's Hall of Fame screen and credits); the Marowak battle as a plain scripted wild battle
+then Emerald's Hall of Fame screen; since PS-115 FireRed's credits follow it); the Marowak battle as a plain scripted wild battle
 (`battle_setup.c`) and the Kanto legendaries in `BattleSetup_StartLegendaryBattle`; the diploma names the
 region (`diploma.c`); the Magikarp size record (`pokemon_size_record.c`, `VAR_KANTO_MAGIKARP_SIZE_RECORD`);
 the smiley emote and the photo flash field effects (`FLDEFF_SMILEY_FACE_ICON`, `FLDEFF_PHOTO_FLASH`;
@@ -374,13 +374,23 @@ battle scripts and the three animations (`B_ANIM_MON_SCARED`, `B_ANIM_GHOST_GET_
 (`engine_ids.tsv`: `VAR_KANTO_FANCLUB_FAN_COUNTER`, `VAR_KANTO_FANCLUB_LOSE_FAN_TIMER`), its `FLAG_KANTO_HIDE_SAFFRON_FAN_CLUB_*`
 flags and pokefirered's member orders; Lance's room now counts toward the Saffron club, not Lilycove's.
 
+Engine side (PS-115, every hook `// PS-115:`): FireRed's credits. After a Kanto Hall of Fame, `RegionInfo.startCredits`
+(`src/region.c`) runs `KantoCredits_SetWarpsToRollCredits` (`src/kanto_credits.c`, pokefirered's `SetWarpsToRollCredits`): a warp to
+Indigo Plateau, where the imported scene `KantoIndigoPlateau_Exterior_EventScript_Credits` plays and ends with the special
+`KantoDoCredits` (`specials.tsv`: `DoCredits` is now `port:KantoDoCredits`; it was a `stubwait:`), pokefirered's `DoCredits` on
+Emerald's engine. The scroll scenes use pokefirered's overworld credits code ported into `src/overworld.c`
+(`Overworld_DoScrollSceneForCredits`, `Overworld_CreditsMainCB`, `gDisableMapMusicChangeOnMapLoad`), `CameraUpdateNoObjectRefresh`
+(`src/field_camera.c`) and `FadeSelectedPals` (`src/field_weather.c`). The run copies pokefirered's `graphics/credits/*` to
+`graphics/kanto_credits/` (`@ENGINE_GRAPHICS`) and writes `src/data/kanto_credits_text.h` from pokefirered's `src/strings.c`
+(`gString_PokemonFireRed_Staff` and every `gCreditsString_*`, `gX` -> `gKantoX`, the staff names unchanged).
+
 Outputs owned by the run (regenerated, never edited by hand): the event arrays and `scripts.inc` of
 the maps in the list, `data/scripts/kanto_shared.inc`, `src/data/object_events/kanto/*.h`,
 `graphics/object_events/pics/kanto/`, `graphics/object_events/palettes/kanto_*.pal`,
 `src/data/kanto_trainers.h`, `src/data/kanto_trainer_parties.h`, `src/data/kanto_trainer_classes.h`,
 `src/data/trainer_graphics/kanto_front_pics.h`, `graphics/trainers/kanto/`, `graphics/kanto_oak_speech/`,
 `src/data/kanto_multichoice.h`, `src/data/kanto_multichoice_table.h`, `src/data/kanto_ingame_trades.h`,
-`src/data/kanto_ingame_trade_mail.h`, `src/data/kanto_teachy_tv_text.h`, `graphics/kanto_field_specials/`, `graphics/field_effects/pics/kanto_emoticons.png`,
+`src/data/kanto_ingame_trade_mail.h`, `src/data/kanto_teachy_tv_text.h`, `src/data/kanto_credits_text.h`, `graphics/kanto_field_specials/`, `graphics/kanto_credits/`, `graphics/field_effects/pics/kanto_emoticons.png`,
 the `KANTO_PICS` / `KANTO_CLASSES` marker blocks of `include/constants/trainers.h`, the `KANTO_EVENTS` marker blocks of
 `include/constants/{flags,vars,opponents,event_objects,metatile_labels,script_menu,trade}.h`, and the allocation tables
 `kanto_ids.tsv` / `kanto_sprites.tsv` (committed: a re-run never renumbers an id a save may hold).
