@@ -1,5 +1,6 @@
 #ifdef PLATFORM_SDL2
 #include <assert.h>
+#include <stdarg.h> // PS-119: ArgError
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,6 +35,7 @@
 #include "platform/net_overlay.h" // MP: PS-053 F3 network overlay
 #include "platform/audio.h" // PS-058 audio output, --audio-stats, --audio-dump
 #include "platform/input.h" // PS-066 key / controller remapping
+#include "platform/log.h" // PS-119 log file, no console window on Windows
 
 extern void (*const gIntrTable[])(void);
 
@@ -140,8 +142,15 @@ static LONG WINAPI MpCrashHandler(EXCEPTION_POINTERS *info)
         MpCrashWrite(file, info, frames, count);
         fclose(file);
     }
-    MessageBoxA(NULL, "Pokemon Spectrum crashed.\n\nThe details were saved to pokemon-spectrum_crash.txt next to the game.\nPlease send that file (and the console text) to the developers.",
-                "Pokemon Spectrum crash", MB_OK | MB_ICONERROR);
+    // PS-119: the report above went to stderr, which is the log file unless --console was given.
+    {
+        char text[1400];
+
+        snprintf(text, sizeof(text), "Pokemon Spectrum crashed.\n\nThe details were saved to pokemon-spectrum_crash.txt next to the game%s%s.\n"
+                 "Please send that file (and the log) to the developers.",
+                 Platform_LogPath()[0] != '\0' ? " and to the log:\n" : "", Platform_LogPath());
+        MessageBoxA(NULL, text, "Pokemon Spectrum crash", MB_OK | MB_ICONERROR);
+    }
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -254,14 +263,13 @@ static void InstallDragAudioHook(SDL_Window *window)
 
 int main(int argc, char **argv)
 {
-    // Open an output console on Windows
 #ifdef _WIN32
     SetUnhandledExceptionFilter(MpCrashHandler); // MP: crash reporter (BUG-003)
-    AllocConsole() ;
-    AttachConsole( GetCurrentProcessId() ) ;
-    freopen( "CON", "w", stdout ) ;
-    freopen( "CON", "w", stderr ) ; // MP: so argument errors are visible on Windows
 #endif
+    // PS-119: stdout / stderr go to the log file (and on Linux still to the terminal). Windows opens
+    // no console window any more; --console brings it back.
+    Platform_LogOpen(argc, argv);
+    printf("[log] build %s\n", MP_GetBuildId()); // PS-119: which build wrote this log
 
     sArgv = argv; // PS-060
     int argsResult = ParsePlatformArgs(argc, argv);
@@ -286,7 +294,7 @@ int main(int argc, char **argv)
     // MP: --name is checked before anything opens (A-Z a-z 0-9, 1-7 chars)
     if (gPlatformArgs.hasName && !MP_SetNameOverride(gPlatformArgs.name))
     {
-        fprintf(stderr, "--name: 1-7 characters, A-Z a-z 0-9 only\n");
+        Platform_ShowError("--name: 1-7 characters, A-Z a-z 0-9 only"); // PS-119: message box when the log is hidden
         return 2;
     }
 
@@ -297,7 +305,7 @@ int main(int argc, char **argv)
 
     if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) < 0)
     {
-        DBGPRINTF("SDL could not initialize! SDL_Error: %s\n", SDL_GetError());
+        Platform_ShowError("SDL could not initialize! SDL_Error: %s", SDL_GetError()); // PS-119
         return 1;
     }
     Platform_InputLoadConfig(); // PS-066: pokemon-spectrum.ini next to the executable
@@ -309,7 +317,7 @@ int main(int argc, char **argv)
     sdlWindow = SDL_CreateWindow(gPlatformArgs.windowTitle, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, DISPLAY_WIDTH * videoScale, DISPLAY_HEIGHT * videoScale, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
     if (sdlWindow == NULL)
     {
-        DBGPRINTF("Window could not be created! SDL_Error: %s\n", SDL_GetError());
+        Platform_ShowError("Window could not be created! SDL_Error: %s", SDL_GetError()); // PS-119
         return 1;
     }
 
@@ -334,7 +342,7 @@ int main(int argc, char **argv)
     }
     if (sdlRenderer == NULL)
     {
-        DBGPRINTF("Renderer could not be created! SDL_Error: %s\n", SDL_GetError());
+        Platform_ShowError("Renderer could not be created! SDL_Error: %s", SDL_GetError()); // PS-119
         return 1;
     }
     {
@@ -354,7 +362,7 @@ int main(int argc, char **argv)
                                    DISPLAY_WIDTH, DISPLAY_HEIGHT);
     if (sdlTexture == NULL)
     {
-        DBGPRINTF("Texture could not be created! SDL_Error: %s\n", SDL_GetError());
+        Platform_ShowError("Texture could not be created! SDL_Error: %s", SDL_GetError()); // PS-119
         return 1;
     }
 
@@ -517,9 +525,10 @@ static void ThrottleLoop(void)
 
 #define WINDOW_TITLE_BASE "Pok\xC3\xA9" "mon Spectrum" // "Pokémon Spectrum" in UTF-8
 
-static void PrintUsage(FILE *out, const char *programName)
+// PS-119: formats the usage text into `out`, so --help can also show it in a message box.
+static void FormatUsage(char *out, size_t size, const char *programName)
 {
-    fprintf(out,
+    snprintf(out, size,
         "Usage: %s [options]\n"
         "\n"
         "Options:\n"
@@ -549,12 +558,36 @@ static void PrintUsage(FILE *out, const char *programName)
         "  --audio-queue-ms <n> Audio kept ready ahead of the sound card, %d-%d ms (default %d)\n"
         "  --audio-legacy       Test only: v0.1.0 audio pacing without fades, to compare by ear\n"
         "  --debug-loop-hz <hz> Test only: run the main loop at this rate, e.g. 59.94 (simulated vsync)\n"
+        "  --console            Windows: print to a console window instead of the log file (PS-119)\n"
         "  -h, --help           Show this help and exit\n"
         "\n"
         "If a port is given more than once (--host <port>, --join ip:port, --port), the last one wins.\n",
         programName, PLATFORM_MP_DEFAULT_PORT, PLATFORM_MP_DEFAULT_PORT,
         PLATFORM_ARG_NAME_SIZE - 1, SAVE_SLOW_DELAY_MS, PLATFORM_MAX_SCALE,
         PLATFORM_AUDIO_MIN_QUEUE_MS, PLATFORM_AUDIO_MAX_QUEUE_MS, PLATFORM_AUDIO_DEFAULT_QUEUE_MS);
+}
+
+#define USAGE_TEXT_SIZE 8192
+
+static void PrintUsage(FILE *out, const char *programName)
+{
+    static char sUsage[USAGE_TEXT_SIZE];
+
+    FormatUsage(sUsage, sizeof(sUsage), programName);
+    fputs(sUsage, out);
+}
+
+// PS-119: the last command-line error, for the message box (without the program name).
+static char sArgError[256];
+
+static void ArgError(const char *programName, const char *format, ...)
+{
+    va_list args;
+
+    va_start(args, format);
+    vsnprintf(sArgError, sizeof(sArgError), format, args);
+    va_end(args);
+    fprintf(stderr, "%s: %s\n", programName, sArgError);
 }
 
 // Parses a decimal number in [minValue, maxValue]. The whole string must be digits.
@@ -685,7 +718,17 @@ static int ParsePlatformArgs(int argc, char **argv)
         if (strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0 || strcmp(arg, "-?") == 0 || strcmp(arg, "/?") == 0)
         {
             PrintUsage(stdout, programName);
+            if (Platform_LogIsHidden()) // PS-119: nobody sees stdout, so show the options in a box
+            {
+                static char sUsage[USAGE_TEXT_SIZE];
+
+                FormatUsage(sUsage, sizeof(sUsage), "pokemon-spectrum");
+                Platform_ShowInfo(sUsage);
+            }
             return 0;
+        }
+        else if (strcmp(arg, "--console") == 0) // PS-119: handled by Platform_LogOpen() before this
+        {
         }
         else if (strcmp(arg, "--save") == 0)
         {
@@ -699,7 +742,7 @@ static int ParsePlatformArgs(int argc, char **argv)
         {
             if (gPlatformArgs.mpRole == PLATFORM_MP_ROLE_CLIENT)
             {
-                fprintf(stderr, "%s: --host and --join cannot be used together\n", programName);
+                ArgError(programName, "--host and --join cannot be used together"); // PS-119
                 goto usage_error;
             }
             gPlatformArgs.mpRole = PLATFORM_MP_ROLE_HOST;
@@ -715,7 +758,7 @@ static int ParsePlatformArgs(int argc, char **argv)
         {
             if (gPlatformArgs.mpRole == PLATFORM_MP_ROLE_HOST)
             {
-                fprintf(stderr, "%s: --host and --join cannot be used together\n", programName);
+                ArgError(programName, "--host and --join cannot be used together"); // PS-119
                 goto usage_error;
             }
             if (value == NULL || value[0] == '\0' || value[0] == '-')
@@ -877,16 +920,16 @@ static int ParsePlatformArgs(int argc, char **argv)
         }
         else
         {
-            fprintf(stderr, "%s: unknown option '%s'\n", programName, arg);
+            ArgError(programName, "unknown option '%s'", arg); // PS-119
             goto usage_error;
         }
         continue;
 
     missing_value:
-        fprintf(stderr, "%s: option '%s' needs a value\n", programName, arg);
+        ArgError(programName, "option '%s' needs a value", arg); // PS-119
         goto usage_error;
     bad_value:
-        fprintf(stderr, "%s: invalid value '%s' for option '%s'\n", programName, value, arg);
+        ArgError(programName, "invalid value '%s' for option '%s'", value, arg); // PS-119
         goto usage_error;
     }
 
@@ -918,6 +961,8 @@ static int ParsePlatformArgs(int argc, char **argv)
 usage_error:
     fprintf(stderr, "\n");
     PrintUsage(stderr, programName);
+    if (Platform_LogIsHidden()) // PS-119: the error and how to see the options, in a message box
+        Platform_ShowError("Could not start: %s.\n\nRun the game with --help to see the options.", sArgError);
     return 2;
 }
 
@@ -946,13 +991,13 @@ static bool ReadSaveFile(const char *path)
     }
     if (file == NULL)
     {
-        fprintf(stderr, "Could not open or create save file '%s'.\n", path);
+        Platform_ShowError("Could not open or create save file '%s'.", path); // PS-119
         return false;
     }
 
     if (fseek(file, 0, SEEK_END) != 0 || (fileSize = ftell(file)) < 0 || fseek(file, 0, SEEK_SET) != 0)
     {
-        fprintf(stderr, "[save] could not read the size of '%s'.\n", path);
+        Platform_ShowError("[save] could not read the size of '%s'.", path); // PS-119
         fclose(file);
         return false;
     }
@@ -960,8 +1005,8 @@ static bool ReadSaveFile(const char *path)
     if (fileSize != 0 && fileSize != (long)sizeof(FLASH_BASE))
     {
         // A v0.2.0 save (131072 bytes), a truncated file, or not a save at all. Not read.
-        fprintf(stderr, "[save] '%s' is %ld bytes, not %u: it is from an older or unknown version of the game."
-                        " Saves from earlier versions are not supported: move it away and start a new game.\n",
+        Platform_ShowError("[save] '%s' is %ld bytes, not %u: it is from an older or unknown version of the game." // PS-119
+                        " Saves from earlier versions are not supported: move it away and start a new game.",
                 path, fileSize, (unsigned int)sizeof(FLASH_BASE));
         fclose(file);
         return false;
@@ -971,7 +1016,8 @@ static bool ReadSaveFile(const char *path)
         bytesRead = fread(FLASH_BASE, 1, sizeof(FLASH_BASE), file);
         if (bytesRead != sizeof(FLASH_BASE))
         {
-            fprintf(stderr, "[save] could not read '%s' (%u of %u bytes).\n", path, (unsigned int)bytesRead, (unsigned int)sizeof(FLASH_BASE));
+            Platform_ShowError("[save] could not read '%s' (%u of %u bytes).", path, // PS-119
+                               (unsigned int)bytesRead, (unsigned int)sizeof(FLASH_BASE));
             fclose(file);
             return false;
         }
@@ -988,8 +1034,8 @@ static bool ReadSaveFile(const char *path)
     formatVersion = Save_FlashFormatVersion();
     if (formatVersion != SAVE_FORMAT_VERSION)
     {
-        fprintf(stderr, "[save] '%s' is from an older or unknown version of the game (format %u, this build needs %u)."
-                        " Saves from earlier versions are not supported: move it away and start a new game.\n",
+        Platform_ShowError("[save] '%s' is from an older or unknown version of the game (format %u, this build needs %u)." // PS-119
+                        " Saves from earlier versions are not supported: move it away and start a new game.",
                 path, (unsigned int)formatVersion, (unsigned int)SAVE_FORMAT_VERSION);
         return false;
     }
@@ -1892,7 +1938,7 @@ void Platform_SetAlarm(u8 *alarmData)
 // exactly the state a GBA reset gives (title screen, unsaved progress lost).
 // A process that was itself started by a reset and resets again within 3 s exits instead, so a
 // reset during boot can't loop forever.
-#define SOFT_RESET_ENV        "POKEMON_SPECTRUM_SOFT_RESET"
+#define SOFT_RESET_ENV        PLATFORM_SOFT_RESET_ENV // PS-119: the log appends after a reset (platform/log.h)
 #define SOFT_RESET_LOOP_MS    3000
 
 static void SoftResetRelaunch(void)

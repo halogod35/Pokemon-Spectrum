@@ -37,6 +37,7 @@ its own save file and its own multiplayer role, without going through menus.
 | `--audio-queue-ms <n>` | PS-058: how much audio is kept ready ahead of the sound card, 20–200 ms. Larger survives longer hitches but delays sound effects. | 50 |
 | `--audio-legacy` | **Test only** (PS-058). The v0.1.0 audio pacing (one sound frame per loop, no fades), to compare by ear. | off |
 | `--debug-loop-hz <hz>` | **Test only** (PS-058). Hold the main loop to `<hz>` iterations per second (10–1000, up to 3 decimals, e.g. `59.94`), like vsync on a monitor with that refresh rate. Used by the CI audio check. | off |
+| `--console` | PS-119, Windows: open a console window and print there instead of to the log file `<save name>.log` (the exe has no console of its own). Accepted and ignored on Linux, where the output always goes to the terminal and the log. | off |
 | `-h`, `--help` | Print help and exit. | |
 
 Rules:
@@ -48,9 +49,11 @@ Rules:
 - With no flags the game behaves as before: it uses `pokemon-spectrum.sav` in the working directory. The only
   difference is the window title (`Pokémon Spectrum` instead of `pokemon-spectrum`).
 
-On Windows the help and errors appear in the console window that opens next to the game. If you double-click
-the `.exe` with bad flags (for example from a shortcut), that window closes immediately, so run it from `cmd`
-to read the message.
+On Windows (PS-119) the game opens no console window: `--help` shows the help in a message box, and a bad flag
+shows the error in a message box. Both, and everything else the game prints, also go to the log file
+`<save name>.log` next to the save (`pokemon-spectrum.log` by default; the two previous runs are kept as `.log.1`
+and `.log.2`, and a soft reset appends). Add `--console` to get a console window with the output instead of the
+log file. On Linux the output goes to the terminal and to the same log file.
 
 ## Running a host + client pair
 
@@ -151,7 +154,7 @@ verified`, `cycle N complete`. The game keeps running (walk around); the link ru
 
 ## Log file and link flight recorder (PS-051)
 
-Every `[MP]` console line also goes to a log file in the working directory (the folder the
+Every `[MP]` line (in the game log, PS-119, or the `--console` window) also goes to a log file in the working directory (the folder the
 game is started from), flushed line by line, so the file is complete even if the game is killed.
 The game prints the full path at startup: `[MP] log file: ...`.
 
@@ -174,8 +177,8 @@ the trade menu's `callbackId` (255 = no menu) and the first word of the command 
 received. The dump header lists the offsets of `CB2_LinkError`, `CB2_Overworld`,
 `CB2_ReturnToField` and `CB1_Overworld` as a cross-check.
 
-**Play-test bug reports:** send `mp_log*.txt` from **both** machines (and
-`pokemon-spectrum_crash.txt` if there is one).
+**Play-test bug reports:** send `mp_log*.txt` and the game log (`pokemon-spectrum.log`, PS-119) from **both**
+machines (and `pokemon-spectrum_crash.txt` if there is one).
 
 ## Network statistics (PS-053)
 

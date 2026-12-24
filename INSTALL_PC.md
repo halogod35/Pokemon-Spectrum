@@ -169,8 +169,13 @@ Standalone downloads also exist: [32-bit](https://archive.org/download/sdl-2-2.0
 
 ### 4. Run
 
-Double-click `pokemon-spectrum64.exe` in Explorer (a console window opens next to the game for log output), or start
-it from WSL with `./pokemon-spectrum64.exe`. The save `pokemon-spectrum.sav` is created in the working directory.
+Double-click `pokemon-spectrum64.exe` in Explorer, or start it from WSL with `./pokemon-spectrum64.exe`. The save
+`pokemon-spectrum.sav` is created in the working directory.
+
+The exe is linked as a GUI program (`-mwindows`, PS-119), so no console window opens. Its output goes to
+`pokemon-spectrum.log` next to the save (`<save name>.log` with `--save`; the two previous runs are kept as `.log.1`
+and `.log.2`), and errors you must see appear in a message box. `pokemon-spectrum64.exe --console` opens a console
+window for the output instead, as before PS-119. On Linux the output goes to the terminal and to the same log file.
 
 ## CI
 

@@ -41,7 +41,7 @@ You can resize the window and the picture scales with it. In fullscreen the pict
 | LB / RB | L / R |
 | D-pad or left stick | D-pad |
 
-On Windows the game uses XInput, which Windows Vista and later have built in. On Windows XP, or on a Windows without the DirectX runtime, installing the [DirectX End-User Runtime (June 2010)](https://www.microsoft.com/en-us/download/details.aspx?id=8109) adds `xinput1_3.dll`. On Linux, and on a Windows without XInput, the game uses SDL's game-controller support instead, which knows most pads (Xbox, PlayStation, 8BitDo, Switch Pro) over USB and Bluetooth. The console prints `Controllers: … connected` when a pad is found; a pad it reports as having no mapping can be given one through the `SDL_GAMECONTROLLERCONFIG` environment variable.
+On Windows the game uses XInput, which Windows Vista and later have built in. On Windows XP, or on a Windows without the DirectX runtime, installing the [DirectX End-User Runtime (June 2010)](https://www.microsoft.com/en-us/download/details.aspx?id=8109) adds `xinput1_3.dll`. On Linux, and on a Windows without XInput, the game uses SDL's game-controller support instead, which knows most pads (Xbox, PlayStation, 8BitDo, Switch Pro) over USB and Bluetooth. The log file prints `Controllers: … connected` when a pad is found; a pad it reports as having no mapping can be given one through the `SDL_GAMECONTROLLERCONFIG` environment variable.
 
 **Changing the controls**
 
@@ -134,7 +134,11 @@ The Options menu scrolls: seven rows at a time, with arrows on the frame when th
 
 The game saves to `pokemon-spectrum.sav` next to its exe file. The same save works with the 32-bit and 64-bit builds, on Windows and Linux. Saving is crash-safe: the new save replaces the old one only once it's completely written.
 
-Saves from versions before 0.5.0 can't be loaded: the game prints a message in its console window and closes, leaving the file untouched. Move or rename the old `pokemon-spectrum.sav` and start a new game.
+Saves from versions before 0.5.0 can't be loaded: the game shows a message and closes, leaving the file untouched. Move or rename the old `pokemon-spectrum.sav` and start a new game.
+
+### Log file
+
+The game opens no console window on Windows. Everything it prints goes to `pokemon-spectrum.log` next to the save file (with `--save foo.sav`, to `foo.log`). The two runs before it are kept as `pokemon-spectrum.log.1` and `pokemon-spectrum.log.2`. Please attach the log (plus `pokemon-spectrum_crash.txt` after a crash, and `mp_log.txt` after a multiplayer problem) to bug reports. Errors you need to see, such as an unusable save, a bad command-line option, or a crash, appear in a message box that names the log file. To get the old console window back for debugging, start the game with `--console`. On Linux the game still prints to the terminal and writes the same log file.
 
 ## Ideas under consideration
 
