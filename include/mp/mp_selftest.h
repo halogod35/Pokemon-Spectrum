@@ -61,8 +61,8 @@ u32 MpSelftest_Mix(void);
 // loopback at 60 Hz: idle, walk, bike, view, trade, battle). Prints the "[MP] netbench:" tables.
 u32 MpSelftest_NetBench(void);
 // PS-120: hosting options: MP_ParseHostPort / MP_ParseHostAddress (targeted + random fuzz), the
-// port entry helpers, MpAvatar_FadeMode, and in process MP_HostOn on 127.0.0.1 (a client joins),
-// on 0.0.0.0, on an address that is not this PC's and on a non-address.
+// port entry helpers, and in process MP_HostOn on 127.0.0.1 (a client joins), on 0.0.0.0, on an
+// address that is not this PC's, and on a non-address.
 u32 MpSelftest_HostOptions(void);
 
 #endif // GUARD_MP_MP_SELFTEST_H

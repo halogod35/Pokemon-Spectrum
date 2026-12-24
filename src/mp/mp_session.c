@@ -686,16 +686,6 @@ bool8 MP_IsReconnecting(void)
     return gMpSession->state == MP_STATE_IN_SESSION && !gMpSession->isHost && gMpSession->client.reconnecting;
 }
 
-// PS-120
-bool8 MP_IsRemotePlayerAway(u8 slot)
-{
-    const struct MpPlayer *player = MP_GetPlayer(slot);
-
-    if (player == NULL || player->isLocal)
-        return FALSE;
-    return player->connectionLost || MP_IsReconnecting();
-}
-
 // PS-054 dev tools (the game's instance; sdl2.c)
 void MP_SetNetSimLoss(u8 percent)
 {

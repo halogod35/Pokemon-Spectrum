@@ -31,11 +31,6 @@
 //    local player crosses a seam the game shifts all object coordinates into the new map's
 //    frame, so the translated targets stay continuous. Denied maps (MpAvatar_IsMapDenied)
 //    show nobody and are never shown from.
-//  - PS-120: a player who is away (MP_IsRemotePlayerAway: connection lost and held by the host,
-//    or we are reconnecting) is drawn faded: a semi-transparent sprite (OAM objMode BLEND, using
-//    the field's own BLDALPHA, so the night tint and palettes are untouched), or a blink where
-//    the weather has switched sprite blending off (MpAvatar_FadeMode). Back to normal on RESUME;
-//    removed as before when the host frees the slot.
 //  - AD-1: nothing here changes world state; only our own object events, sprites, palettes.
 
 #include "global.h"
@@ -49,7 +44,6 @@
 #include "field_camera.h" // BUG-008: gFieldCamera (sprite alignment)
 #include "field_door.h"
 #include "fieldmap.h"
-#include "gpu_regs.h" // PS-120: the blend registers (fade of a player who is away)
 #include "metatile_behavior.h"
 #include "main.h"
 #include "overworld.h"
@@ -87,8 +81,6 @@ struct MpAvatar
     bool8 hasPending;
     u16 palTag;             // object palette tag loaded into our own sprite palette, MP_PAL_NONE if none
     u8 doorState;           // PS-036: MP_AVATAR_DOOR_* of the step in progress
-    bool8 fadeApplied;      // PS-120: our sprite (and blob) are semi-transparent now
-    bool8 fadeHidden;       // PS-120: the blink hid it (obj->invisible set by us)
     struct MpPresence pending;  // already translated into the current map's frame
 };
 
@@ -111,7 +103,6 @@ static struct MpDoor sDoors[MP_MAX_PLAYERS];
 static bool8 sAvatarsInit;
 static bool8 sFieldLastTick;
 static u8 sEvictCooldown;
-static u32 sFadeFrame;      // PS-120: field ticks, for the blink
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -758,46 +749,6 @@ static void MpReplay(u8 slot, struct MpAvatar *av, const struct MpPlayer *player
 }
 
 // ---------------------------------------------------------------------------
-// PS-120: fade of a player who is away
-// ---------------------------------------------------------------------------
-
-static void MpSetSpriteBlend(u8 spriteId, bool8 blend)
-{
-    if (spriteId < MAX_SPRITES && gSprites[spriteId].inUse)
-        gSprites[spriteId].oam.objMode = blend ? ST_OAM_OBJ_BLEND : ST_OAM_OBJ_NORMAL;
-}
-
-// Before the replay each tick: the replay's door logic then has the last word on obj->invisible.
-static void MpApplyFade(u8 slot, struct MpAvatar *av)
-{
-    struct ObjectEvent *obj = &gObjectEvents[av->objectEventId];
-    u8 mode = MpAvatar_FadeMode(MP_IsRemotePlayerAway(slot), GetGpuReg(REG_OFFSET_BLDCNT), GetGpuReg(REG_OFFSET_BLDALPHA), sFadeFrame);
-    bool8 blend = (mode == MP_AVATAR_FADE_BLEND);
-    bool8 hide = (mode == MP_AVATAR_FADE_BLINK_HIDDEN);
-
-    // Set every tick while faded: a sprite re-created on return from a battle or menu starts opaque.
-    if (blend || av->fadeApplied)
-    {
-        MpSetSpriteBlend(obj->spriteId, blend);
-        if (av->blobSpriteId != MP_BLOB_NONE)
-            MpSetSpriteBlend(av->blobSpriteId, blend);
-        av->fadeApplied = blend;
-    }
-    if (hide && !obj->invisible)
-    {
-        obj->invisible = TRUE;
-        av->fadeHidden = TRUE;
-    }
-    else if (!hide && av->fadeHidden)
-    {
-        // Only undo our own hiding: a player standing on a door tile stays hidden (PS-036).
-        if (!MpIsWarpDoorAt(obj->currentCoords.x - MAP_OFFSET, obj->currentCoords.y - MAP_OFFSET))
-            obj->invisible = FALSE;
-        av->fadeHidden = FALSE;
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Field entry (map load, return from battle / menu)
 // ---------------------------------------------------------------------------
 
@@ -829,7 +780,6 @@ static void MpOnFieldEntry(void)
         if (IndexOfSpritePaletteTag(MP_AVATAR_PAL_TAG(i)) == 0xFF)
             av->palTag = MP_PAL_NONE;
         av->hasPending = FALSE;
-        av->fadeApplied = TRUE; // PS-120: re-applied (or cleared) on the next tick
         MpSetAvatarState((u8)i, av, av->avatarState);
     }
 
@@ -884,7 +834,6 @@ void MP_UpdateRemoteAvatars(void)
         MpOnFieldEntry();
     }
     MpDoorsUpdate(); // PS-036: pending door closes, also after the avatars are gone
-    sFadeFrame++; // PS-120
     if (sEvictCooldown != 0)
         sEvictCooldown--;
 
@@ -971,7 +920,6 @@ void MP_UpdateRemoteAvatars(void)
                 MpDrainQueue(slot);
             continue;
         }
-        MpApplyFade(slot, av); // PS-120: faded while the player is away
         MpReplay(slot, av, player, &latest[slot]);
         MpEnsurePalette(slot, av); // the local player may have changed palette (e.g. underwater)
     }

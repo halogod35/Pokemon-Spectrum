@@ -725,12 +725,11 @@ static void TestScaledTiming(void)
     PumpFor(100);
     Sel(R_C2);
     R_CHECK(MP_GetPlayer(1) != NULL && MP_GetPlayer(1)->connectionLost, "\"20 s\": C2 sees slot 1 held (PLAYER_STATUS)");
-    R_CHECK(MP_IsRemotePlayerAway(1) && !MP_IsRemotePlayerAway(0) && !MP_IsRemotePlayerAway(2), "\"20 s\": C2 fades slot 1 only (PS-120)");
+    R_CHECK(!MP_IsReconnecting(), "\"20 s\": C2 shows no RECONNECTING marker (PS-120)");
     Sel(R_HOST);
-    R_CHECK(MP_IsRemotePlayerAway(1) && !MP_IsRemotePlayerAway(2) && !MP_IsRemotePlayerAway(0), "\"20 s\": the host fades slot 1 only (PS-120)");
+    R_CHECK(!MP_IsReconnecting(), "\"20 s\": the host shows no RECONNECTING marker (PS-120)");
     Sel(R_C1);
-    R_CHECK(MP_IsReconnecting() && MP_IsRemotePlayerAway(0) && MP_IsRemotePlayerAway(2) && !MP_IsRemotePlayerAway(1),
-            "\"20 s\": C1 shows the marker and fades everyone else while it reconnects (PS-120)");
+    R_CHECK(MP_IsReconnecting(), "\"20 s\": C1 shows the RECONNECTING marker while it reconnects (PS-120)");
     Sel(R_C2);
     R_CHECK(!MP_SendInteractRequest(1, MP_INTERACT_TRADE), "\"20 s\": no trade request to a reconnecting player");
     Sel(R_C1);
@@ -743,12 +742,8 @@ static void TestScaledTiming(void)
     R_CHECK(sEv[R_HOST].left == 0 && sEv[R_C2].left == 0 && sEv[R_C1].left == 0 && sEv[R_C2].joined == 0, "\"20 s\": no PLAYER_LEFT / JOINED");
     R_CHECK(EpochOf(R_C1, 1) == epoch1 && EpochOf(R_C2, 1) == epoch1, "\"20 s\": same slot and epoch");
     CheckTables("\"20 s\": same tables");
-    Sel(R_C2);
-    R_CHECK(!MP_IsRemotePlayerAway(1), "\"20 s\": C2 shows slot 1 normally again after RESUME (PS-120)");
-    Sel(R_HOST);
-    R_CHECK(!MP_IsRemotePlayerAway(1), "\"20 s\": the host shows slot 1 normally again (PS-120)");
     Sel(R_C1);
-    R_CHECK(!MP_IsReconnecting() && !MP_IsRemotePlayerAway(0) && !MP_IsRemotePlayerAway(2), "\"20 s\": C1: no marker, nobody faded (PS-120)");
+    R_CHECK(!MP_IsReconnecting(), "\"20 s\": C1's RECONNECTING marker is gone after RESUME (PS-120)");
     Report("\"20 s\" dropout: silent reconnect, slot and epoch kept", failuresBefore);
 
     // Replay: the token C1 just used for its RESUME is spent.

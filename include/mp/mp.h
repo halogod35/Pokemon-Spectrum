@@ -393,10 +393,6 @@ const char *MP_GetReasonName(u8 reason);
 
 // TRUE while this client is retrying the host after a dropout (state is still IN_SESSION).
 bool8 MP_IsReconnecting(void);
-// PS-120: TRUE if `slot` is a remote player we cannot hear from right now: its connection is lost
-// (connectionLost, the host holds the slot) or we are reconnecting ourselves. Its avatar is drawn
-// faded (mp_avatars.c). FALSE for an empty slot, for us, and outside a session.
-bool8 MP_IsRemotePlayerAway(u8 slot);
 
 // Dev / test: simulated network conditions for this game instance (both directions), applied to
 // every UDP datagram the transport sends or receives. --mp-net-loss <percent> drops that share

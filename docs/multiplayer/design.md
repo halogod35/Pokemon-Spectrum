@@ -509,14 +509,11 @@ Contract: protocol.md 7.6 (rules), 6.17 `RESUME`, 6.18 `PLAYER_STATUS`, 7.3 (tim
   `_PLAYER_RECONNECTED` → toasts "Reconnecting...", "Reconnected!", "NAME lost signal...",
   "NAME reconnected." (mp_ui.c). The PLAYERS list tags a held slot "LOST". The F3 overlay shows
   "NET RECONNECTING".
-- **Away players and the marker (PS-120).** `MP_IsRemotePlayerAway(slot)` is TRUE for a held slot
-  (`connectionLost`) and, on a reconnecting client, for every other player. Their avatars are drawn
-  semi-transparent (OAM objMode BLEND with the field's own BLDCNT / BLDALPHA, so palettes, the night
-  tint and its exemptions are untouched), or blink where the weather switched sprite blending off
-  (`MpAvatar_FadeMode`). While `MP_IsReconnecting()`, the platform layer draws "RECONNECTING..." in
-  the top-right corner of every frame (sdl2_net_overlay.c, outside the GBA frame buffer), so it shows
-  on every screen; the top-left corner stays with the F3 overlay, the map name pop-up and the toast.
-  Nothing new crosses the wire.
+- **The RECONNECTING marker (PS-120).** While `MP_IsReconnecting()`, the platform layer draws
+  "RECONNECTING..." in the top-right corner of every frame (sdl2_net_overlay.c, outside the GBA
+  frame buffer), so it shows on every screen: field, menus, and battle. The top-left corner stays
+  with the F3 overlay, the map name pop-up, and the toast. Remote avatars are not faded (user
+  ruling 2026-12-24): a held slot's avatar stands idle as before. Nothing new crosses the wire.
 - **Timers.** All in `gMpNetTiming` (mp_session_internal.h); `MpNetTiming_Set(divisor)` scales them
   for the selftest (`MpNetTiming_Set(10)`: a "40 s" dropout takes 4 s).
 - **Token.** 8 random bytes per WELCOME (`MpSession_NewToken`: splitmix64 seeded from the clocks,

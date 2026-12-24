@@ -1,18 +1,15 @@
-// --mp-selftest, PS-120 group: hosting options and the fade of a player who is away.
+// --mp-selftest, PS-120 group: hosting options.
 //
 //   - MP_ParseHostPort / MP_ParseHostAddress (the PC config file is untrusted: targeted cases and a
 //     random fuzz), MP_StepHostPort and MP_TypeHostPortDigit (the Host Game screen's port entry).
-//   - MpAvatar_FadeMode: semi-transparent with the field's blend registers, a blink without them,
-//     nothing when the player is not away.
 //   - In process: MP_HostOn on 127.0.0.1 (one adapter) and a client joining it; MP_HostOn on an
 //     address that is not this PC's (BIND_FAILED) or not an address (BAD_ADDRESS); "0.0.0.0" = all.
-//   - MP_IsRemotePlayerAway follows connectionLost / our own reconnect (the reconnect group runs
-//     the dropouts; mp_selftest_reconnect.c checks it there).
+//   - The RECONNECTING marker's condition (MP_IsReconnecting) during a dropout is checked in the
+//     reconnect group (mp_selftest_reconnect.c).
 
 #include <string.h>
 #include "global.h"
 #include "mp/mp.h"
-#include "mp/mp_avatar.h"
 #include "mp/mp_internal.h"
 #include "mp/mp_selftest.h"
 #include "mp/mp_session_internal.h"
@@ -169,36 +166,6 @@ static void TestPortEntry(void)
     Report("port entry (step, clamp, typing)", failuresBefore);
 }
 
-static void TestFadeMode(void)
-{
-    u32 failuresBefore = sFail;
-    const u16 fieldBldcnt = BLDCNT_TGT2_BG1 | BLDCNT_TGT2_BG2 | BLDCNT_TGT2_BG3 | BLDCNT_TGT2_OBJ | BLDCNT_EFFECT_BLEND;
-    const u16 fieldAlpha = BLDALPHA_BLEND(13, 7);
-    u32 frame, shown = 0, hidden = 0;
-
-    H_CHECK(MpAvatar_FadeMode(FALSE, fieldBldcnt, fieldAlpha, 0) == MP_AVATAR_FADE_NONE, "not away: normal");
-    H_CHECK(MpAvatar_FadeMode(FALSE, 0, 0, 7) == MP_AVATAR_FADE_NONE, "not away, no blending: normal");
-    H_CHECK(MpAvatar_FadeMode(TRUE, fieldBldcnt, fieldAlpha, 0) == MP_AVATAR_FADE_BLEND, "away in the field: semi-transparent");
-    H_CHECK(MpAvatar_FadeMode(TRUE, BLDCNT_TGT2_BG1 | BLDCNT_TGT2_BG2 | BLDCNT_TGT2_BG3, BLDALPHA_BLEND(8, 8), 99) == MP_AVATAR_FADE_BLEND, "away, other blend values (fog)");
-    H_CHECK(MpAvatar_FadeMode(TRUE, BLDCNT_TGT2_BG1 | BLDCNT_TGT2_BG2, fieldAlpha, 0) == MP_AVATAR_FADE_BLINK_SHOWN, "a BG not a 2nd target: blink");
-    H_CHECK(MpAvatar_FadeMode(TRUE, fieldBldcnt, BLDALPHA_BLEND(16, 0), 0) != MP_AVATAR_FADE_BLEND, "opaque blend values: blink");
-    H_CHECK(MpAvatar_FadeMode(TRUE, fieldBldcnt, BLDALPHA_BLEND(12, 0), 0) != MP_AVATAR_FADE_BLEND, "EVB 0: blink");
-    for (frame = 0; frame < MP_AVATAR_BLINK_PERIOD * 4; frame++)
-    {
-        u8 mode = MpAvatar_FadeMode(TRUE, 0, 0, frame);
-
-        if (mode == MP_AVATAR_FADE_BLINK_SHOWN)
-            shown++;
-        else if (mode == MP_AVATAR_FADE_BLINK_HIDDEN)
-            hidden++;
-    }
-    H_CHECK(shown == MP_AVATAR_BLINK_SHOWN_FRAMES * 4 && hidden == (MP_AVATAR_BLINK_PERIOD - MP_AVATAR_BLINK_SHOWN_FRAMES) * 4,
-            "blink: shown / hidden share of every period");
-    H_CHECK(MpAvatar_FadeMode(TRUE, 0, 0, 0) == MP_AVATAR_FADE_BLINK_SHOWN
-         && MpAvatar_FadeMode(TRUE, 0, 0, MP_AVATAR_BLINK_SHOWN_FRAMES) == MP_AVATAR_FADE_BLINK_HIDDEN, "blink starts shown");
-    Report("fade of a player who is away (blend or blink)", failuresBefore);
-}
-
 // ---------------------------------------------------------------------------
 // In process: hosting on one adapter
 // ---------------------------------------------------------------------------
@@ -326,10 +293,7 @@ static void TestHostOnAdapter(void)
         Sel(H_CLIENT);
         p = MP_GetPlayer(MP_HOST_SLOT);
         H_CHECK(MP_GetPlayerCount() == 2 && p != NULL, "client sees the host");
-        H_CHECK(!MP_IsRemotePlayerAway(MP_HOST_SLOT) && !MP_IsRemotePlayerAway(MP_GetLocalSlot())
-             && !MP_IsRemotePlayerAway(3) && !MP_IsRemotePlayerAway(0xFF), "nobody is away in a healthy session (and not us, an empty slot, a bad slot)");
-        Sel(H_HOST);
-        H_CHECK(!MP_IsRemotePlayerAway(1) && !MP_IsReconnecting(), "host: the client is not away");
+        H_CHECK(!MP_IsReconnecting(), "client: no RECONNECTING marker in a healthy session");
     }
     CloseBoth();
 
@@ -367,7 +331,6 @@ u32 MpSelftest_HostOptions(void)
     sFail = 0;
     TestParsers();
     TestPortEntry();
-    TestFadeMode();
     TestHostOnAdapter();
     MpNetTiming_Set(1);
     Sel(0);
