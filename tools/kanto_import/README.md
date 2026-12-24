@@ -395,6 +395,11 @@ pictures with `sAnimTable_KantoAcroBike` (every Acro Bike trick index exists, dr
 player's state stays readable from the graphics id. Red's and Leaf's heads for the Fly / PokéNav map
 (`graphics/region_map/player_icon_*.png` / `.pal`) are copied to `graphics/kanto_field_specials/map_icon_*` (`@ENGINE_GRAPHICS`).
 The back and front pictures and the NPC-palette `OBJ_EVENT_GFX_RED` / `LEAF` are Emerald's own.
+Not importer output (PS-118): FireRed has no diving or watering sprite, so Red's and Leaf's were made by hand from Emerald's
+Brendan / May sheets and the imported Red / Leaf (`graphics/object_events/pics/people/kanto_player/`, the hand-written
+`src/data/object_events/*.h`, ids `OBJ_EVENT_GFX_KANTO_RED_UNDERWATER` / `_GREEN_UNDERWATER` / `_RED_WATERING` / `_GREEN_WATERING`
+from `OBJ_EVENT_GFX_KANTO_PLAYER_FIRST`, 512, outside the `KANTO_EVENTS` block). The run neither writes nor removes them; a
+static assert keeps the imported block below 512.
 
 Outputs owned by the run (regenerated, never edited by hand): the event arrays and `scripts.inc` of
 the maps in the list, `data/scripts/kanto_shared.inc`, `src/data/object_events/kanto/*.h`,
