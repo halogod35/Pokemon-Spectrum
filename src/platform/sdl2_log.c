@@ -262,7 +262,7 @@ void Platform_ShowError(const char *format, ...)
     if (!sLogHidden)
         return;
     if (sLogPath[0] != '\0')
-        snprintf(text, sizeof(text), "%s\n\nThe log is %s", message, sLogPath);
+        snprintf(text, sizeof(text), "%s\n\nDetails are in the log:\n%s", message, sLogPath);
     else
         snprintf(text, sizeof(text), "%s\n\n(No log file could be written.)", message);
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, LOG_TITLE, text, NULL);
