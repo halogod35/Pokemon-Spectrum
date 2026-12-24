@@ -5,6 +5,7 @@
 // is read here; --mp-selftest tests it directly (mp_selftest_host.c).
 
 #include <string.h>
+#include "global.h"
 #include "mp/mp.h"
 #include "mp/mp_transport.h"
 
