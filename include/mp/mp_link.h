@@ -49,6 +49,7 @@ enum
     MP_LINK_POP_ROW,        // one row (copied out by MpLink_CablePop)
     MP_LINK_POP_BUS_END,    // the bus ended while we were on it (a member closed)
     MP_LINK_POP_BLOCK,      // PS-052: one whole block from a member (MpLink_CableHeadBlock)
+    MP_LINK_POP_BATTLE,     // PS-121: one battle link buffer message from a member (MpLink_CableHeadBlock)
 };
 
 struct MpLinkCableInfo
@@ -72,10 +73,14 @@ void MpLink_CableSend(const u16 *cmd);                  // one non-zero 8-word c
 // PS-052: one whole block (1..MP_LINK_BLOCK_MAX bytes) as LINK_BLOCK, in order with our commands.
 // FALSE (nothing sent) unless we are on the bus.
 bool8 MpLink_CableSendBlock(const u8 *data, u16 size);
+// PS-121: one battle link buffer message (1..MP_LINK_BATTLE_MAX bytes) as LINK_BATTLE, on the same
+// stream. FALSE (nothing sent) unless we are on the bus.
+bool8 MpLink_CableSendBattle(const u8 *data, u16 size);
 u8 MpLink_CableHeadType(void);                          // MP_LINK_POP_* of the oldest item, not removed
 bool8 MpLink_CableHeadRow(u16 (*cmds)[MP_LINK_CMD_WORDS]); // copies the oldest item if it is a row
-// The oldest item if it is a block: its data (valid until it is popped), sender link id, size.
-const u8 *MpLink_CableHeadBlock(u8 *linkId, u16 *size);
+// The oldest item if it is a block or (PS-121) a battle message (*battle TRUE): its data (valid
+// until it is popped), sender link id, size.
+const u8 *MpLink_CableHeadBlock(u8 *linkId, u16 *size, bool8 *battle);
 // Removes the oldest item; fills cmds[0..3] (if not NULL) on MP_LINK_POP_ROW.
 u8 MpLink_CablePop(u16 (*cmds)[MP_LINK_CMD_WORDS]);
 
@@ -94,6 +99,15 @@ struct MpLinkCableStats
     u32 ownBlocks;          // our own blocks back from the bus
     u32 ownBlockTicks;      // sum of ticks from SendBlock until our own block came back
     u32 holdTicks;          // ticks a block waited because the game had not taken the previous one
+    // PS-121: direct battle messages
+    u32 battleSent;         // battle messages sent as LINK_BATTLE
+    u32 battleRecvDirect;   // LINK_BATTLEs put straight into the battle ring (any link id, ours included)
+    u32 battleRecvAsBlock;  // LINK_BATTLEs delivered as whole blocks (the battle was not receiving)
+    u32 ownBattle;          // our own battle messages back from the bus
+    u32 ownBattleTicks;     // sum of ticks from sending until our own message was delivered
+    u32 ringWaitTicks;      // ticks a battle message waited for room in the battle ring
+    u32 turns;              // battle turns started (MP_BattleLinkOnTurnStart)
+    u32 turnTicks;          // sum of frames from our last answer to the engine to the turn playing
 };
 void MpLink_GetCableStats(struct MpLinkCableStats *out);    // the current (or last) link activity
 // --mp-selftest: called for every row handed to the game (isBlock FALSE, row = the 4 x 8 words)
@@ -123,6 +137,9 @@ struct MpLinkStats
     u32 blocksSent;         // member: LINK_BLOCKs sent (PS-052)
     u32 blocksReceived;     // member: LINK_BLOCKs queued (PS-052)
     u32 blocksRelayed;      // host: LINK_BLOCKs relayed (per group member counted once) (PS-052)
+    u32 battleSent;         // member: LINK_BATTLEs sent (PS-121)
+    u32 battleReceived;     // member: LINK_BATTLEs queued (PS-121)
+    u32 battleRelayed;      // host: LINK_BATTLEs relayed (per group member counted once) (PS-121)
 };
 void MpLink_GetStats(struct MpLinkStats *out);
 

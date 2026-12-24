@@ -370,6 +370,7 @@ int main(int argc, char **argv)
     MP_SetNetStatsLogging(gPlatformArgs.mpNetStats); // MP: PS-053 --mp-net-stats
     MP_SetLinkTest(gPlatformArgs.mpLinkTest); // MP: PS-046 --mp-link-test
     MP_LinkSetFastBlocks(!gPlatformArgs.mpLinkRows); // MP: PS-052 --mp-link-rows
+    MP_LinkSetDirectBattle(!gPlatformArgs.mpLinkBattleBlocks); // MP: PS-121 --mp-link-battle-blocks
     MP_SetLinkStats(gPlatformArgs.mpLinkStats); // MP: PS-052 --mp-link-stats
     MP_SetNetSimLoss(gPlatformArgs.mpNetLoss); // MP: PS-054 --mp-net-loss
     if (gPlatformArgs.hasFakeProtocol) // MP:
@@ -534,6 +535,7 @@ static void PrintUsage(FILE *out, const char *programName)
         "  --mp-link-test       Test only: with --host / --join, slots 0 and 1 loop the virtual link cable test\n"
         "  --mp-link-stats      Log link cable measurements (rows, blocks, waits) for each link activity\n"
         "  --mp-link-rows       Test only: send link blocks row by row like the GBA cable (no fast blocks)\n"
+        "  --mp-link-battle-blocks  Test only: send battle messages as whole link blocks (before PS-121), to compare\n"
         "  --mp-net-loss <pct>  Test only: drop pct %% (0-100) of network packets at random, both directions\n"
         "  --mp-fake-protocol <n>  Test only: advertise protocol version n (host rejects with VERSION)\n"
         "  --mp-fake-build <id>    Test only: hash this build id instead of the real one (BUILD reject)\n"
@@ -765,6 +767,10 @@ static int ParsePlatformArgs(int argc, char **argv)
         else if (strcmp(arg, "--mp-link-rows") == 0) // MP: PS-052
         {
             gPlatformArgs.mpLinkRows = TRUE;
+        }
+        else if (strcmp(arg, "--mp-link-battle-blocks") == 0) // MP: PS-121
+        {
+            gPlatformArgs.mpLinkBattleBlocks = TRUE;
         }
         else if (strcmp(arg, "--mp-net-loss") == 0) // MP: PS-054 simulated packet loss
         {

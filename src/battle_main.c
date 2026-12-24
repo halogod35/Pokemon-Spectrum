@@ -5004,6 +5004,8 @@ static void CheckFocusPunch_ClearVarsBeforeTurnStarts(void)
     gDynamicBasePower = 0;
     gBattleStruct->dynamicMoveType = 0;
     gBattleMainFunc = RunTurnActionsFunctions;
+    if (gBattleTypeFlags & BATTLE_TYPE_LINK)
+        MP_BattleLinkOnTurnStart(); // MP: PS-121 turn-time measurement (--mp-link-stats)
     gBattleCommunication[3] = 0;
     gBattleCommunication[4] = 0;
     gBattleScripting.multihitMoveEffect = 0;

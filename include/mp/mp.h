@@ -23,7 +23,7 @@
 // Constants
 // ---------------------------------------------------------------------------
 
-#define MP_PROTOCOL_VERSION      15      // Wire protocol version. Bump on ANY wire change. Max 255. 2 = INTERACT_* (PS-041), 3 = LINK_* (PS-046), 4 = trainer card (PS-042), 5 = view party (PS-043), 6 = TRADE_COMMIT (PS-044), 7 = trade journal recovery (PS-050), 8 = INTERACT kind BATTLE_DOUBLE (PS-045), 9 = LINK_DONE + END reason DONE (PS-051), 10 = LINK_BLOCK fast cable (PS-052), 11 = reconnect token, RESUME, PLAYER_STATUS (PS-054), 12 = INTERACT kind MIX_RECORDS + summaryFlags bit CAN_MIX_RECORDS (PS-089), 13 = trainer card start region + per-region badges (PS-110), 14 = summary badges is a count of every region's badges, link trainer cards carry HOME (PS-111), 15 = summary avatarStyle KANTO (Red / Leaf), the LinkPlayer carries the avatar style (PS-116).
+#define MP_PROTOCOL_VERSION      16      // Wire protocol version. Bump on ANY wire change. Max 255. 2 = INTERACT_* (PS-041), 3 = LINK_* (PS-046), 4 = trainer card (PS-042), 5 = view party (PS-043), 6 = TRADE_COMMIT (PS-044), 7 = trade journal recovery (PS-050), 8 = INTERACT kind BATTLE_DOUBLE (PS-045), 9 = LINK_DONE + END reason DONE (PS-051), 10 = LINK_BLOCK fast cable (PS-052), 11 = reconnect token, RESUME, PLAYER_STATUS (PS-054), 12 = INTERACT kind MIX_RECORDS + summaryFlags bit CAN_MIX_RECORDS (PS-089), 13 = trainer card start region + per-region badges (PS-110), 14 = summary badges is a count of every region's badges, link trainer cards carry HOME (PS-111), 15 = summary avatarStyle KANTO (Red / Leaf), the LinkPlayer carries the avatar style (PS-116). 16 = LINK_BATTLE, battle link buffer messages sent directly (PS-121).
 #define MP_BUILD_ID_MAX_LEN      15      // Longest build id string (excluding NUL).
 #define MP_MAX_PLAYERS           4       // AD-8. Slot 0 is always the host.
 #define MP_MAX_REMOTE_AVATARS    3       // AD-8. Budget for PS-031.
@@ -697,6 +697,28 @@ void MP_LinkSetFastBlocks(bool8 enabled);
 bool8 MP_LinkFastBlocksEnabled(void);
 void MP_LinkSetRowCatchUp(bool8 enabled);
 void MP_SetLinkStats(bool8 enabled);
+// PS-121 direct battle messages (mp_link_cable.c, battle_controllers.c, protocol.md 6.12 "Battle messages").
+//   MP_LinkSendBattleMsg: battle_controllers.c's send task, for one message of its send ring (header
+//     + data, exactly what SendBlock would send). TRUE = it went to the bus as one LINK_BATTLE (on
+//     the bus, fast blocks and direct battle messages on, no link callback running, <= 0x100 bytes);
+//     FALSE = the send task uses SendBlock as before.
+//   MP_BattleLinkDeliverDirect: battle_controllers.c, called by the cable (MP_LinkMain1) for each
+//     LINK_BATTLE in bus order; returns MP_BATTLE_DIRECT_*.
+//   MP_BattleLinkOnPrepare / MP_BattleLinkOnTurnStart: the --mp-link-stats turn-time log line.
+//   MP_LinkSetDirectBattle(FALSE) (--mp-link-battle-blocks): send battle messages as whole blocks
+//     (LINK_BLOCK) as before PS-121, to compare. Receiving works either way, so members may differ.
+enum
+{
+    MP_BATTLE_DIRECT_TAKEN, // in the receive ring (or refused: a link error)
+    MP_BATTLE_DIRECT_WAIT,  // the receive ring is full: keep it queued for the next tick
+    MP_BATTLE_DIRECT_BLOCK, // the battle does not receive now: deliver it as a whole block instead
+};
+bool8 MP_LinkSendBattleMsg(const void *src, u16 size);
+u8 MP_BattleLinkDeliverDirect(u8 who, const u8 *data, u16 size);
+void MP_BattleLinkOnPrepare(u8 bufferId);
+void MP_BattleLinkOnTurnStart(void);
+void MP_LinkSetDirectBattle(bool8 enabled);
+bool8 MP_LinkDirectBattleEnabled(void);
 
 // ---------------------------------------------------------------------------
 // Direct trade over the cable (PS-044, protocol.md 6.15, src/mp/mp_trade.c + mp_trade_commit.c)

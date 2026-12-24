@@ -23,6 +23,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "global.h"
+#include "battle.h"             // PS-121: battle_controllers.h needs its structs
+#include "battle_controllers.h" // PS-121: B_COMM_TO_ENGINE
 #include "decompress.h"
 #include "link.h"
 #include "main.h"
@@ -46,7 +48,7 @@ typedef char MpLinkMaxBlockCheck[(sizeof(gDecompressionBuffer) == MP_LINK_MAX_BL
 static u16 sTraceSent;
 static u16 sTraceRecv0;
 static u16 sTraceRecv1;
-static u8 sTraceRecvKind;   // 0 nothing, 1 a row, 2 BUS_END, 3 a whole block (PS-052)
+static u8 sTraceRecvKind;   // 0 nothing, 1 a row, 2 BUS_END, 3 a whole block (PS-052), 4 a direct battle message (PS-121)
 
 enum
 {
@@ -54,9 +56,11 @@ enum
     TRACE_RECV_ROW,
     TRACE_RECV_BUS_END,
     TRACE_RECV_BLOCK,
+    TRACE_RECV_BATTLE,      // PS-121
 };
 
 #define MP_TRACE_SENT_WHOLE_BLOCK   0xFB0C  // PS-052: "tx" of a tick that sent a whole block
+#define MP_TRACE_SENT_BATTLE_MSG    0xFB0D  // PS-121: "tx" of a tick that sent a direct battle message
 
 // ---------------------------------------------------------------------------
 // PS-052: fast cable state, per session instance (the selftest runs several games in one process)
@@ -76,6 +80,14 @@ enum
 
 #define MP_CATCHUP_MAX_EXTRA_ROWS   7       // at most 8 rows per tick
 
+// PS-121: direct battle messages. battle_controllers.c's send task hands every message of its send
+// ring to MP_LinkSendBattleMsg (one LINK_BATTLE each, through the host like a LINK_BLOCK, so the bus
+// order is kept). MpCableDeliverBlocks puts each one straight into the battle receive ring
+// (MP_BattleLinkDeliverDirect) in bus order: no gBlockRecvBuffer, no received flag, no pacing. Only
+// while the battle receives (BATTLE_TYPE_LINK_IN_BATTLE); otherwise it is delivered as a whole block,
+// exactly as a PS-052 LINK_BLOCK, and TryReceiveLinkBattleData takes it from there as before.
+#define MP_BATTLE_OWN_FIFO          32      // our battle messages on their way through the bus (latency stats)
+
 struct MpCableState
 {
     u32 tick;                               // MP_LinkMain1 calls on this instance
@@ -85,12 +97,21 @@ struct MpCableState
     bool8 onBus;                            // in CONN_ESTABLISHED (for the end-of-activity log)
     u32 lastLogTick;
     struct MpLinkCableStats stats;          // this link activity (reset when the cable connects)
+    // PS-121: our battle messages not back from the bus yet (send ticks, oldest first)
+    u32 battleSendTick[MP_BATTLE_OWN_FIFO];
+    u8 battleSendHead;
+    u8 battleSendCount;
+    // PS-121: the turn-time measurement (--mp-link-stats)
+    u32 lastAnswerTick;                     // our last message to the battle engine (B_COMM_TO_ENGINE)
+    bool8 answerSeen;
+    struct MpLinkCableStats turnStart;      // the stats when the last turn started
 };
 
 static struct MpCableState sCable[MP_TRANSPORT_INSTANCE_COUNT];
 static bool8 sFastBlocks = TRUE;
 static bool8 sRowCatchUp = TRUE;
 static bool8 sLinkStatsLog = FALSE;
+static bool8 sDirectBattle = TRUE;          // PS-121 (--mp-link-battle-blocks turns it off)
 static MpLinkSelftestObserver sObserver;
 // This tick only (one HandleLinkConnection of one instance).
 static bool8 sTickBlockDone;                // a block completed for the game this tick
@@ -116,6 +137,9 @@ static void MpCableLogStats(const char *when)
     const struct MpLinkCableStats *s = &MpCableState()->stats;
     u32 ownAvg10 = (s->ownBlocks != 0) ? (s->ownBlockTicks * 10 / s->ownBlocks) : 0;
 
+    u32 battleAvg10 = (s->ownBattle != 0) ? (s->ownBattleTicks * 10 / s->ownBattle) : 0;
+    u32 turnAvg10 = (s->turns != 0) ? (s->turnTicks * 10 / s->turns) : 0;
+
     MP_LOG("link stats (%s): %u ticks on the cable; rows %u (%u by catch-up); blocks sent %u whole + %u as rows, "
            "received %u whole + %u as rows; our block back after %u.%u ticks on average (%u blocks); "
            "nothing received %u ticks (%u waiting for the bus); a block waited for the game %u ticks\n",
@@ -123,6 +147,13 @@ static void MpCableLogStats(const char *when)
            (unsigned)s->blocksSentFast, (unsigned)s->blocksSentRows, (unsigned)s->blocksRecvFast, (unsigned)s->blocksRecvRows,
            (unsigned)(ownAvg10 / 10), (unsigned)(ownAvg10 % 10), (unsigned)s->ownBlocks,
            (unsigned)s->idleTicks, (unsigned)s->waitTicks, (unsigned)s->holdTicks);
+    if (s->battleSent != 0 || s->battleRecvDirect != 0 || s->battleRecvAsBlock != 0 || s->turns != 0) // PS-121
+        MP_LOG("link stats (%s): battle messages sent direct %u, received direct %u + %u as blocks; our message in the "
+               "battle ring after %u.%u ticks on average (%u messages); the ring was full %u ticks; %u turns, "
+               "%u.%u frames on average from our choice to the turn playing\n",
+               when, (unsigned)s->battleSent, (unsigned)s->battleRecvDirect, (unsigned)s->battleRecvAsBlock,
+               (unsigned)(battleAvg10 / 10), (unsigned)(battleAvg10 % 10), (unsigned)s->ownBattle, (unsigned)s->ringWaitTicks,
+               (unsigned)s->turns, (unsigned)(turnAvg10 / 10), (unsigned)(turnAvg10 % 10));
 }
 
 static void MpCableObserveRow(const u16 (*row)[MP_LINK_CMD_WORDS])
@@ -134,20 +165,61 @@ static void MpCableObserveRow(const u16 (*row)[MP_LINK_CMD_WORDS])
 // The whole blocks queued ahead of the next row, to link.c (see above). Stops at a block that
 // waits. Returns how many were handed over. Runs in MP_LinkMain1, so gLinkStatus is still the
 // previous tick's word here: the same connection and player count (blocks only flow once connected).
-static u8 MpCableDeliverBlocks(struct MpCableState *st)
+// PS-121: one of our own battle messages is back from the bus (direct or as a block).
+static void MpCableOwnBattleBack(struct MpCableState *st, u8 who)
+{
+    if (who != GetMultiplayerId() || st->battleSendCount == 0)
+        return;
+    st->stats.ownBattle++;
+    st->stats.ownBattleTicks += st->tick - st->battleSendTick[st->battleSendHead];
+    st->battleSendHead = (u8)((st->battleSendHead + 1) % MP_BATTLE_OWN_FIFO);
+    st->battleSendCount--;
+}
+
+static u8 MpCableDeliverBlocks(struct MpCableState *st, bool8 lost)
 {
     const u8 *data;
     u8 doneMask = 0;
     u8 delivered = 0;
     u8 who;
     u16 size;
+    bool8 battle;
 
-    while ((data = MpLink_CableHeadBlock(&who, &size)) != NULL)
+    while ((data = MpLink_CableHeadBlock(&who, &size, &battle)) != NULL)
     {
         if (who >= MAX_LINK_PLAYERS || size == 0)
         {
             MpLink_CablePop(NULL); // cannot happen (the member checks the link id): drop it
             continue;
+        }
+        if (battle) // PS-121: a battle message goes straight into the battle receive ring
+        {
+            u8 result = MP_BattleLinkDeliverDirect(who, data, size);
+
+            if (result == MP_BATTLE_DIRECT_WAIT)
+            {
+                if (!lost)
+                {
+                    st->stats.ringWaitTicks++;
+                    break; // the copy task frees room next frame; nothing behind it overtakes it
+                }
+                // The group is gone (the link error comes once the queue is empty): drop it.
+                MP_LOG("link: a battle message from link id %u dropped: the battle ring is full and the link group ended\n", (unsigned)who);
+                MpLink_CablePop(NULL);
+                continue;
+            }
+            if (result == MP_BATTLE_DIRECT_TAKEN)
+            {
+                st->stats.battleRecvDirect++;
+                MpCableOwnBattleBack(st, who);
+                MpLink_CablePop(NULL);
+                sTraceRecvKind = TRACE_RECV_BATTLE;
+                sTraceRecv0 = who;
+                sTraceRecv1 = size;
+                delivered++;
+                continue;
+            }
+            // MP_BATTLE_DIRECT_BLOCK: the battle does not receive now; as a whole block below.
         }
         if (doneMask & (1 << who))
             break; // one block per link id per tick
@@ -158,6 +230,11 @@ static u8 MpCableDeliverBlocks(struct MpCableState *st)
             break; // the game has not taken the previous block yet
         }
         doneMask |= (u8)(1 << who);
+        if (battle)
+        {
+            st->stats.battleRecvAsBlock++; // PS-121
+            MpCableOwnBattleBack(st, who);
+        }
         MP_LinkDeliverWholeBlock(who, data, size); // data stays valid until the pop
         MpLink_CablePop(NULL);
         sTraceRecvKind = TRACE_RECV_BLOCK;
@@ -241,7 +318,7 @@ u32 MP_LinkMain1(u8 *shouldAdvanceLinkState, u16 *sendCmd, u16 (*recvCmds)[CMD_L
             sendCmd[i] = 0;
 
         // PS-052: whole blocks queued ahead of the next row go to the game first (bus order).
-        delivered = MpCableDeliverBlocks(st);
+        delivered = MpCableDeliverBlocks(st, info.lost);
         st->stats.busTicks++;
         head = MpLink_CableHeadType();
 
@@ -281,7 +358,8 @@ u32 MP_LinkMain1(u8 *shouldAdvanceLinkState, u16 *sendCmd, u16 (*recvCmds)[CMD_L
             }
             // fallthrough
         default:
-            // Nothing (or a whole block that waits for the game: MP_LINK_POP_BLOCK).
+            // Nothing (or a whole block that waits for the game: MP_LINK_POP_BLOCK, or a battle
+            // message that waits for room in the battle ring: MP_LINK_POP_BATTLE, PS-121).
             // Clear every player row, not only gLink.playerCount: ProcessRecvCmds reads 4.
             for (i = 0; i < MAX_LINK_PLAYERS; i++)
             {
@@ -289,7 +367,7 @@ u32 MP_LinkMain1(u8 *shouldAdvanceLinkState, u16 *sendCmd, u16 (*recvCmds)[CMD_L
                     recvCmds[i][j] = 0;
             }
             gLink.receivedNothing = TRUE;
-            if (delivered == 0 && head != MP_LINK_POP_BLOCK)
+            if (delivered == 0 && head != MP_LINK_POP_BLOCK && head != MP_LINK_POP_BATTLE)
             {
                 st->stats.idleTicks++;
                 MpLink_CableGetInfo(&info);
@@ -308,6 +386,10 @@ u32 MP_LinkMain1(u8 *shouldAdvanceLinkState, u16 *sendCmd, u16 (*recvCmds)[CMD_L
         memset(&st->stats, 0, sizeof(st->stats));
         st->onBus = TRUE;
         st->sendPending = FALSE;
+        st->battleSendHead = 0; // PS-121
+        st->battleSendCount = 0;
+        st->answerSeen = FALSE;
+        memset(&st->turnStart, 0, sizeof(st->turnStart));
         st->lastLogTick = st->tick;
     }
     else if (gLink.state != LINK_STATE_CONN_ESTABLISHED && st->onBus)
@@ -391,6 +473,76 @@ bool8 MP_LinkOnSendBlock(const void *src, u16 size)
     }
     st->stats.blocksSentRows++;
     return FALSE;
+}
+
+// PS-121: one battle message from battle_controllers.c's send ring, straight to the bus. Not while a
+// link callback runs: SendBlock would not have sent it either (the send task waits for the link task).
+bool8 MP_LinkSendBattleMsg(const void *src, u16 size)
+{
+    struct MpCableState *st = MpCableState();
+
+    if (!sDirectBattle || !sFastBlocks || src == NULL || size == 0 || size > MP_LINK_BATTLE_MAX)
+        return FALSE;
+    if (gLink.state != LINK_STATE_CONN_ESTABLISHED || gLinkCallback != NULL || gWirelessCommType != 0)
+        return FALSE;
+    if (!MpLink_CableSendBattle((const u8 *)src, size))
+        return FALSE;
+    st->stats.battleSent++;
+    sTraceSent = MP_TRACE_SENT_BATTLE_MSG;
+    if (st->battleSendCount < MP_BATTLE_OWN_FIFO)
+    {
+        st->battleSendTick[(st->battleSendHead + st->battleSendCount) % MP_BATTLE_OWN_FIFO] = st->tick;
+        st->battleSendCount++;
+    }
+    return TRUE;
+}
+
+void MP_BattleLinkOnPrepare(u8 bufferId)
+{
+    struct MpCableState *st = MpCableState();
+
+    if (bufferId == B_COMM_TO_ENGINE)
+    {
+        st->lastAnswerTick = st->tick;
+        st->answerSeen = TRUE;
+    }
+}
+
+// PS-121: battle_main.c, a turn starts playing (both players chose). The frames since our last
+// answer to the engine (our choice, or the last one before the turn) are the wait for the link and
+// the partner; with both choosing at once it is the link's share of the turn.
+void MP_BattleLinkOnTurnStart(void)
+{
+    struct MpCableState *st = MpCableState();
+    struct MpLinkCableStats *s = &st->stats;
+    const struct MpLinkCableStats *t = &st->turnStart;
+    u32 frames;
+
+    if (!st->onBus || !st->answerSeen)
+        return;
+    frames = st->tick - st->lastAnswerTick;
+    s->turns++;
+    s->turnTicks += frames;
+    if (sLinkStatsLog)
+        MP_LOG("battle link: turn %u: %u frames from our last answer to the battle engine (the choice) to the turn playing; "
+               "since the last turn: battle messages sent direct %u, received direct %u + %u as blocks, blocks sent %u, "
+               "the battle ring was full %u ticks\n",
+               (unsigned)s->turns, (unsigned)frames, (unsigned)(s->battleSent - t->battleSent),
+               (unsigned)(s->battleRecvDirect - t->battleRecvDirect), (unsigned)(s->battleRecvAsBlock - t->battleRecvAsBlock),
+               (unsigned)(s->blocksSentFast + s->blocksSentRows - t->blocksSentFast - t->blocksSentRows),
+               (unsigned)(s->ringWaitTicks - t->ringWaitTicks));
+    st->turnStart = *s;
+    st->answerSeen = FALSE;
+}
+
+void MP_LinkSetDirectBattle(bool8 enabled)
+{
+    sDirectBattle = enabled ? TRUE : FALSE;
+}
+
+bool8 MP_LinkDirectBattleEnabled(void)
+{
+    return sDirectBattle;
 }
 
 void MP_LinkOnBlockReceived(u8 who, u16 size, bool8 whole)
@@ -481,7 +633,7 @@ void MP_SetLinkStats(bool8 enabled)
     sLinkStatsLog = enabled ? TRUE : FALSE;
     if (sLinkStatsLog)
         MP_LOG("link stats: on (one line per link activity, and every 10 s while linked)%s\n",
-               sFastBlocks ? "" : "; whole blocks are off (--mp-link-rows)");
+               sFastBlocks ? (sDirectBattle ? "" : "; direct battle messages are off (--mp-link-battle-blocks)") : "; whole blocks are off (--mp-link-rows)");
 }
 
 void MpLink_GetCableStats(struct MpLinkCableStats *out)
@@ -666,7 +818,7 @@ static bool8 MpTraceSame(const struct MpTraceEntry *a, const struct MpTraceEntry
 
 static void MpTraceLine(bool8 toFile, const struct MpTraceEntry *e)
 {
-    static const char sRecv[] = { '-', 'R', 'E', 'B' };
+    static const char sRecv[] = { '-', 'R', 'E', 'B', 'D' }; // PS-121: D = a direct battle message
     char line[256];
 
     snprintf(line, sizeof(line),
@@ -707,7 +859,7 @@ static void MpTraceWrite(const char *title, const char *reason, u32 first)
                          (unsigned)MpLog_ExeOffset((const void *)CB2_ReturnToField), (unsigned)MpLog_ExeOffset((const void *)CB1_Overworld));
         MpLog_FilePrintf("[MP] columns: tick, gMain.callback2/1, gLinkCallback, gLinkStatus, gReceivedRemoteLinkPlayers, gSuppressLinkErrorMessage,"
                          " gLinkErrorOccurred, gLink.state, gLink.hardwareError | MP link state, end reason, cable open, open count, queued rows,"
-                         " lost, bus up, agreed, peers done | trade menu callbackId (255 none) | cmd sent, row received (R row: word 0 of link id 0,1; E bus end; B whole block: link id, size; tx FB0C = a whole block sent)\n");
+                         " lost, bus up, agreed, peers done | trade menu callbackId (255 none) | cmd sent, row received (R row: word 0 of link id 0,1; E bus end; B whole block: link id, size; D direct battle message: link id, size; tx FB0C = a whole block sent, FB0D = a battle message sent)\n");
     }
     else
     {
