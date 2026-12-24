@@ -137,12 +137,13 @@ static LONG WINAPI MpCrashHandler(EXCEPTION_POINTERS *info)
     FILE *file = fopen("pokemon-spectrum_crash.txt", "w");
 
     MpCrashWrite(stderr, info, frames, count);
+    Platform_LogPump(); // PS-119: --console shows the report too
     if (file != NULL)
     {
         MpCrashWrite(file, info, frames, count);
         fclose(file);
     }
-    // PS-119: the report above went to stderr, which is the log file unless --console was given.
+    // PS-119: the report above went to stderr, which is the log file (with --console, also on the console).
     {
         char text[1400];
 
@@ -411,6 +412,7 @@ int main(int argc, char **argv)
         double deltaTime;
 
         ProcessEvents();
+        Platform_LogPump(); // PS-119: --console on Windows shows the new log lines
         // MP: pump the network once per outer iteration, before the fixed-step
         // MainLoop() ticks; it also runs while paused (design.md section 5).
         MP_Update();
@@ -558,7 +560,7 @@ static void FormatUsage(char *out, size_t size, const char *programName)
         "  --audio-queue-ms <n> Audio kept ready ahead of the sound card, %d-%d ms (default %d)\n"
         "  --audio-legacy       Test only: v0.1.0 audio pacing without fades, to compare by ear\n"
         "  --debug-loop-hz <hz> Test only: run the main loop at this rate, e.g. 59.94 (simulated vsync)\n"
-        "  --console            Windows: print to a console window instead of the log file (PS-119)\n"
+        "  --console            Windows: also show the output in a console window (PS-119)\n"
         "  -h, --help           Show this help and exit\n"
         "\n"
         "If a port is given more than once (--host <port>, --join ip:port, --port), the last one wins.\n",

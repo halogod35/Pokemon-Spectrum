@@ -37,7 +37,7 @@ its own save file and its own multiplayer role, without going through menus.
 | `--audio-queue-ms <n>` | PS-058: how much audio is kept ready ahead of the sound card, 20–200 ms. Larger survives longer hitches but delays sound effects. | 50 |
 | `--audio-legacy` | **Test only** (PS-058). The v0.1.0 audio pacing (one sound frame per loop, no fades), to compare by ear. | off |
 | `--debug-loop-hz <hz>` | **Test only** (PS-058). Hold the main loop to `<hz>` iterations per second (10–1000, up to 3 decimals, e.g. `59.94`), like vsync on a monitor with that refresh rate. Used by the CI audio check. | off |
-| `--console` | PS-119, Windows: open a console window and print there instead of to the log file `<save name>.log` (the exe has no console of its own). Accepted and ignored on Linux, where the output always goes to the terminal and the log. | off |
+| `--console` | PS-119, Windows: also open a console window that shows the output; the log file `<save name>.log` is still written (the exe has no console of its own). Accepted and ignored on Linux, where the output always goes to the terminal and the log. | off |
 | `-h`, `--help` | Print help and exit. | |
 
 Rules:
@@ -52,8 +52,8 @@ Rules:
 On Windows (PS-119) the game opens no console window: `--help` shows the help in a message box, and a bad flag
 shows the error in a message box. Both, and everything else the game prints, also go to the log file
 `<save name>.log` next to the save (`pokemon-spectrum.log` by default; the two previous runs are kept as `.log.1`
-and `.log.2`, and a soft reset appends). Add `--console` to get a console window with the output instead of the
-log file. On Linux the output goes to the terminal and to the same log file.
+and `.log.2`, and a soft reset appends). Add `--console` to also get a console window with the same
+output (the log is still written). On Linux the output goes to the terminal and to the same log file.
 
 ## Running a host + client pair
 

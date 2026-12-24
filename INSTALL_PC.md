@@ -174,8 +174,8 @@ Double-click `pokemon-spectrum64.exe` in Explorer, or start it from WSL with `./
 
 The exe is linked as a GUI program (`-mwindows`, PS-119), so no console window opens. Its output goes to
 `pokemon-spectrum.log` next to the save (`<save name>.log` with `--save`; the two previous runs are kept as `.log.1`
-and `.log.2`), and errors you must see appear in a message box. `pokemon-spectrum64.exe --console` opens a console
-window for the output instead, as before PS-119. On Linux the output goes to the terminal and to the same log file.
+and `.log.2`), and errors you must see appear in a message box. `pokemon-spectrum64.exe --console` also opens a console
+window that shows the same output while the log file is still written. On Linux the output goes to the terminal and to the same log file.
 
 ## CI
 

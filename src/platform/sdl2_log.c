@@ -3,8 +3,11 @@
 // Windows: the exe is linked as a GUI program (-mwindows, Makefile), so Windows opens no console
 // window. Platform_LogOpen() reopens stdout and stderr on the log file (unbuffered), so every
 // printf / fprintf(stderr) in the game, the multiplayer code, and the crash reporter lands there.
-// --console opens a console window and points stdout / stderr at it instead (the behaviour before
-// PS-119; clicking into that console still pauses the game, Windows QuickEdit).
+// --console also opens a console window (clicking into it still pauses the game, Windows QuickEdit)
+// and shows the same output there. msvcrt has no custom streams and a tee thread is not wanted, so
+// the log stays the only target of stdout / stderr and Platform_LogPump() copies what was added to
+// the log onto the console: once per main loop iteration, before an error box, from the crash
+// reporter, and at exit. The log is therefore complete even when the console lags by a frame.
 //
 // Linux: stdout and stderr are replaced by glibc cookie streams (fopencookie) that write each
 // piece of output both to the original file descriptor (the terminal, or whatever the caller
@@ -45,6 +48,9 @@ static char sLogPath[LOG_PATH_SIZE];     // full path of the open log, "" if non
 static int sLogHidden;                   // Platform_LogIsHidden()
 #ifndef _WIN32
 static FILE *sLogFile;                   // the log, written by the tee streams below
+#else
+static HANDLE sConsoleOut = INVALID_HANDLE_VALUE; // --console: the console window (CONOUT$)
+static HANDLE sLogReader = INVALID_HANDLE_VALUE;  // --console: reads what was added to the log
 #endif
 
 // "<save without .sav>.log". Returns 0 if it does not fit.
@@ -157,37 +163,51 @@ void Platform_LogOpen(int argc, char **argv)
         path[0] = '\0';
 
 #ifdef _WIN32
+    sLogHidden = !console;
     if (console)
     {
         AllocConsole();
+        sConsoleOut = CreateFileA("CONOUT$", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                                  OPEN_EXISTING, 0, NULL);
+    }
+    if (path[0] != '\0')
+    {
+        if (!softReset)
+        {
+            FILE *truncate;
+
+            RotateLogs(path);
+            truncate = fopen(path, "w"); // a new, empty log (a soft reset keeps the running one)
+            if (truncate != NULL)
+                fclose(truncate);
+        }
+        // Two streams on one file: BOTH in append mode, so every write of either goes to the
+        // current end. (A "w" stream keeps its own offset and would overwrite stderr's lines.)
+        logFile = freopen(path, "a", stdout);
+        if (logFile != NULL && freopen(path, "a", stderr) != NULL)
+        {
+            setvbuf(stdout, NULL, _IONBF, 0);
+            setvbuf(stderr, NULL, _IONBF, 0);
+            StoreFullPath(path);
+        }
+    }
+    if (console && sLogPath[0] != '\0' && sConsoleOut != INVALID_HANDLE_VALUE)
+    {
+        // Reads from the current end, so after a soft reset the new console shows this run only.
+        sLogReader = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                 NULL, OPEN_EXISTING, 0, NULL);
+        if (sLogReader != INVALID_HANDLE_VALUE)
+        {
+            SetFilePointer(sLogReader, 0, NULL, FILE_END);
+            atexit(Platform_LogPump);
+        }
+    }
+    if (console && sLogReader == INVALID_HANDLE_VALUE)
+    {
+        // No log file (unwritable folder) or no way to read it back: the console alone, as before PS-119.
         freopen("CON", "w", stdout);
         freopen("CON", "w", stderr);
-        sLogHidden = 0;
-    }
-    else
-    {
-        sLogHidden = 1;
-        if (path[0] != '\0')
-        {
-            if (!softReset)
-            {
-                FILE *truncate;
-
-                RotateLogs(path);
-                truncate = fopen(path, "w"); // a new, empty log (a soft reset keeps the running one)
-                if (truncate != NULL)
-                    fclose(truncate);
-            }
-            // Two streams on one file: BOTH in append mode, so every write of either goes to the
-            // current end. (A "w" stream keeps its own offset and would overwrite stderr's lines.)
-            logFile = freopen(path, "a", stdout);
-            if (logFile != NULL && freopen(path, "a", stderr) != NULL)
-            {
-                setvbuf(stdout, NULL, _IONBF, 0);
-                setvbuf(stderr, NULL, _IONBF, 0);
-                StoreFullPath(path);
-            }
-        }
+        sLogPath[0] = '\0';
     }
 #else
     (void)console; // the terminal stays; --console changes nothing on Linux
@@ -246,6 +266,24 @@ void Platform_LogOpen(int argc, char **argv)
     }
 }
 
+void Platform_LogPump(void)
+{
+#ifdef _WIN32
+    char buf[4096];
+    DWORD got, written;
+    int rounds;
+
+    if (sLogReader == INVALID_HANDLE_VALUE || sConsoleOut == INVALID_HANDLE_VALUE)
+        return;
+    for (rounds = 0; rounds < 256; rounds++) // at most 1 MB per call; the rest follows next time
+    {
+        if (!ReadFile(sLogReader, buf, sizeof(buf), &got, NULL) || got == 0)
+            break;
+        WriteFile(sConsoleOut, buf, got, &written, NULL);
+    }
+#endif
+}
+
 const char *Platform_LogPath(void)
 {
     return sLogPath;
@@ -267,6 +305,7 @@ void Platform_ShowError(const char *format, ...)
     va_end(args);
 
     fprintf(stderr, "%s\n", message);
+    Platform_LogPump();
     if (!sLogHidden)
         return;
     if (sLogPath[0] != '\0')

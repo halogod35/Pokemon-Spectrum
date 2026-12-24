@@ -138,7 +138,7 @@ Saves from versions before 0.5.0 can't be loaded: the game shows a message and c
 
 ### Log file
 
-The game opens no console window on Windows. Everything it prints goes to `pokemon-spectrum.log` next to the save file (with `--save foo.sav`, to `foo.log`). The two runs before it are kept as `pokemon-spectrum.log.1` and `pokemon-spectrum.log.2`. Please attach the log (plus `pokemon-spectrum_crash.txt` after a crash, and `mp_log.txt` after a multiplayer problem) to bug reports. Errors you need to see, such as an unusable save, a bad command-line option, or a crash, appear in a message box that names the log file. To get the old console window back for debugging, start the game with `--console`. On Linux the game still prints to the terminal and writes the same log file.
+The game opens no console window on Windows. Everything it prints goes to `pokemon-spectrum.log` next to the save file (with `--save foo.sav`, to `foo.log`). The two runs before it are kept as `pokemon-spectrum.log.1` and `pokemon-spectrum.log.2`. Please attach the log (plus `pokemon-spectrum_crash.txt` after a crash, and `mp_log.txt` after a multiplayer problem) to bug reports. Errors you need to see, such as an unusable save, a bad command-line option, or a crash, appear in a message box that names the log file. To also see the output in a console window while playing (for debugging), start the game with `--console`; the log file is still written. On Linux the game still prints to the terminal and writes the same log file.
 
 ## Ideas under consideration
 

@@ -9,8 +9,8 @@
 // reset (PS-060) appends to the running log instead. The log is unbuffered, so it survives a crash.
 //
 // Windows: the exe is a GUI program (no console window). stdout and stderr are the log file.
-//          --console opens a console window instead (the old behaviour, for debugging) and the
-//          output goes there, not to the log.
+//          --console also opens a console window (for debugging) that shows the same output:
+//          Platform_LogPump() copies new log text onto it (no thread).
 // Linux:   stdout and stderr still print to the terminal, and every line also goes to the log.
 
 // The environment variable a soft reset sets for the restarted process (PS-060, sdl2.c).
@@ -19,6 +19,11 @@
 // First thing in main(), before anything prints. Reads only --save <path> and --console from the
 // command line (ParsePlatformArgs checks them properly afterwards).
 void Platform_LogOpen(int argc, char **argv);
+
+// --console on Windows: copies the text added to the log since the last call onto the console
+// window. Called once per main loop iteration, by Platform_ShowError(), by the crash reporter, and
+// at exit. Does nothing on Linux and without --console.
+void Platform_LogPump(void);
 
 // The log file's full path ("" if it could not be opened).
 const char *Platform_LogPath(void);
