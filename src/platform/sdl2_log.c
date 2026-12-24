@@ -170,9 +170,17 @@ void Platform_LogOpen(int argc, char **argv)
         if (path[0] != '\0')
         {
             if (!softReset)
+            {
+                FILE *truncate;
+
                 RotateLogs(path);
-            // Two streams on one file: append mode makes every write go to the current end.
-            logFile = freopen(path, softReset ? "a" : "w", stdout);
+                truncate = fopen(path, "w"); // a new, empty log (a soft reset keeps the running one)
+                if (truncate != NULL)
+                    fclose(truncate);
+            }
+            // Two streams on one file: BOTH in append mode, so every write of either goes to the
+            // current end. (A "w" stream keeps its own offset and would overwrite stderr's lines.)
+            logFile = freopen(path, "a", stdout);
             if (logFile != NULL && freopen(path, "a", stderr) != NULL)
             {
                 setvbuf(stdout, NULL, _IONBF, 0);
