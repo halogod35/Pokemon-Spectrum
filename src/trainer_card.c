@@ -2242,12 +2242,22 @@ static u8 VersionToCardType(u8 version)
 }
 
 // PS-116: the facility class whose front picture shows the card's owner: an Emerald card shows the look of the region its owner
-// started in (Red / Leaf for Kanto; a partner's start region comes with the card, PS-110), other versions their own players
+// started in (Red / Leaf for Kanto; a partner's start region comes with the card: the PS-042 message (PS-110) or the cable
+// card's filler (PS-111)), other versions their own players. PS-117: public and pure (the card type follows the card's version,
+// as GetSetCardType does), so the self-test can check the look of a card that came over the cable.
+u16 TrainerCard_GetOwnerFacilityClass(const struct TrainerCard *trainerCard)
+{
+    u8 cardType = VersionToCardType(trainerCard->version);
+    u8 gender = (trainerCard->gender < GENDER_COUNT) ? trainerCard->gender : MALE;
+
+    if (cardType == CARD_TYPE_EMERALD && trainerCard->hasRegionData && trainerCard->startRegion < REGIONS_COUNT)
+        return GetPlayerLookFacilityClass(GetRegionPlayerLook(trainerCard->startRegion), gender);
+    return sTrainerPicFacilityClass[cardType][gender];
+}
+
 static u16 GetTrainerCardFacilityClass(void)
 {
-    if (sData->cardType == CARD_TYPE_EMERALD && sData->trainerCard.hasRegionData && sData->trainerCard.startRegion < REGIONS_COUNT)
-        return GetPlayerLookFacilityClass(GetRegionPlayerLook(sData->trainerCard.startRegion), sData->trainerCard.gender);
-    return sTrainerPicFacilityClass[sData->cardType][sData->trainerCard.gender];
+    return TrainerCard_GetOwnerFacilityClass(&sData->trainerCard);
 }
 
 static void CreateTrainerCardTrainerPic(void)
