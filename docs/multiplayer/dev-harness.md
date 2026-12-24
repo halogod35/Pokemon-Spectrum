@@ -24,6 +24,7 @@ its own save file and its own multiplayer role, without going through menus.
 | `--mp-link-test` | **Test only** (PS-046). With `--host` / `--join`: once slots 0 and 1 are in the session and in the overworld, both form a link group, `OpenLink()`, run the player-data exchange and 3 × 200-byte `SendBlock` rounds, close, and repeat every second. Each step is logged as `[MP] link test: ...`. Kill one instance and the other logs `link-error path reached` and shows the game's link error screen (recovery is PS-048; close the window). | off |
 | `--mp-link-stats` | PS-052: log link cable measurements (rows, blocks, waits) for each link activity. See "Fast cable measurements" below. | off |
 | `--mp-link-rows` | **Test only** (PS-052). Send link blocks row by row like the GBA cable (no `LINK_BLOCK`), to compare. | off |
+| `--mp-link-battle-blocks` | **Test only** (PS-121). Send battle messages as whole link blocks (`LINK_BLOCK`, as before PS-121) instead of `LINK_BATTLE`, to compare. | off |
 | `--mp-net-loss <pct>` | **Test only** (PS-054). Drop `pct` % (0–100) of this game's UDP datagrams at random, both directions. See "Faking a bad connection" below. | 0 |
 | `--mp-fake-protocol <n>` | **Test only.** Advertise protocol version `n` (0–65535) in HELLO, so a normal host answers `REJECT(VERSION)`. | off |
 | `--mp-fake-build <id>` | **Test only.** Hash `<id>` (1–15 printable ASCII) instead of the real build id, so a normal host answers `REJECT(BUILD)`. | off |
@@ -222,6 +223,23 @@ To compare a battle: play the same battle once with `--mp-link-stats` on both, o
 `--mp-link-stats --mp-link-rows` on both, and compare the `link stats` lines (and the feel).
 The flight recorder shows a tick that delivered a whole block as `rxB=<link id>,<size>`, and a tick
 that sent one as `tx=FB0C`.
+
+## Direct battle messages (PS-121)
+
+Since PS-121 the messages between the battle engine and the controllers in a link battle cross the
+cable as `LINK_BATTLE` (protocol.md 6.12 "Battle messages"): every waiting message at once, each
+straight into the receiver's battle ring, instead of one `SendBlock` at a time.
+
+| Flag | Effect | Default |
+|---|---|---|
+| `--mp-link-stats` | Also logs, for each battle turn, `[MP] battle link: turn N: F frames from our last answer to the battle engine (the choice) to the turn playing; ...` with the battle messages sent and received since the last turn, and a second `link stats` line per link activity with the battle message totals, how long our own message took to come back into our battle ring, how long the ring was full, and the average turn time. | off |
+| `--mp-link-battle-blocks` | **Test only.** Send battle messages as whole blocks (the PS-052 behaviour), to compare. Receiving works either way, so only one side needs it, but use it on both for a fair comparison. | off |
+
+To compare a battle turn: both players pick their move at the same moment (count down out loud),
+once with `--mp-link-stats` on both and once with `--mp-link-stats --mp-link-battle-blocks` on both,
+and compare the `battle link: turn` lines. The F number is the wait from the second choice to the
+turn playing when both choose together. The flight recorder shows a tick that put a battle message
+into the battle ring as `rxD=<link id>,<size>`, and a tick that sent battle messages as `tx=FB0D`.
 
 ## Faking a bad connection (PS-054)
 

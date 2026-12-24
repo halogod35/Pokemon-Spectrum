@@ -476,7 +476,7 @@ bool8 MP_LinkOnSendBlock(const void *src, u16 size)
 }
 
 // PS-121: one battle message from battle_controllers.c's send ring, straight to the bus. Not while a
-// link callback runs: SendBlock would not have sent it either (the send task waits for the link task).
+// link callback runs (a close or standby handshake): then the send task uses SendBlock, as before PS-121.
 bool8 MP_LinkSendBattleMsg(const void *src, u16 size)
 {
     struct MpCableState *st = MpCableState();
