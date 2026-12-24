@@ -11,8 +11,9 @@ struct WindowTemplate;
 // "Connecting..." until the session starts (then the save continues) or fails.
 void CB2_MpInitIpEntryScreen(void);
 
-// Host Game (PS-022, src/mp/mp_menu_host.c): calls MP_Host and shows either the port and
-// LAN addresses (A continues the save, B stops hosting) or why hosting failed.
+// Host Game (PS-022, src/mp/mp_menu_host.c): the hosting options first (PS-120: port and
+// adapter, remembered in pokemon-spectrum.ini), then MP_HostOn and either the port and the
+// addresses friends can join at (A continues the save, B stops hosting) or why hosting failed.
 // Called from the main menu's Host/Join sub-menu with the screen faded to black and the
 // main menu's task and windows already freed.
 void CB2_MpStartHosting(void);

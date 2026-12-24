@@ -16,7 +16,7 @@ its own save file and its own multiplayer role, without going through menus.
 | `--save <path>` | Save file to read and write. Created if it doesn't exist. | `pokemon-spectrum.sav` (working directory) |
 | `--host [port]` | Host a game. The port is optional and is only taken if the next argument starts with a digit. | port 27500 |
 | `--join <ip[:port]>` | Join the game at `ip`. **IPv4 dotted quad only** (`a.b.c.d`). A hostname is refused when connecting (`BAD_ADDRESS`), because a DNS lookup would block the game loop (AD-4). | port 27500 |
-| `--port <n>` | Port for `--host` / `--join` (1–65535). | 27500 |
+| `--port <n>` | Port for `--host` / `--join` (1–65535). The Host Game screen does not use it (PS-120: it has its own port and adapter options, saved in `pokemon-spectrum.ini`). | 27500 |
 | `--name <text>` | Debug override for the name other players see (never saved). 1–7 characters, `A-Z a-z 0-9` only. Anything else exits with code 2 before the window opens. | the save's name |
 | `--mp-debug` | Verbose multiplayer/network logging. | off |
 | `--mp-net-stats` | Network traffic log (PS-053): a summary every 10 s and a per-message-type table when the session ends. See "Network statistics" below. **F3** toggles the in-game overlay with or without this flag. | off |

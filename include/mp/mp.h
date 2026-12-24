@@ -319,6 +319,28 @@ void MP_OnNewGame(void);
 // On success: state IN_SESSION, queues MP_EVENT_SESSION_STARTED, returns TRUE.
 // On failure: state ERROR (MP_REASON_BIND_FAILED / TRANSPORT_FAILED), returns FALSE.
 bool8 MP_Host(u16 port);
+// PS-120: MP_Host on one adapter: `bindIp` is one of this PC's IPv4 addresses (strict dotted
+// quad), or NULL / "" / "0.0.0.0" for all adapters (= MP_Host). An invalid address gives
+// ERROR(MP_REASON_BAD_ADDRESS); an address that is not this PC's gives ERROR(MP_REASON_BIND_FAILED).
+bool8 MP_HostOn(u16 port, const char *bindIp);
+
+// PS-120 hosting options (Host Game screen, pokemon-spectrum.ini [multiplayer]). Pure helpers
+// (src/mp/mp_host_options.c); every value read from the config file goes through them.
+#define MP_HOST_PORT_MIN            1024    // below this needs admin / root rights on most systems
+#define MP_HOST_PORT_MAX            65535
+#define MP_HOST_ADDRESS_SIZE        16      // "255.255.255.255" + NUL
+// "27500" (surrounding spaces allowed, digits only, MP_HOST_PORT_MIN..MAX) -> *out. FALSE otherwise
+// (*out untouched).
+bool8 MP_ParseHostPort(const char *text, u16 *out);
+// "All" (any case), "" or "0.0.0.0" -> out = "" (all adapters); a strict dotted quad -> a copy.
+// Surrounding spaces allowed. FALSE for anything else (out = ""). `out` holds outSize bytes,
+// always NUL-terminated.
+bool8 MP_ParseHostAddress(const char *text, char *out, u32 outSize);
+// `port` moved by `delta`, clamped to MP_HOST_PORT_MIN..MAX.
+u16 MP_StepHostPort(u16 port, s32 delta);
+// Typing a port: appends ASCII digit `c` to *value (*digits typed so far; 0 = start afresh).
+// FALSE (nothing changes) for a non-digit, a 6th digit or a value above MP_HOST_PORT_MAX.
+bool8 MP_TypeHostPortDigit(u32 *value, u8 *digits, char c);
 // Starts connecting to `ip` (ASCII IPv4 dotted quad, NUL-terminated, e.g. "192.168.1.20";
 // hostnames are not accepted because DNS would block) on `port` (0 = MP_DEFAULT_PORT).
 // On success: state CONNECTING, returns TRUE; the result arrives later as
@@ -371,6 +393,10 @@ const char *MP_GetReasonName(u8 reason);
 
 // TRUE while this client is retrying the host after a dropout (state is still IN_SESSION).
 bool8 MP_IsReconnecting(void);
+// PS-120: TRUE if `slot` is a remote player we cannot hear from right now: its connection is lost
+// (connectionLost, the host holds the slot) or we are reconnecting ourselves. Its avatar is drawn
+// faded (mp_avatars.c). FALSE for an empty slot, for us, and outside a session.
+bool8 MP_IsRemotePlayerAway(u8 slot);
 
 // Dev / test: simulated network conditions for this game instance (both directions), applied to
 // every UDP datagram the transport sends or receives. --mp-net-loss <percent> drops that share

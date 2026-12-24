@@ -380,3 +380,20 @@ u16 MpAvatar_DeniedMapAt(u32 index)
 {
     return (index < MpAvatar_DeniedMapCount()) ? sDeniedMaps[index] : 0xFFFF;
 }
+
+// PS-120: how a remote player's avatar is drawn. The field sets BLDCNT 2nd targets BG1-BG3 + OBJ
+// and BLDALPHA 13/7 (InitOverworldGraphicsRegisters); a semi-transparent OBJ is blended with what
+// is below it whenever that is a 2nd target, whatever BLDCNT's effect bits say. Some weather
+// changes the registers (BLDCNT 0, or an opaque EVA 16 / EVB 0): then the avatar blinks instead.
+u8 MpAvatar_FadeMode(bool8 away, u16 bldcnt, u16 bldalpha, u32 frame)
+{
+    const u16 bgTargets = BLDCNT_TGT2_BG1 | BLDCNT_TGT2_BG2 | BLDCNT_TGT2_BG3;
+    u16 eva = bldalpha & 0x1F;
+    u16 evb = (bldalpha >> 8) & 0x1F;
+
+    if (!away)
+        return MP_AVATAR_FADE_NONE;
+    if ((bldcnt & bgTargets) == bgTargets && eva < 16 && evb != 0)
+        return MP_AVATAR_FADE_BLEND;
+    return ((frame % MP_AVATAR_BLINK_PERIOD) < MP_AVATAR_BLINK_SHOWN_FRAMES) ? MP_AVATAR_FADE_BLINK_SHOWN : MP_AVATAR_FADE_BLINK_HIDDEN;
+}

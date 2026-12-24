@@ -103,4 +103,19 @@ u8 MpAvatar_DoorTransition(u8 dir, bool8 fromIsDoor, bool8 destIsDoor);
 u32 MpAvatar_DeniedMapCount(void);      // selftest
 u16 MpAvatar_DeniedMapAt(u32 index);    // selftest: MAP_* id, 0xFFFF past the end
 
+// PS-120. How the avatar of a player who is away (MP_IsRemotePlayerAway) is drawn: NONE when not
+// away; BLEND (a semi-transparent sprite) when the field's blend registers `bldcnt` / `bldalpha`
+// blend sprites with BG1-BG3; otherwise a blink by game `frame`: SHOWN for
+// MP_AVATAR_BLINK_SHOWN_FRAMES of every MP_AVATAR_BLINK_PERIOD, then HIDDEN.
+enum
+{
+    MP_AVATAR_FADE_NONE,
+    MP_AVATAR_FADE_BLEND,
+    MP_AVATAR_FADE_BLINK_SHOWN,
+    MP_AVATAR_FADE_BLINK_HIDDEN,
+};
+#define MP_AVATAR_BLINK_PERIOD          32
+#define MP_AVATAR_BLINK_SHOWN_FRAMES    20
+u8 MpAvatar_FadeMode(bool8 away, u16 bldcnt, u16 bldalpha, u32 frame);
+
 #endif // GUARD_MP_MP_AVATAR_H

@@ -4,7 +4,8 @@
 // Linux: getifaddrs() lists every interface address.
 // Windows: the "UDP connect" trick: connect() on a UDP socket only picks a route (no packet
 // is sent), then getsockname() gives the address of the interface that would be used.
-// That is the primary LAN address, which is what the host needs to tell friends.
+// That is the primary LAN address, which is what the host needs to tell friends. It comes
+// first; PS-120 adds every other adapter that is up after it (WSAIoctl SIO_GET_INTERFACE_LIST).
 // Both need only libc / ws2_32 (already linked for ENet), so no new dependency.
 
 #ifdef PORTABLE
@@ -104,6 +105,7 @@ u32 Platform_GetLanAddresses(char *out, u32 outSize, u32 max)
         struct sockaddr_in remote;
         struct sockaddr_in local;
         int localLen = sizeof(local);
+        u32 primary = 0;
 
         if (max == 0 || WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
             return 0;
@@ -122,10 +124,47 @@ u32 Platform_GetLanAddresses(char *out, u32 outSize, u32 max)
                 u32 addr = ntohl(local.sin_addr.s_addr);
 
                 if (IsUsefulAddress(addr) && AppendAddress(out, outSize, &used, count, addr))
+                {
+                    primary = addr;
                     count++;
+                }
             }
             closesocket(sock);
         }
+#ifdef SIO_GET_INTERFACE_LIST
+        // PS-120: then every other adapter that is up (ws2_32 only, no iphlpapi).
+        sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (sock != INVALID_SOCKET)
+        {
+            INTERFACE_INFO info[16];
+            DWORD bytes = 0;
+
+            if (WSAIoctl(sock, SIO_GET_INTERFACE_LIST, NULL, 0, info, sizeof(info), &bytes, NULL, NULL) == 0)
+            {
+                u32 n = bytes / sizeof(INTERFACE_INFO);
+                u32 i;
+
+                if (n > ARRAY_COUNT(info))
+                    n = ARRAY_COUNT(info);
+                for (i = 0; i < n && count < max; i++)
+                {
+                    u32 addr;
+
+                    if (!(info[i].iiFlags & IFF_UP) || (info[i].iiFlags & IFF_LOOPBACK))
+                        continue;
+                    if (info[i].iiAddress.Address.sa_family != AF_INET)
+                        continue;
+                    addr = ntohl(info[i].iiAddress.AddressIn.sin_addr.s_addr);
+                    if (addr == primary || !IsUsefulAddress(addr))
+                        continue;
+                    if (!AppendAddress(out, outSize, &used, count, addr))
+                        break;
+                    count++;
+                }
+            }
+            closesocket(sock);
+        }
+#endif
         WSACleanup();
     }
 #else

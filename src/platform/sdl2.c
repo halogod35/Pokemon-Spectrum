@@ -472,6 +472,7 @@ int main(int argc, char **argv)
         SDL_RenderClear(sdlRenderer);
         SDL_RenderCopy(sdlRenderer, sdlTexture, NULL, NULL);
         Platform_DrawNetOverlay(sdlRenderer); // MP: PS-053 F3 overlay, on top of the game picture
+        Platform_DrawReconnectMarker(sdlRenderer); // MP: PS-120 "RECONNECTING..." on every screen
         SDL_RenderPresent(sdlRenderer);
         ThrottleLoop(); // PS-058: --debug-loop-hz
     }
