@@ -14,12 +14,15 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef PLATFORM_SDL2
+#include <SDL2/SDL.h> // before global.h, whose macros clash with the C library headers
+#endif
+
 #include "global.h"
 #include "platform.h"
 #include "mp/mp.h"
 
 #ifdef PLATFORM_SDL2
-#include <SDL2/SDL.h>
 #include "platform/host_config.h"
 
 #define HOST_CONFIG_NAME        "pokemon-spectrum.ini"
