@@ -532,7 +532,14 @@ static void MpSetError(u8 reason)
 
 bool8 MP_Host(u16 port)
 {
+    return MP_HostOn(port, NULL);
+}
+
+// PS-120: MP_Host on one adapter's address (NULL / "" / "0.0.0.0" = all adapters).
+bool8 MP_HostOn(u16 port, const char *bindIp)
+{
     struct MpSession *s;
+    bool8 any = (bindIp == NULL || bindIp[0] == '\0' || strcmp(bindIp, "0.0.0.0") == 0);
 
     MpBeginSession();
     s = gMpSession;
@@ -541,16 +548,23 @@ bool8 MP_Host(u16 port)
     s->port = port;
     s->isHost = TRUE;
 
+    if (!any && !MpTransport_IsValidIPv4(bindIp))
+    {
+        MpSetError(MP_REASON_BAD_ADDRESS);
+        return FALSE;
+    }
     if (!MpTransport_Init())
     {
         MpSetError(MP_REASON_TRANSPORT_FAILED);
         return FALSE;
     }
-    if (!MpTransport_Listen(port, MP_HOST_PEER_COUNT))
+    if (!MpTransport_ListenOn(any ? NULL : bindIp, port, MP_HOST_PEER_COUNT))
     {
         MpSetError(MP_REASON_BIND_FAILED);
         return FALSE;
     }
+    if (!any)
+        MP_SLOG("hosting on adapter %s only\n", bindIp);
 
     s->nextEpoch = 1;
     s->state = MP_STATE_IN_SESSION;

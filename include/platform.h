@@ -119,8 +119,20 @@ bool8 Platform_WriteMpConfig(const char *line);
 // link-local. Writes up to `max` dotted quads separated by single spaces into `out` (ASCII,
 // NUL-terminated) and returns how many. Never blocks (no DNS, no packets sent).
 // Implemented in src/platform/net_info.c.
-#define PLATFORM_LAN_ADDRESSES_MAX 4
+// PS-120: 8 (was 4): Windows now lists every adapter, and VPN / virtual adapters add up.
+#define PLATFORM_LAN_ADDRESSES_MAX 8
 u32 Platform_GetLanAddresses(char *out, u32 outSize, u32 max);
+
+// MP: PS-120 Host Game options, remembered in the [multiplayer] section of pokemon-spectrum.ini
+// (the PC config next to the executable, never the save). Implemented in
+// src/platform/sdl2_host_config.c (defaults only on non-SDL platforms).
+//   port:    MP_HOST_PORT_MIN..MP_HOST_PORT_MAX (default MP_DEFAULT_PORT)
+//   address: "" = all adapters (default), else one IPv4 dotted quad (NUL-terminated, < 16 chars)
+void Platform_GetHostOptions(u16 *port, char *address, u32 addressSize);
+// Remembers the options (validated again) and rewrites the [multiplayer] section of the file,
+// keeping every other line. FALSE if the file could not be written (the options are still kept
+// for this run).
+bool8 Platform_SaveHostOptions(u16 port, const char *address);
 #endif // PORTABLE
 
 #endif

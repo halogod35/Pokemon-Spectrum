@@ -174,7 +174,7 @@ The header is the reference; this is the orientation.
 | Group | Functions | Notes |
 |---|---|---|
 | Lifecycle | `MP_Init`, `MP_Update`, `MP_Shutdown`, `MP_SetDebugLogging` | `sdl2.c` only. `MP_Init` opens no socket. |
-| Session | `MP_Host(port)`, `MP_Join(ip, port)`, `MP_Leave`, `MP_RefreshLocalSummary` | `port` 0 = 27500. `MP_Join` takes ASCII IPv4 only. |
+| Session | `MP_Host(port)`, `MP_HostOn(port, bindIp)`, `MP_Join(ip, port)`, `MP_Leave`, `MP_RefreshLocalSummary` | `port` 0 = 27500. `MP_Join` takes ASCII IPv4 only. `MP_HostOn` (PS-120) binds one local IPv4 address (NULL / "" / "0.0.0.0" = all adapters). |
 | Queries | `MP_GetState`, `MP_GetErrorReason`, `MP_IsActive`, `MP_IsHost`, `MP_GetLocalSlot`, `MP_GetPlayerCount`, `MP_GetPlayer(slot)`, `MP_GetPort`, `MP_GetReasonName` | Cheap, any time. `MP_GetPlayer` returns NULL for an empty slot. |
 | Events | `MP_PollEvent(&ev)` | SESSION_STARTED, CONNECT_FAILED, PLAYER_JOINED, PLAYER_LEFT, PLAYER_UPDATED, DISCONNECTED |
 | Presence | `MP_SetLocalPresence`, `MP_PopRemotePresence`, `MP_ClearPresenceOverflow` | Capture calls Set every tick; avatars pop per slot. |
@@ -509,6 +509,11 @@ Contract: protocol.md 7.6 (rules), 6.17 `RESUME`, 6.18 `PLAYER_STATUS`, 7.3 (tim
   `_PLAYER_RECONNECTED` → toasts "Reconnecting...", "Reconnected!", "NAME lost signal...",
   "NAME reconnected." (mp_ui.c). The PLAYERS list tags a held slot "LOST". The F3 overlay shows
   "NET RECONNECTING".
+- **The RECONNECTING marker (PS-120).** While `MP_IsReconnecting()`, the platform layer draws
+  "RECONNECTING..." in the top-right corner of every frame (sdl2_net_overlay.c, outside the GBA
+  frame buffer), so it shows on every screen: field, menus, and battle. The top-left corner stays
+  with the F3 overlay, the map name pop-up, and the toast. Remote avatars are not faded (user
+  ruling 2026-12-24): a held slot's avatar stands idle as before. Nothing new crosses the wire.
 - **Timers.** All in `gMpNetTiming` (mp_session_internal.h); `MpNetTiming_Set(divisor)` scales them
   for the selftest (`MpNetTiming_Set(10)`: a "40 s" dropout takes 4 s).
 - **Token.** 8 random bytes per WELCOME (`MpSession_NewToken`: splitmix64 seeded from the clocks,

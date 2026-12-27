@@ -5,6 +5,12 @@
 // Drawn with SDL rectangles on top of the game texture, in the renderer's logical
 // 240x160 coordinates, with a built-in 3x5 pixel font (no SDL_ttf: no new dependency).
 // The GBA frame buffer is never touched. Main thread only.
+//
+// PS-120: the "RECONNECTING..." marker (Platform_DrawReconnectMarker) uses the same font. It is
+// not part of the F3 overlay: it is always drawn, in the top-right corner, while this client is
+// reconnecting to the host (MP_IsReconnecting), so it stays on every screen (field, menus,
+// battle) without touching any of them. The top-left corner is left to the F3 overlay, the
+// map name pop-up and the join / leave toast (BUG-018), which all live there.
 
 #ifdef PLATFORM_SDL2
 #include <stdio.h>
@@ -178,6 +184,45 @@ void Platform_DrawNetOverlay(struct SDL_Renderer *renderer)
     if (count != 0)
         SDL_RenderFillRects(renderer, sRects, (int)count);
 
+    SDL_SetRenderDrawBlendMode(renderer, blend);
+    SDL_SetRenderDrawColor(renderer, r, g, b, a);
+}
+
+// PS-120
+#define MARKER_TEXT         "RECONNECTING"
+#define MARKER_MAX_DOTS     3
+#define MARKER_DOT_MS       400     // one more dot every 0.4 s, then start again
+#define MARKER_MARGIN       2
+#define MARKER_PAD          2
+
+void Platform_DrawReconnectMarker(struct SDL_Renderer *renderer)
+{
+    char text[OVERLAY_LINE_CHARS + 1];
+    u32 count, dots, maxLen;
+    Uint8 r, g, b, a;
+    SDL_BlendMode blend;
+    SDL_Rect box;
+
+    if (renderer == NULL || !MP_IsReconnecting())
+        return;
+    dots = (SDL_GetTicks() / MARKER_DOT_MS) % (MARKER_MAX_DOTS + 1);
+    snprintf(text, sizeof(text), "%s%.*s", MARKER_TEXT, (int)dots, "...");
+    maxLen = (u32)strlen(MARKER_TEXT) + MARKER_MAX_DOTS; // the box never changes size
+
+    box.w = (s32)(maxLen * GLYPH_ADVANCE) - 1 + 2 * MARKER_PAD;
+    box.h = GLYPH_H + 2 * MARKER_PAD;
+    box.x = DISPLAY_WIDTH - MARKER_MARGIN - box.w;
+    box.y = MARKER_MARGIN;
+    count = AddText(0, box.x + MARKER_PAD, box.y + MARKER_PAD, text);
+
+    SDL_GetRenderDrawColor(renderer, &r, &g, &b, &a);
+    SDL_GetRenderDrawBlendMode(renderer, &blend);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 176);
+    SDL_RenderFillRect(renderer, &box);
+    SDL_SetRenderDrawColor(renderer, 255, 224, 64, 255);
+    if (count != 0)
+        SDL_RenderFillRects(renderer, sRects, (int)count);
     SDL_SetRenderDrawBlendMode(renderer, blend);
     SDL_SetRenderDrawColor(renderer, r, g, b, a);
 }

@@ -54,6 +54,15 @@ const u8 gText_MpHostInfoHelp[] = _("{A_BUTTON}START THE GAME\n{B_BUTTON}STOP HO
 const u8 gText_MpHostFailed[] = _("Couldn’t open port {STR_VAR_1}.\nIs another game already hosting\non this PC?");
 const u8 gText_MpHostFailedHelp[] = _("{A_BUTTON}{B_BUTTON}BACK");
 const u8 gText_MpNoLanAddress[] = _("(no network address found)");
+// MP: Host Game options (PS-120)
+const u8 gText_MpHostOptionsTitle[] = _("Host Game options:");
+const u8 gText_MpHostPort[] = _("PORT");
+const u8 gText_MpHostAdapter[] = _("ADAPTER");
+const u8 gText_MpHostAllAdapters[] = _("All adapters");
+const u8 gText_MpHostThisPcOnly[] = _(" (this PC only)");
+const u8 gText_MpHostStart[] = _("HOST THE GAME");
+const u8 gText_MpHostOptionsHelp[] = _("{DPAD_UPDOWN}PICK {DPAD_LEFTRIGHT}CHANGE {A_BUTTON}HOST {B_BUTTON}BACK\nType the port. {L_BUTTON}{R_BUTTON}x100 {SELECT_BUTTON}RESET");
+const u8 gText_MpHostFailedAdapter[] = _("Couldn’t open port {STR_VAR_1} on\n{STR_VAR_2}.\nIs that still this PC’s address?");
 const u8 gText_MenuMpLeave[] = _("LEAVE GAME");
 const u8 gText_MpLeaveConfirm[] = _("Leave the multiplayer game?\nYou will keep playing offline.");
 const u8 gText_MpLeftGame[] = _("You left the multiplayer game.");

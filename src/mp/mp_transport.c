@@ -264,28 +264,43 @@ static void MpApplyHostLimits(ENetHost *host)
 
 bool8 MpTransport_Listen(u16 port, u8 maxPeers)
 {
+    return MpTransport_ListenOn(NULL, port, maxPeers);
+}
+
+// PS-120: `ipv4` NULL, "" or "0.0.0.0" = every adapter (ENET_HOST_ANY), else one local address.
+bool8 MpTransport_ListenOn(const char *ipv4, u16 port, u8 maxPeers)
+{
     ENetAddress address;
     ENetHost *host;
+    bool8 any = (ipv4 == NULL || ipv4[0] == '\0' || strcmp(ipv4, "0.0.0.0") == 0);
 
     if (sCtx->host != NULL || maxPeers == 0 || port == 0)
         return FALSE;
+    if (!any && !MpTransport_IsValidIPv4(ipv4))
+    {
+        MP_LOG("ERROR: '%s' is not an IPv4 address (a.b.c.d)\n", ipv4);
+        return FALSE;
+    }
     if (!MpTransport_Init())
         return FALSE;
 
     memset(&address, 0, sizeof(address));
     address.host = ENET_HOST_ANY;
+    // Never enet_address_set_host: that resolves DNS and blocks (AD-4).
+    if (!any && enet_address_set_host_ip(&address, ipv4) != 0)
+        return FALSE;
     address.port = port;
     host = enet_host_create(&address, maxPeers, MP_CHANNEL_COUNT, 0, 0);
     if (host == NULL)
     {
-        MP_LOG("ERROR: cannot listen on UDP port %u (in use?)\n", (unsigned)port);
+        MP_LOG("ERROR: cannot listen on UDP %s:%u (in use, or not an address of this PC?)\n", any ? "0.0.0.0" : ipv4, (unsigned)port);
         return FALSE;
     }
     MpApplyHostLimits(host);
     sCtx->host = host;
     sCtx->isServer = TRUE;
     MpNetStats_OnOpen(MpContextIndex(sCtx), (u32)enet_time_get());
-    MP_DLOG("transport: listening on 0.0.0.0:%u, %u peers\n", (unsigned)port, (unsigned)maxPeers);
+    MP_DLOG("transport: listening on %s:%u, %u peers\n", any ? "0.0.0.0" : ipv4, (unsigned)port, (unsigned)maxPeers);
     return TRUE;
 }
 

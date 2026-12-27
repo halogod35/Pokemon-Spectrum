@@ -46,6 +46,9 @@ void MpTransport_Shutdown(void);
 // Creates a listen server on 0.0.0.0:`port` for `maxPeers` peers. FALSE if an ENet host
 // already exists in this instance, or the port cannot be bound.
 bool8 MpTransport_Listen(u16 port, u8 maxPeers);
+// PS-120: the same on one local IPv4 address (`ipv4` strict dotted quad; NULL, "" or "0.0.0.0" = all
+// adapters, like MpTransport_Listen). FALSE if the address is invalid or not this PC's.
+bool8 MpTransport_ListenOn(const char *ipv4, u16 port, u8 maxPeers);
 // Creates a client host and starts connecting to `ipv4` (strict dotted quad, never DNS)
 // on `port`. The result arrives later as a CONNECT or DISCONNECT event for peer 0.
 bool8 MpTransport_Connect(const char *ipv4, u16 port);

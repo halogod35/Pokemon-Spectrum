@@ -10,6 +10,9 @@
 // Actions: A B Start Select L R Up Down Left Right FastForward. A missing file is created with
 // the defaults below; a missing action or an unknown name keeps / skips with a console warning.
 // The hotkeys (Ctrl+R, Ctrl+P, F3, Alt+Enter) are fixed.
+//
+// PS-120: a [multiplayer] section holds the Host Game options (HostPort, HostAddress); it is
+// read and rewritten by sdl2_host_config.c, the rest of the file is left as the player wrote it.
 
 #ifdef PLATFORM_SDL2
 #include <stdio.h>
@@ -20,6 +23,7 @@
 
 #include "global.h"
 #include "platform/input.h"
+#include "platform/host_config.h" // MP: PS-120 [multiplayer] section
 
 #define INPUT_CONFIG_NAME   "pokemon-spectrum.ini"
 #define MAX_BINDINGS        4
@@ -215,6 +219,7 @@ static void WriteDefaultConfig(const char *path)
     fputs("\n[controller]\n", f);
     for (i = 0; i < ACTION_COUNT; i++)
         fprintf(f, "%-11s = %s\n", sActions[i].name, sActions[i].defaultPad);
+    Platform_HostConfigWriteSection(f); // MP: PS-120
     fclose(f);
     printf("[input] created %s with the default controls\n", path);
 }
@@ -224,7 +229,7 @@ static void ReadConfig(FILE *f, const char *path)
     char line[LINE_MAX_LEN];
     char where[32];
     int lineNumber = 0;
-    int section = -1; // 0 keyboard, 1 controller
+    int section = -1; // 0 keyboard, 1 controller, 2 multiplayer (PS-120)
 
     while (fgets(line, sizeof(line), f) != NULL)
     {
@@ -243,6 +248,8 @@ static void ReadConfig(FILE *f, const char *path)
                 section = 0;
             else if (SDL_strncasecmp(line, "[controller]", 12) == 0)
                 section = 1;
+            else if (SDL_strncasecmp(line, "[multiplayer]", 13) == 0) // MP: PS-120
+                section = 2;
             else
             {
                 section = -1;
@@ -259,6 +266,11 @@ static void ReadConfig(FILE *f, const char *path)
         *eq = '\0';
         Trim(line);
         Trim(eq + 1);
+        if (section == 2)
+        {
+            Platform_HostConfigSetValue(line, eq + 1, path, where); // MP: PS-120
+            continue;
+        }
         action = FindAction(line);
         if (action < 0)
         {
