@@ -1,7 +1,7 @@
 # Pokémon Spectrum — Multiplayer Wire Protocol
 
 - **Card:** PS-010 (spec), implemented by PS-011 (transport), PS-012 (session), PS-013 (summary), PS-030 (presence), PS-041 (interaction requests), PS-046 (virtual link cable), PS-042 (trainer card), PS-043 (view party), PS-110 (trainer card regions)
-- **Protocol version:** `MP_PROTOCOL_VERSION = 15` (2 = `INTERACT_*`, PS-041; 3 = `LINK_*`, PS-046; 4 = `TRAINER_CARD_DATA`, PS-042; 5 = `PARTY_DATA`, PS-043; 6 = `TRADE_COMMIT`, PS-044; 7 = `TRADE_RECOVER`, PS-050; 8 = INTERACT kind BATTLE_DOUBLE, PS-045; 9 = `LINK_DONE`, PS-051; 10 = `LINK_BLOCK`, PS-052; 11 = reconnect token, `RESUME`, `PLAYER_STATUS`, PS-054; 12 = INTERACT kind MIX_RECORDS and `summaryFlags` bit 0, PS-089; 13 = `TRAINER_CARD_DATA` start region and per-region badges, PS-110; 14 = `PlayerSummary.badges` counts every region's badges, link-layout trainer cards carry HOME, PS-111; 15 = `avatarStyle` KANTO and the LinkPlayer's avatar style, PS-116; see section 11)
+- **Protocol version:** `MP_PROTOCOL_VERSION = 16` (2 = `INTERACT_*`, PS-041; 3 = `LINK_*`, PS-046; 4 = `TRAINER_CARD_DATA`, PS-042; 5 = `PARTY_DATA`, PS-043; 6 = `TRADE_COMMIT`, PS-044; 7 = `TRADE_RECOVER`, PS-050; 8 = INTERACT kind BATTLE_DOUBLE, PS-045; 9 = `LINK_DONE`, PS-051; 10 = `LINK_BLOCK`, PS-052; 11 = reconnect token, `RESUME`, `PLAYER_STATUS`, PS-054; 12 = INTERACT kind MIX_RECORDS and `summaryFlags` bit 0, PS-089; 13 = `TRAINER_CARD_DATA` start region and per-region badges, PS-110; 14 = `PlayerSummary.badges` counts every region's badges, link-layout trainer cards carry HOME, PS-111; 15 = `avatarStyle` KANTO and the LinkPlayer's avatar style, PS-116; 16 = `LINK_BATTLE`, PS-121; see section 11)
 - **Status:** draft for Director approval
 - **Companion docs:** `design.md` (modules, API, build), `include/mp/mp.h` (public API)
 
@@ -125,7 +125,8 @@ Total packet size = `4 + length`. Constraints (checked before anything else):
 | `0x6D` | `TRADE_RECOVER` | both (routed by the host) | 0 | 32 | IN_SESSION (PS-050, 6.16) |
 | `0x6E` | `LINK_DONE` | both (done C → H; done mask H → C) | 0 | 4 | IN_SESSION (PS-051, 6.12) |
 | `0x6F` | `LINK_BLOCK` | both (a whole block C → H; relayed H → C) | 0 | 8 + n (n = 1..500) | IN_SESSION (PS-052, 6.12) |
-| `0x70`–`0x7F` | reserved: `LINK_*` | | 0 | | |
+| `0x70` | `LINK_BATTLE` | both (one battle message C → H; relayed H → C) | 0 | 8 + n (n = 1..256) | IN_SESSION (PS-121, 6.12) |
+| `0x71`–`0x7F` | reserved: `LINK_*` | | 0 | | |
 | `0x80`–`0xEF` | reserved | | | | |
 | `0xF0` | `DEBUG_ECHO` | both | 0 | 0..64 | only under `--mp-selftest` (PS-011). Session code drops it. |
 | `0xF1`–`0xFE` | reserved: debug | | | | |
@@ -508,7 +509,7 @@ the message only name the other party, and the host checks them against its tabl
   pending request is dropped. `PLAYER_LEFT` for the target ends the request (`UNAVAILABLE`).
 - A client receiving any INTERACT message whose `slot` is its own slot counts it malformed.
 
-### 6.12 Virtual link cable `LINK_*` (0x60–0x6B, 0x6E, 0x6F) — PS-046, PS-051, PS-052, channel 0
+### 6.12 Virtual link cable `LINK_*` (0x60–0x6B, 0x6E, 0x6F, 0x70) — PS-046, PS-051, PS-052, PS-121, channel 0
 
 Emerald's cable link (`src/link.c`) runs unchanged over the session; see
 `research/PS-040-link-report.md` section 2 for the cable semantics being reproduced. The
@@ -665,7 +666,37 @@ only rows that carry nothing but block data (`INIT_BLOCK`, `CONT_BLOCK`, zeros),
 another command, and only until a block completes in that tick. Every other command still reaches
 the game on its own tick, followed by its link callback, as on the GBA.
 
-Malformed (parser failure, wrong direction, wrong channel, an unassigned `0x70`–`0x7F` type; `0x6C` is 6.15, `0x6D` 6.16):
+**Battle messages (PS-121, version 16).** In a link battle, `battle_controllers.c` queues every
+message between the battle engine and the controllers (`PrepareBufferDataTransferLink`: an 8-byte
+header, then the command or reply, at most 256 bytes in all) in its send ring, and its send task
+sent them one `SendBlock` at a time, waiting for the link task and one more tick between two
+messages. Every receiver copied each completed block from `gBlockRecvBuffer` into its battle receive
+ring (`TryReceiveLinkBattleData`, in VBlank). Since version 16 the send task hands **every** message
+waiting in its send ring to the cable at once, each as one `LINK_BATTLE`, and each receiver puts it
+**straight into its battle receive ring**, in bus order: no `SendBlock`, no link task, no
+`gBlockRecvBuffer`, no received flag and no block pacing. The bytes are the same as before.
+
+**`0x70` `LINK_BATTLE`**: the `LINK_BLOCK` layout and rules above, with `size` 1..256
+(`MP_LINK_BATTLE_MAX`, a battle message is never bigger). The host relays it exactly like a
+`LINK_BLOCK` (it emits the queued rows first, then sends it with the sender's link id to every
+member, the sender included), so rows, blocks, and battle messages stay one sequenced stream and
+every member sees them in the same order. Members queue it like a block (the same receive queue and
+64-slot pool).
+
+Game side (`MP_LinkMain1`, `MP_BattleLinkDeliverDirect`): while the battle receives
+(`BATTLE_TYPE_LINK_IN_BATTLE`, the receive ring allocated, the sender's link id below the player
+count, and no block from that sender still waiting for `TryReceiveLinkBattleData`), the message goes
+into the receive ring through the same code as before (the PS-047 R3 size check included), and it is
+refused (a link error, like every PS-047 refusal) if its length is not exactly 8 + the size in its
+header, which is all an honest send task ever sends. If the ring has no room for it yet (the copy
+task reads one message per frame), it stays at the head of the queue for the next tick. If the
+battle does not receive, it is delivered as a whole block instead, exactly as a `LINK_BLOCK`, so it
+lands where it always did. Sending: only on the bus, with whole blocks on, with no link callback
+running (a close or standby handshake), and for messages of at most 256 bytes; anything else goes
+through `SendBlock` as before. `--mp-link-battle-blocks` (test only) sends battle
+messages as blocks, to compare; receiving works either way, so members may differ.
+
+Malformed (parser failure, wrong direction, wrong channel, an unassigned `0x71`–`0x7F` type; `0x6C` is 6.15, `0x6D` 6.16):
 dropped and counted against the 8.2 budget. Stale (other group, old epoch, old sequence): silent.
 
 ### 6.13 `TRAINER_CARD_DATA` (0x43) — both directions, channel 0, payload 60 bytes
@@ -1312,9 +1343,9 @@ The build hash `0x12345678` is an illustrative value (a real one is an FNV-1a re
 Packet = 36 bytes:
 
 ```
-01 0F 20 00                 header: type HELLO, version 15, length 32
+01 10 20 00                 header: type HELLO, version 16, length 32
 50 53 4D 50                 magic "PSMP"
-0F 00                       protocolVersion 15
+10 00                       protocolVersion 16
 00 00                       reserved
 78 56 34 12                 buildHash 0x12345678
 00                          buildFlags
@@ -1349,3 +1380,4 @@ BB CD C2 FF FF FF FF FF     name "ASH" + EOS padding
 | 13 | PS-110 | `TRAINER_CARD_DATA` (6.13) grows from 56 to 60 bytes: `startRegion` (an unknown value is read as 0xFF, "not known"), a reserved byte, and one badge mask per region of the region table (`MP_CARD_REGION_COUNT` = 2: HOENN, KANTO), so a partner's trainer card shows HOME and every region's badges on its badge page. Version bumped to 13: a version-12 peer would reject the longer card as OVERSIZED. Worked example (10) updated to version 13. |
 | 14 | PS-111 | `PlayerSummary.badges` (5.1) is the number of badges of every region (0..`MP_CARD_REGION_COUNT * 8`, larger values read as the maximum) instead of a bitfield of the eight Hoenn badges, so the PLAYERS list counts Kanto badges too. The vanilla link-layout trainer card (the first 0x60 bytes, sent over the PS-046 cable in the Cable Club and the Union Room inside `LINK_BLOCK`) carries HOME and one badge mask per region in its unused `filler` (0x44: marker 0x5A, start region, the masks; an unknown start region reads as "not known"), so a card from the cable shows its badge page. Version bumped to 14: a version-13 peer would read the count as a bitfield. Worked example (10) updated to version 14. |
 | 15 | PS-116 | `PlayerSummary.avatarStyle` (5.1) has a second value, `MP_AVATAR_STYLE_KANTO` (1): the player started in Kanto and is drawn as FireRed's Red / Leaf (remote avatars, `MpAvatar_GraphicsId`). The vanilla `LinkPlayer` that the PS-046 cable exchanges carries the same style in the low byte of `lp_field_2` (Emerald's constant 0x8000 stays in the high byte; an unknown style is clamped to 0 by `MP_SanitizeLinkPlayer`), so link battles show a Kanto partner's Red / Leaf back and front pictures. Version bumped to 15: a version-14 peer would reject style 1 as a bad summary. Worked example (10) updated to version 15. |
+| 16 | PS-121 | `LINK_BATTLE` (0x70, 6.12 "Battle messages"): in a link battle each message of `battle_controllers.c`'s send ring (header + command or reply, 1..256 bytes) travels as one message, all waiting messages at once, instead of one `SendBlock` (`LINK_BLOCK`) at a time; the host relays it like a `LINK_BLOCK` (one sequenced stream per group), and the receiver puts it straight into the battle receive ring in bus order (same bytes, same PS-047 checks, plus a length check against its header), or delivers it as a whole block when the battle is not receiving. Version bumped to 16: a version-15 peer counts `0x70` as malformed. Worked example (10) updated to version 16. |

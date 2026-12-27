@@ -260,6 +260,11 @@ void MP_BattleLinkSelftestEnd(void);
 // MP: BUG-006, --mp-selftest only: runs the link controller filter on a whole 0x200-byte row;
 // NULL if accepted (maybe clamped), else the reason it would be refused.
 const char *MP_BattleLinkSelftestCheckMsg(u8 bufferId, u8 *row);
+// MP: PS-121, --mp-selftest only (battle_controllers.c): two battle link stacks in one process.
+u32 MP_BattleLinkSelftestState(u8 *buf, u32 cap, bool8 load);
+void MP_BattleLinkSelftestCreateTasks(void);
+void MP_BattleLinkSelftestRunTasks(bool8 send, bool8 copy);
+void MP_BattleLinkSelftestDestroyTasks(void);
 void PrepareBufferDataTransferLink(u8 bufferId, u16 size, u8 *data);
 
 // emitters

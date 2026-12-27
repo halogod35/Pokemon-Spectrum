@@ -1,4 +1,5 @@
 #include <stdio.h> // MP: BUG-006 (snprintf for the refusal reasons)
+#include <string.h> // MP: PS-121 (memset / memcpy in the direct battle message path)
 #include "global.h"
 #include "battle.h"
 #include "battle_ai_script_commands.h"
@@ -766,6 +767,7 @@ void PrepareBufferDataTransferLink(u8 bufferId, u16 size, u8 *data)
     #undef BYTE_TO_SEND
 
     gTasks[sLinkSendTaskId].tCurrentBlock_End = gTasks[sLinkSendTaskId].tCurrentBlock_End + alignedSize + LINK_BUFF_DATA;
+    MP_BattleLinkOnPrepare(bufferId); // MP: PS-121 turn-time measurement (--mp-link-stats)
 }
 
 enum {
@@ -776,6 +778,35 @@ enum {
    SENDTASK_STATE_FINISH_SEND_BLOCK = 4,
    SENDTASK_STATE_UNUSED_STATE      = 5,
 };
+
+// MP: PS-121. On the PC cable every battle message waiting in the send ring goes to the bus at
+// once, one LINK_BATTLE each, in ring order: the same bytes SendBlock would have sent, without
+// one SendBlock (and its link task, and the one-tick pause) per message. Returns FALSE if the
+// first one did not go (not on the PC cable, direct battle messages off, a link callback
+// running, or a message above 0x100 bytes): the original code below sends it then.
+static bool8 MpBattleLinkSendDirect(u8 taskId)
+{
+    u16 blockSize;
+    bool8 sent = FALSE;
+
+    while (gTasks[taskId].tCurrentBlock_Start != gTasks[taskId].tCurrentBlock_End)
+    {
+        if (gTasks[taskId].tCurrentBlock_Start >  gTasks[taskId].tCurrentBlock_End
+         && gTasks[taskId].tCurrentBlock_Start == gTasks[taskId].tCurrentBlock_WrapFrom)
+        {
+            gTasks[taskId].tCurrentBlock_WrapFrom = 0;
+            gTasks[taskId].tCurrentBlock_Start    = 0;
+        }
+        blockSize = (gLinkBattleSendBuffer[gTasks[taskId].tCurrentBlock_Start + LINK_BUFF_SIZE_LO]
+                  | (gLinkBattleSendBuffer[gTasks[taskId].tCurrentBlock_Start + LINK_BUFF_SIZE_HI] << 8)) + LINK_BUFF_DATA;
+        if (gTasks[taskId].tCurrentBlock_Start + blockSize > BATTLE_BUFFER_LINK_SIZE
+         || !MP_LinkSendBattleMsg(&gLinkBattleSendBuffer[gTasks[taskId].tCurrentBlock_Start], blockSize))
+            break;
+        gTasks[taskId].tCurrentBlock_Start = gTasks[taskId].tCurrentBlock_Start + blockSize;
+        sent = TRUE;
+    }
+    return sent;
+}
 
 static void Task_HandleSendLinkBuffersData(u8 taskId)
 {
@@ -823,6 +854,8 @@ static void Task_HandleSendLinkBuffersData(u8 taskId)
         }
         break;
     case SENDTASK_STATE_BEGIN_SEND_BLOCK:
+        if (MpBattleLinkSendDirect(taskId)) // MP: PS-121 battle messages straight to the bus
+            break;
         if (gTasks[taskId].tCurrentBlock_Start != gTasks[taskId].tCurrentBlock_End)
         {
             if (gTasks[taskId].tBlockSendDelayTimer == 0)
@@ -1074,6 +1107,43 @@ const char *MP_BattleLinkSelftestCheckMsg(u8 bufferId, u8 *row)
     return MpLinkBattleMsgProblem(bufferId, row);
 }
 
+// MP: PS-121. One received battle message (a BLOCK_BUFFER_SIZE block from link id `i`) into the
+// receive ring: the original body of TryReceiveLinkBattleData's loop, moved here unchanged so the
+// direct path (MP_BattleLinkDeliverDirect) runs exactly the same copy and the same check.
+static void MpBattleLinkRingPut(u8 i, const u16 *block)
+{
+    s32 j;
+    const u8 *recvBuffer = (const u8 *)block;
+    {
+        u8 *dest;
+        const u8 *src;
+        u16 dataSize = block[2];
+
+        // MP: PS-047 (R3). dataSize comes from the peer; the copy below reads
+        // dataSize + 8 bytes out of a BLOCK_BUFFER_SIZE (0x100) buffer and writes them
+        // into the 0x1000 ring. Drop anything that does not fit the block buffer.
+        if (dataSize + LINK_BUFF_DATA > BLOCK_BUFFER_SIZE)
+        {
+            MP_LinkRejectDataF("battle block size %u larger than the block buffer (player %u)", (unsigned)dataSize, (unsigned)i); // MP: BUG-006 reason
+            return;
+        }
+
+        if (gTasks[sLinkReceiveTaskId].tCurrentBlock_End + 9 + dataSize > 0x1000)
+        {
+            gTasks[sLinkReceiveTaskId].tCurrentBlock_WrapFrom = gTasks[sLinkReceiveTaskId].tCurrentBlock_End;
+            gTasks[sLinkReceiveTaskId].tCurrentBlock_End = 0;
+        }
+
+        dest = &gLinkBattleRecvBuffer[gTasks[sLinkReceiveTaskId].tCurrentBlock_End];
+        src = recvBuffer;
+
+        for (j = 0; j < dataSize + 8; j++)
+            dest[j] = src[j];
+
+        gTasks[sLinkReceiveTaskId].tCurrentBlock_End = gTasks[sLinkReceiveTaskId].tCurrentBlock_End + dataSize + 8;
+    }
+}
+
 // We have received a message. Place it into the "receive" buffer.
 //
 // Counterintuitively, we also "receive" the outbound messages that
@@ -1085,8 +1155,6 @@ const char *MP_BattleLinkSelftestCheckMsg(u8 bufferId, u8 *row)
 void TryReceiveLinkBattleData(void)
 {
     u8 i;
-    s32 j;
-    u8 *recvBuffer;
 
     if (gReceivedRemoteLinkPlayers && (gBattleTypeFlags & BATTLE_TYPE_LINK_IN_BATTLE))
     {
@@ -1096,37 +1164,67 @@ void TryReceiveLinkBattleData(void)
             if (GetBlockReceivedStatus() & gBitTable[i])
             {
                 ResetBlockReceivedFlag(i);
-                recvBuffer = (u8 *)gBlockRecvBuffer[i];
-                {
-                    u8 *dest, *src;
-                    u16 dataSize = gBlockRecvBuffer[i][2];
-
-                    // MP: PS-047 (R3). dataSize comes from the peer; the copy below reads
-                    // dataSize + 8 bytes out of a BLOCK_BUFFER_SIZE (0x100) buffer and writes them
-                    // into the 0x1000 ring. Drop anything that does not fit the block buffer.
-                    if (dataSize + LINK_BUFF_DATA > BLOCK_BUFFER_SIZE)
-                    {
-                        MP_LinkRejectDataF("battle block size %u larger than the block buffer (player %u)", (unsigned)dataSize, (unsigned)i); // MP: BUG-006 reason
-                        continue;
-                    }
-
-                    if (gTasks[sLinkReceiveTaskId].tCurrentBlock_End + 9 + dataSize > 0x1000)
-                    {
-                        gTasks[sLinkReceiveTaskId].tCurrentBlock_WrapFrom = gTasks[sLinkReceiveTaskId].tCurrentBlock_End;
-                        gTasks[sLinkReceiveTaskId].tCurrentBlock_End = 0;
-                    }
-
-                    dest = &gLinkBattleRecvBuffer[gTasks[sLinkReceiveTaskId].tCurrentBlock_End];
-                    src = recvBuffer;
-
-                    for (j = 0; j < dataSize + 8; j++)
-                        dest[j] = src[j];
-
-                    gTasks[sLinkReceiveTaskId].tCurrentBlock_End = gTasks[sLinkReceiveTaskId].tCurrentBlock_End + dataSize + 8;
-                }
+                MpBattleLinkRingPut(i, gBlockRecvBuffer[i]); // MP: PS-121, the original code moved into a function
             }
         }
     }
+}
+
+// MP: PS-121. Room in the receive ring for a message of `n` bytes without overwriting one the copy
+// task has not read yet (the original receive path never checks: on the GBA cable messages could
+// not arrive faster than the copy task reads them). `n` = dataSize + 8.
+static bool8 MpBattleLinkRingFits(u16 n)
+{
+    u16 start = gTasks[sLinkReceiveTaskId].tCurrentBlock_Start;
+    u16 end = gTasks[sLinkReceiveTaskId].tCurrentBlock_End;
+    bool8 wraps = (end + 1 + n > BATTLE_BUFFER_LINK_SIZE); // the "+ 9 + dataSize > 0x1000" rule above
+
+    if (start == end)
+        return TRUE; // empty
+    if (start < end)
+        return !wraps || n < start;
+    // The writer is already behind the reader (wrapped): no second wrap, and stay short of the reader.
+    return !wraps && end + n < start;
+}
+
+// MP: PS-121. A battle message from link id `who` that came as LINK_BATTLE (mp_link_cable.c, in bus
+// order, once per message). Same result as SendBlock + TryReceiveLinkBattleData, without the block:
+//  MP_BATTLE_DIRECT_TAKEN: in the receive ring (or refused by the same PS-047 check, or a size that
+//      does not match its header: a link error either way);
+//  MP_BATTLE_DIRECT_WAIT: the ring has no room yet (the copy task reads one message per frame);
+//  MP_BATTLE_DIRECT_BLOCK: the battle does not receive now (not in the battle, the ring is gone, or a
+//      block from `who` still waits for TryReceiveLinkBattleData): deliver it as a whole block, as
+//      before PS-121, so it lands where it always did, in order.
+u8 MP_BattleLinkDeliverDirect(u8 who, const u8 *data, u16 size)
+{
+    u16 block[BLOCK_BUFFER_SIZE / 2];
+    u16 dataSize;
+
+    if (!gReceivedRemoteLinkPlayers || !(gBattleTypeFlags & BATTLE_TYPE_LINK_IN_BATTLE) || gLinkBattleRecvBuffer == NULL)
+        return MP_BATTLE_DIRECT_BLOCK;
+    if (who >= GetLinkPlayerCount() || (GetBlockReceivedStatus() & gBitTable[who]))
+        return MP_BATTLE_DIRECT_BLOCK;
+    if (data == NULL || size == 0 || size > BLOCK_BUFFER_SIZE)
+    {
+        MP_LinkRejectDataF("battle message size %u out of range (player %u)", (unsigned)size, (unsigned)who);
+        return MP_BATTLE_DIRECT_TAKEN;
+    }
+    memset(block, 0, sizeof(block));
+    memcpy(block, data, size);
+    dataSize = block[2];
+    if (dataSize + LINK_BUFF_DATA <= BLOCK_BUFFER_SIZE)
+    {
+        // The send task always sends exactly header + dataSize bytes.
+        if (dataSize + LINK_BUFF_DATA != size)
+        {
+            MP_LinkRejectDataF("battle message of %u bytes with a header size of %u (player %u)", (unsigned)size, (unsigned)dataSize, (unsigned)who);
+            return MP_BATTLE_DIRECT_TAKEN;
+        }
+        if (!MpBattleLinkRingFits(dataSize + LINK_BUFF_DATA))
+            return MP_BATTLE_DIRECT_WAIT;
+    }
+    MpBattleLinkRingPut(who, block); // refuses dataSize + 8 > 0x100 (R3) exactly as before
+    return MP_BATTLE_DIRECT_TAKEN;
 }
 
 static void Task_HandleCopyReceivedLinkBuffersData(u8 taskId)
@@ -1244,6 +1342,62 @@ void MP_BattleLinkSelftestEnd(void)
     DestroyTask(sLinkReceiveTaskId);
     sLinkReceiveTaskId = sMpSelftestSavedTaskId;
     gLinkBattleRecvBuffer = sMpSelftestSavedRing;
+}
+
+// MP: PS-121, --mp-selftest only: two battle link stacks ("two GBAs") in one process, like
+// MP_LinkSelftestState in link.c. Saves (load == FALSE) or restores (load == TRUE) the send and
+// receive task ids and rings and the battle globals the link path reads and writes. Returns the
+// bytes needed; does nothing if `cap` is smaller.
+u32 MP_BattleLinkSelftestState(u8 *buf, u32 cap, bool8 load)
+{
+    static const struct { void *ptr; u32 size; } sVars[] =
+    {
+#define MP_BATTLE_VAR(v) { (void *)&(v), sizeof(v) }
+        MP_BATTLE_VAR(sLinkSendTaskId), MP_BATTLE_VAR(sLinkReceiveTaskId), MP_BATTLE_VAR(gLinkBattleSendBuffer),
+        MP_BATTLE_VAR(gLinkBattleRecvBuffer), MP_BATTLE_VAR(gBattleTypeFlags), MP_BATTLE_VAR(gBattleControllerExecFlags),
+        MP_BATTLE_VAR(gBattleBufferA), MP_BATTLE_VAR(gBattleBufferB), MP_BATTLE_VAR(gActiveBattler),
+        MP_BATTLE_VAR(gBattlerAttacker), MP_BATTLE_VAR(gBattlerTarget), MP_BATTLE_VAR(gAbsentBattlerFlags),
+        MP_BATTLE_VAR(gEffectBattler),
+#undef MP_BATTLE_VAR
+    };
+    u32 i, pos, total = 0;
+
+    for (i = 0; i < ARRAY_COUNT(sVars); i++)
+        total += sVars[i].size;
+    if (buf == NULL || cap < total)
+        return total;
+    for (i = 0, pos = 0; i < ARRAY_COUNT(sVars); i++)
+    {
+        if (load)
+            memcpy(sVars[i].ptr, buf + pos, sVars[i].size);
+        else
+            memcpy(buf + pos, sVars[i].ptr, sVars[i].size);
+        pos += sVars[i].size;
+    }
+    return total;
+}
+
+// MP: PS-121, --mp-selftest only. Creates the send and receive tasks of the current battle link
+// stack (the send task past its start-up wait: it sends at once), runs them once in task order,
+// or destroys them.
+void MP_BattleLinkSelftestCreateTasks(void)
+{
+    CreateTasksForSendRecvLinkBuffers();
+    gTasks[sLinkSendTaskId].tState = SENDTASK_STATE_BEGIN_SEND_BLOCK;
+}
+
+void MP_BattleLinkSelftestRunTasks(bool8 send, bool8 copy)
+{
+    if (send)
+        Task_HandleSendLinkBuffersData(sLinkSendTaskId);
+    if (copy)
+        Task_HandleCopyReceivedLinkBuffersData(sLinkReceiveTaskId);
+}
+
+void MP_BattleLinkSelftestDestroyTasks(void)
+{
+    DestroyTask(sLinkSendTaskId);
+    DestroyTask(sLinkReceiveTaskId);
 }
 
 #undef tInitialDelayTimer

@@ -10,6 +10,8 @@
 // PS-052 fast cable: a member's whole SendBlock comes as one LINK_BLOCK; the host emits the
 // rows queued so far, then relays the block to every member (sender included), so the bus stays
 // one sequenced stream per group. Members queue blocks in the same receive queue as rows.
+// PS-121: LINK_BATTLE (one battle link buffer message) takes exactly the LINK_BLOCK path through
+// the host and the member's queue; only the game side (mp_link_cable.c) delivers it differently.
 //
 // Member: the request / group state, the open sequence, the received-row queue that
 // MP_LinkMain1 drains one row per game tick, and a watchdog on our own commands' echoes.
@@ -35,6 +37,7 @@ enum
     MP_LINK_RX_ROW,
     MP_LINK_RX_BUS_END,
     MP_LINK_RX_BLOCK,                           // PS-052: a whole block; its data is in the member's block pool
+    MP_LINK_RX_BATTLE,                          // PS-121: a battle message (LINK_BATTLE); its data is in the block pool too
 };
 
 struct MpLinkHostGroup
@@ -67,6 +70,7 @@ struct MpLinkHost
     u32 groupsFormed;
     u32 cmdsRefused;                            // PS-047 pre-filter
     u32 blocksRelayed;                          // PS-052
+    u32 battleRelayed;                          // PS-121
 };
 
 struct MpLinkRxItem
@@ -113,6 +117,8 @@ struct MpLinkMember
     u8 blk[MP_LINK_RX_BLOCK_SLOTS][MP_LINK_BLOCK_MAX];
     u32 blocksSent;
     u32 blocksReceived;
+    u32 battleSent;                             // PS-121
+    u32 battleReceived;                         // PS-121
 };
 
 static struct MpLinkHost sLinkHost[MP_SESSION_INSTANCE_COUNT];
@@ -161,10 +167,10 @@ static const char *MpLinkEndName(u8 reason)
 
 static void MpLinkMemberHandleCtl(u8 type, const struct MpMsgLinkCtl *ctl);
 static void MpLinkMemberHandleRow(const struct MpMsgLinkRow *row);
-static void MpLinkMemberHandleBlock(const struct MpMsgLinkBlock *block);
+static void MpLinkMemberHandleBlock(const struct MpMsgLinkBlock *block, bool8 battle);
 static void MpLinkHostHandleCtl(u8 slot, u8 type, const struct MpMsgLinkCtl *ctl);
 static void MpLinkHostHandleCmd(u8 slot, const struct MpMsgLinkCmd *cmd);
-static void MpLinkHostHandleBlock(u8 slot, const struct MpMsgLinkBlock *block);
+static void MpLinkHostHandleBlock(u8 slot, const struct MpMsgLinkBlock *block, bool8 battle);
 static void MpLinkHostEmitRows(struct MpLinkHostGroup *g);
 
 // ===========================================================================
@@ -584,7 +590,8 @@ static void MpLinkHostEmitRows(struct MpLinkHostGroup *g)
 // CONT_BLOCK rows). The bus stays one sequenced stream per group: every command queued so far
 // (the sender's earlier ones included) goes out as rows first, then the block goes to every
 // member, the sender included (like its rows), with the sender's link id.
-static void MpLinkHostHandleBlock(u8 slot, const struct MpMsgLinkBlock *block)
+// PS-121: `battle` = a LINK_BATTLE (one battle link buffer message): the same path, relayed as LINK_BATTLE.
+static void MpLinkHostHandleBlock(u8 slot, const struct MpMsgLinkBlock *block, bool8 battle)
 {
     struct MpLinkHostGroup *g = MpLinkHostGroupOfSlot(slot);
     struct MpMsgLinkBlock relay;
@@ -595,7 +602,7 @@ static void MpLinkHostHandleBlock(u8 slot, const struct MpMsgLinkBlock *block)
 
     if (g == NULL || g->id != block->groupId || !g->busUp || g->busEpoch != block->busEpoch)
         return; // stale: the bus it was sent on has ended
-    if (block->size == 0 || block->size > MP_LINK_BLOCK_MAX)
+    if (block->size == 0 || block->size > (battle ? MP_LINK_BATTLE_MAX : MP_LINK_BLOCK_MAX))
         return; // the parser refuses these; the host's own member never sends them
     MpLinkHostEmitRows(g);
     if (!g->used || !g->busUp)
@@ -604,19 +611,23 @@ static void MpLinkHostHandleBlock(u8 slot, const struct MpMsgLinkBlock *block)
     relay.groupId = g->id;
     relay.busEpoch = g->busEpoch;
     relay.linkId = MpLinkRankOf(g->memberMask, slot);
-    MpLinkHostState()->blocksRelayed++;
+    if (battle)
+        MpLinkHostState()->battleRelayed++; // PS-121
+    else
+        MpLinkHostState()->blocksRelayed++;
     // Copy the slots: delivering to our own member can end the group (receive overflow).
     memcpy(slots, g->slots, sizeof(slots));
     count = g->count;
-    len = MpProto_WriteLinkBlock(sLinkBuf, sizeof(sLinkBuf), &relay);
+    len = battle ? MpProto_WriteLinkBattle(sLinkBuf, sizeof(sLinkBuf), &relay) : MpProto_WriteLinkBlock(sLinkBuf, sizeof(sLinkBuf), &relay);
     for (i = 0; i < count && i < MP_LINK_MAX_MEMBERS; i++)
     {
         u8 to = slots[i];
 
         if (to == gMpSession->localSlot)
         {
-            MpLinkMemberHandleBlock(&relay);
-            len = MpProto_WriteLinkBlock(sLinkBuf, sizeof(sLinkBuf), &relay); // sLinkBuf may have been reused
+            MpLinkMemberHandleBlock(&relay, battle);
+            // sLinkBuf may have been reused
+            len = battle ? MpProto_WriteLinkBattle(sLinkBuf, sizeof(sLinkBuf), &relay) : MpProto_WriteLinkBlock(sLinkBuf, sizeof(sLinkBuf), &relay);
         }
         else if (to < MP_MAX_PLAYERS && gMpSession->slotPeer[to] != MP_PEER_NONE && len != 0)
         {
@@ -701,7 +712,16 @@ bool8 MpLink_OnHostReceive(u8 slot, u8 channel, u8 type, const u8 *payload, u32 
 
         if (MpProto_ParseLinkBlock(payload, len, &sBlock) != MP_PARSE_OK)
             return FALSE;
-        MpLinkHostHandleBlock(slot, &sBlock);
+        MpLinkHostHandleBlock(slot, &sBlock, FALSE);
+        return TRUE;
+    }
+    case MP_MSG_LINK_BATTLE: // PS-121 (C -> H: linkId ignored, the sender's real link id is used)
+    {
+        static struct MpMsgLinkBlock sBattle; // not on the stack of the receive loop
+
+        if (MpProto_ParseLinkBattle(payload, len, &sBattle) != MP_PARSE_OK)
+            return FALSE;
+        MpLinkHostHandleBlock(slot, &sBattle, TRUE);
         return TRUE;
     }
     case MP_MSG_TRADE_COMMIT: // PS-044 (protocol.md 6.15)
@@ -860,7 +880,8 @@ static void MpLinkMemberHandleRow(const struct MpMsgLinkRow *row)
 }
 
 // PS-052: a whole block from the bus. It is queued like a row, so the game sees it in bus order.
-static void MpLinkMemberHandleBlock(const struct MpMsgLinkBlock *block)
+// PS-121: `battle` = a LINK_BATTLE: queued the same way, as an MP_LINK_RX_BATTLE item.
+static void MpLinkMemberHandleBlock(const struct MpMsgLinkBlock *block, bool8 battle)
 {
     struct MpLinkMember *m = MpLinkMemberState();
     struct MpLinkRxItem *item;
@@ -869,7 +890,7 @@ static void MpLinkMemberHandleBlock(const struct MpMsgLinkBlock *block)
     if (m->state != MP_LINK_STATE_GROUPED || block->groupId != m->groupId || m->phase != MP_LINK_PHASE_BUS
      || block->busEpoch != m->busEpoch || m->busEnded || block->linkId >= m->count)
         return; // stale (an older bus or group), or a link id not in our group
-    if (size == 0 || size > MP_LINK_BLOCK_MAX)
+    if (size == 0 || size > (battle ? MP_LINK_BATTLE_MAX : MP_LINK_BLOCK_MAX))
         return; // the parser refuses these
     if (m->rxCount >= MP_LINK_RX_QUEUE_SIZE || m->blkCount >= MP_LINK_RX_BLOCK_SLOTS)
     {
@@ -880,13 +901,16 @@ static void MpLinkMemberHandleBlock(const struct MpMsgLinkBlock *block)
         return;
     }
     item = &m->rx[(m->rxHead + m->rxCount) % MP_LINK_RX_QUEUE_SIZE];
-    item->type = MP_LINK_RX_BLOCK;
+    item->type = battle ? MP_LINK_RX_BATTLE : MP_LINK_RX_BLOCK;
     item->linkId = block->linkId;
     item->size = size;
     memcpy(m->blk[(m->blkHead + m->blkCount) % MP_LINK_RX_BLOCK_SLOTS], block->data, size);
     m->blkCount++;
     m->rxCount++;
-    m->blocksReceived++;
+    if (battle)
+        m->battleReceived++; // PS-121
+    else
+        m->blocksReceived++;
     if (m->rxCount > m->rxPeak)
         m->rxPeak = m->rxCount;
     if (block->linkId == m->linkId && m->outstanding > 0)
@@ -926,7 +950,16 @@ bool8 MpLink_OnClientReceive(u8 channel, u8 type, const u8 *payload, u32 len)
 
         if (MpProto_ParseLinkBlock(payload, len, &sBlock) != MP_PARSE_OK)
             return FALSE;
-        MpLinkMemberHandleBlock(&sBlock);
+        MpLinkMemberHandleBlock(&sBlock, FALSE);
+        return TRUE;
+    }
+    case MP_MSG_LINK_BATTLE: // PS-121 (H -> C: linkId = the sender)
+    {
+        static struct MpMsgLinkBlock sBattle; // not on the stack of the receive loop
+
+        if (MpProto_ParseLinkBattle(payload, len, &sBattle) != MP_PARSE_OK)
+            return FALSE;
+        MpLinkMemberHandleBlock(&sBattle, TRUE);
         return TRUE;
     }
     case MP_MSG_TRADE_COMMIT: // PS-044 (protocol.md 6.15)
@@ -1148,8 +1181,8 @@ void MpLink_CableSend(const u16 *cmd)
 }
 
 // PS-052: one whole block, in order with our commands (they reach the host on the same ordered
-// channel, or by direct calls on the host).
-bool8 MpLink_CableSendBlock(const u8 *data, u16 size)
+// channel, or by direct calls on the host). PS-121: `battle` = a battle message (LINK_BATTLE).
+static bool8 MpLinkCableSendBlockType(const u8 *data, u16 size, bool8 battle)
 {
     struct MpLinkMember *m = MpLinkMemberState();
     static struct MpMsgLinkBlock sMsg; // 506 bytes
@@ -1157,7 +1190,7 @@ bool8 MpLink_CableSendBlock(const u8 *data, u16 size)
 
     if (m->state != MP_LINK_STATE_GROUPED || m->phase != MP_LINK_PHASE_BUS || m->busEnded)
         return FALSE;
-    if (data == NULL || size == 0 || size > MP_LINK_BLOCK_MAX)
+    if (data == NULL || size == 0 || size > (battle ? MP_LINK_BATTLE_MAX : MP_LINK_BLOCK_MAX))
         return FALSE;
     memset(&sMsg, 0, sizeof(sMsg));
     sMsg.groupId = m->groupId;
@@ -1168,17 +1201,31 @@ bool8 MpLink_CableSendBlock(const u8 *data, u16 size)
     if (m->outstanding == 0)
         m->lastProgressMs = MpTransport_GetTimeMs();
     m->outstanding++;
-    m->blocksSent++;
+    if (battle)
+        m->battleSent++; // PS-121
+    else
+        m->blocksSent++;
     if (gMpSession->isHost)
     {
-        MpLinkHostHandleBlock(gMpSession->localSlot, &sMsg);
+        MpLinkHostHandleBlock(gMpSession->localSlot, &sMsg, battle);
         return TRUE;
     }
-    len = MpProto_WriteLinkBlock(sLinkBuf, sizeof(sLinkBuf), &sMsg);
+    len = battle ? MpProto_WriteLinkBattle(sLinkBuf, sizeof(sLinkBuf), &sMsg) : MpProto_WriteLinkBlock(sLinkBuf, sizeof(sLinkBuf), &sMsg);
     if (len == 0)
         return FALSE; // cannot happen: the size is checked above
     MpSession_SendTo(0, sLinkBuf, len, MP_CHANNEL_CONTROL, TRUE);
     return TRUE;
+}
+
+bool8 MpLink_CableSendBlock(const u8 *data, u16 size)
+{
+    return MpLinkCableSendBlockType(data, size, FALSE);
+}
+
+// PS-121: one battle link buffer message, on the same stream as our commands and blocks.
+bool8 MpLink_CableSendBattle(const u8 *data, u16 size)
+{
+    return MpLinkCableSendBlockType(data, size, TRUE);
 }
 
 static u8 MpLinkPopType(u8 rxType)
@@ -1188,6 +1235,7 @@ static u8 MpLinkPopType(u8 rxType)
     case MP_LINK_RX_ROW:     return MP_LINK_POP_ROW;
     case MP_LINK_RX_BUS_END: return MP_LINK_POP_BUS_END;
     case MP_LINK_RX_BLOCK:   return MP_LINK_POP_BLOCK;
+    case MP_LINK_RX_BATTLE:  return MP_LINK_POP_BATTLE; // PS-121
     default:                 return MP_LINK_POP_NONE;
     }
 }
@@ -1215,18 +1263,20 @@ bool8 MpLink_CableHeadRow(u16 (*cmds)[MP_LINK_CMD_WORDS])
     return TRUE;
 }
 
-const u8 *MpLink_CableHeadBlock(u8 *linkId, u16 *size)
+const u8 *MpLink_CableHeadBlock(u8 *linkId, u16 *size, bool8 *battle)
 {
     struct MpLinkMember *m = MpLinkMemberState();
     const struct MpLinkRxItem *item;
 
     *linkId = 0;
     *size = 0;
+    *battle = FALSE;
     if (m->rxCount == 0 || m->blkCount == 0)
         return NULL;
     item = &m->rx[m->rxHead];
-    if (item->type != MP_LINK_RX_BLOCK)
+    if (item->type != MP_LINK_RX_BLOCK && item->type != MP_LINK_RX_BATTLE)
         return NULL;
+    *battle = (item->type == MP_LINK_RX_BATTLE); // PS-121
     *linkId = item->linkId;
     *size = (item->size <= MP_LINK_BLOCK_MAX) ? item->size : MP_LINK_BLOCK_MAX;
     return m->blk[m->blkHead];
@@ -1244,7 +1294,7 @@ u8 MpLink_CablePop(u16 (*cmds)[MP_LINK_CMD_WORDS])
     m->rxCount--;
     if (item->type == MP_LINK_RX_BUS_END)
         return MP_LINK_POP_BUS_END;
-    if (item->type == MP_LINK_RX_BLOCK)
+    if (item->type == MP_LINK_RX_BLOCK || item->type == MP_LINK_RX_BATTLE)
     {
         // PS-052: its data was the oldest block in the pool (blocks are queued in item order)
         if (m->blkCount > 0)
@@ -1252,7 +1302,7 @@ u8 MpLink_CablePop(u16 (*cmds)[MP_LINK_CMD_WORDS])
             m->blkHead = (u8)((m->blkHead + 1) % MP_LINK_RX_BLOCK_SLOTS);
             m->blkCount--;
         }
-        return MP_LINK_POP_BLOCK;
+        return (item->type == MP_LINK_RX_BATTLE) ? MP_LINK_POP_BATTLE : MP_LINK_POP_BLOCK;
     }
     if (cmds != NULL)
         memcpy(cmds, item->cmds, sizeof(item->cmds));
@@ -1332,4 +1382,7 @@ void MpLink_GetStats(struct MpLinkStats *out)
     out->blocksSent = m->blocksSent;
     out->blocksReceived = m->blocksReceived;
     out->blocksRelayed = h->blocksRelayed;
+    out->battleSent = m->battleSent; // PS-121
+    out->battleReceived = m->battleReceived;
+    out->battleRelayed = h->battleRelayed;
 }

@@ -61,6 +61,7 @@
 #define MP_MSG_TRADE_RECOVER    0x6D    // C -> H -> C, or H -> C (arbiter). PS-050, protocol.md 6.16
 #define MP_MSG_LINK_DONE        0x6E    // C -> H (done), H -> C (done mask). PS-051, protocol.md 6.12
 #define MP_MSG_LINK_BLOCK       0x6F    // C -> H (a whole SendBlock), H -> C (relayed, sender's link id). PS-052, protocol.md 6.12
+#define MP_MSG_LINK_BATTLE      0x70    // C -> H (one battle link buffer message), H -> C (relayed, sender's link id). PS-121, protocol.md 6.12
 #define MP_MSG_LINK_FIRST       0x60    // reserved LINK_* range (protocol.md 4)
 #define MP_MSG_LINK_LAST        0x7F
 #define MP_MSG_DEBUG_ECHO       0xF0    // --mp-selftest only
@@ -89,6 +90,7 @@
 #define MP_LINK_BLOCK_HEADER    8       // PS-052 LINK_BLOCK: groupId, busEpoch, linkId, reserved, size u16, reserved u16
 #define MP_LINK_BLOCK_MAX       (MP_MAX_PAYLOAD_SIZE - MP_LINK_BLOCK_HEADER) // 500; bigger blocks use the row path
 #define MP_LINK_BLOCK_SIZE(n)   (MP_LINK_BLOCK_HEADER + (n))
+#define MP_LINK_BATTLE_MAX      0x100   // PS-121 LINK_BATTLE: the same header as LINK_BLOCK; at most BLOCK_BUFFER_SIZE bytes (what a battle message can be)
 #define MP_INTERACT_SIZE        8       // all three INTERACT_* messages
 #define MP_TRADE_COMMIT_SIZE    8       // PS-044: op, groupId, seq, reason; PS-050: tradeId
 #define MP_TRADE_RECOVER_SIZE   32      // PS-050
@@ -304,6 +306,7 @@ struct MpMsgLinkRow
 // LINK_BLOCK (PS-052, protocol.md 6.12): one whole SendBlock on the bus, in place of its
 // INIT_BLOCK + CONT_BLOCK rows. C -> H: linkId is 0 (the host uses the sender's real link id);
 // H -> C: linkId = the sender's link id. size 1..MP_LINK_BLOCK_MAX; payload = header + size bytes.
+// PS-121: LINK_BATTLE uses the same struct (size 1..MP_LINK_BATTLE_MAX): one battle link buffer message.
 struct MpMsgLinkBlock
 {
     u8 groupId;
@@ -420,6 +423,10 @@ u16 MpProto_WriteLinkRow(u8 *buf, u16 cap, const struct MpMsgLinkRow *msg);
 u8 MpProto_ParseLinkBlock(const u8 *payload, u32 len, struct MpMsgLinkBlock *out);
 // Returns 0 if the size is 0 or above MP_LINK_BLOCK_MAX.
 u16 MpProto_WriteLinkBlock(u8 *buf, u16 cap, const struct MpMsgLinkBlock *msg);
+// LINK_BATTLE (PS-121): the LINK_BLOCK layout and rules, with size 1..MP_LINK_BATTLE_MAX.
+u8 MpProto_ParseLinkBattle(const u8 *payload, u32 len, struct MpMsgLinkBlock *out);
+// Returns 0 if the size is 0 or above MP_LINK_BATTLE_MAX.
+u16 MpProto_WriteLinkBattle(u8 *buf, u16 cap, const struct MpMsgLinkBlock *msg);
 // TRADE_COMMIT (PS-044, PS-050): exactly 8 bytes; op 1..3; groupId != 0; seq != 0; reason 0 for
 // READY / COMMIT and MP_TRADE_ABORT_FIRST..LAST for ABORT; tradeId != 0 for READY. The direction is checked by the caller.
 u8 MpProto_ParseTradeCommit(const u8 *payload, u32 len, struct MpMsgTradeCommit *out);

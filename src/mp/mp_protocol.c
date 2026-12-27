@@ -1094,7 +1094,8 @@ u16 MpProto_WriteLinkRow(u8 *buf, u16 cap, const struct MpMsgLinkRow *msg)
 
 // LINK_BLOCK (PS-052): groupId u8, busEpoch u8, linkId u8, reserved u8, size u16, reserved u16,
 // then `size` bytes of block data.
-u8 MpProto_ParseLinkBlock(const u8 *payload, u32 len, struct MpMsgLinkBlock *out)
+// PS-121: LINK_BLOCK and LINK_BATTLE share the layout; only the size limit differs.
+static u8 MpParseLinkBlockMax(const u8 *payload, u32 len, struct MpMsgLinkBlock *out, u16 maxSize)
 {
     struct MpReader r;
     u16 size;
@@ -1109,7 +1110,7 @@ u8 MpProto_ParseLinkBlock(const u8 *payload, u32 len, struct MpMsgLinkBlock *out
     MpReadU8(&r); // reserved
     size = MpReadU16(&r);
     MpReadU16(&r); // reserved
-    if (size == 0 || size > MP_LINK_BLOCK_MAX)
+    if (size == 0 || size > maxSize)
     {
         memset(out, 0, sizeof(*out));
         return MP_PARSE_ERR_BAD_FIELD;
@@ -1136,14 +1137,14 @@ u8 MpProto_ParseLinkBlock(const u8 *payload, u32 len, struct MpMsgLinkBlock *out
     return MP_PARSE_OK;
 }
 
-u16 MpProto_WriteLinkBlock(u8 *buf, u16 cap, const struct MpMsgLinkBlock *msg)
+static u16 MpWriteLinkBlockType(u8 *buf, u16 cap, const struct MpMsgLinkBlock *msg, u8 type, u16 maxSize)
 {
     struct MpWriter w;
 
-    if (msg->size == 0 || msg->size > MP_LINK_BLOCK_MAX)
+    if (msg->size == 0 || msg->size > maxSize)
         return 0;
     MpWriter_Init(&w, buf, cap);
-    MpWriteHeader(&w, MP_MSG_LINK_BLOCK, MP_PROTOCOL_VERSION, MP_LINK_BLOCK_SIZE(msg->size));
+    MpWriteHeader(&w, type, MP_PROTOCOL_VERSION, MP_LINK_BLOCK_SIZE(msg->size));
     MpWriteU8(&w, msg->groupId);
     MpWriteU8(&w, msg->busEpoch);
     MpWriteU8(&w, msg->linkId);
@@ -1152,6 +1153,27 @@ u16 MpProto_WriteLinkBlock(u8 *buf, u16 cap, const struct MpMsgLinkBlock *msg)
     MpWriteU16(&w, 0);
     MpWriteBytes(&w, msg->data, msg->size);
     return MpFinishWrite(&w);
+}
+
+u8 MpProto_ParseLinkBlock(const u8 *payload, u32 len, struct MpMsgLinkBlock *out)
+{
+    return MpParseLinkBlockMax(payload, len, out, MP_LINK_BLOCK_MAX);
+}
+
+u16 MpProto_WriteLinkBlock(u8 *buf, u16 cap, const struct MpMsgLinkBlock *msg)
+{
+    return MpWriteLinkBlockType(buf, cap, msg, MP_MSG_LINK_BLOCK, MP_LINK_BLOCK_MAX);
+}
+
+// PS-121: one battle link buffer message (battle_controllers.c's send ring), at most 0x100 bytes.
+u8 MpProto_ParseLinkBattle(const u8 *payload, u32 len, struct MpMsgLinkBlock *out)
+{
+    return MpParseLinkBlockMax(payload, len, out, MP_LINK_BATTLE_MAX);
+}
+
+u16 MpProto_WriteLinkBattle(u8 *buf, u16 cap, const struct MpMsgLinkBlock *msg)
+{
+    return MpWriteLinkBlockType(buf, cap, msg, MP_MSG_LINK_BATTLE, MP_LINK_BATTLE_MAX);
 }
 
 // ===========================================================================

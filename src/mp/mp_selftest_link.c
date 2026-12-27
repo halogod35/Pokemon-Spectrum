@@ -19,9 +19,17 @@
 //     members, under lag and jitter and with a slow consumer: everything arrives intact and in
 //     order on both sides. Then the measurements: a battle-like block exchange timed on the
 //     GBA row path (the baseline), with row pacing, and with whole blocks.
+//  5. PS-121: direct battle messages (LINK_BATTLE). The parser, the delivery bounds (not in the
+//     battle, bad sizes, the PS-047 R3 check, a full battle ring), bursts of battle messages
+//     from both players under lag and jitter and with a slow consumer (intact, in order, the same
+//     order on both sides), and the measurements: a battle-like exchange through the real battle
+//     link stack (send task, receive path, copy task) with battle messages as PS-052 whole blocks
+//     (before) and as LINK_BATTLE (after).
 
 #include "global.h"
 #include "battle.h" // gBattleTypeFlags (PS-048 recovery test)
+#include "battle_controllers.h" // PS-121: the battle link stack
+#include "util.h" // PS-121: gBitTable
 #include "decompress.h" // gDecompressionBuffer (PS-052: blocks above 0x100 bytes land there)
 #include "link.h"
 #include "main.h"
@@ -1944,6 +1952,702 @@ static void ScenarioFastCable(void)
     }
 }
 
+// ===========================================================================
+// 5. PS-121: direct battle messages
+// ===========================================================================
+//
+// battle_controllers.c's send ring goes to the bus as LINK_BATTLE (one per message, no SendBlock
+// and no link task), and each message goes straight into the receiver's battle receive ring.
+// Two battle link stacks run as two "GBAs": MP_BattleLinkSelftestState swaps the send / receive
+// task ids, the rings and the battle globals per game, on top of link.c's state (Enter). Each
+// game runs the real send task, the real receive path (the direct path in MP_LinkMain1, and
+// TryReceiveLinkBattleData in its "VBlank") and the real copy task, over the real sessions.
+
+#define BATTLE_STATE_CAP        8192
+#define BATTLE_RING_GUARD       16
+#define BATTLE_TIME_LIMIT_MS    20000
+
+static u8 sBattleState[G_COUNT][BATTLE_STATE_CAP];
+static u8 sBattleNeutral[BATTLE_STATE_CAP];
+static u8 sBattleSendRing[G_COUNT][BATTLE_BUFFER_LINK_SIZE];
+static u8 sBattleRecvRing[G_COUNT][BATTLE_BUFFER_LINK_SIZE + BATTLE_RING_GUARD];
+static s8 sBattleEntered = -1;
+
+// Game `g` with its battle link stack.
+static void BEnter(u8 g)
+{
+    Enter(g);
+    MP_BattleLinkSelftestState(sBattleState[g], BATTLE_STATE_CAP, TRUE);
+    sBattleEntered = (s8)g;
+}
+
+// Back to the neutral battle globals (no battle: the direct path delivers as blocks there).
+static void BLeave(void)
+{
+    if (sBattleEntered >= 0)
+        MP_BattleLinkSelftestState(sBattleState[sBattleEntered], BATTLE_STATE_CAP, FALSE);
+    MP_BattleLinkSelftestState(sBattleNeutral, BATTLE_STATE_CAP, TRUE);
+    sBattleEntered = -1;
+    Leave();
+}
+
+static bool8 BattleRingGuardOk(u8 g)
+{
+    u32 i;
+
+    for (i = 0; i < BATTLE_RING_GUARD; i++)
+    {
+        if (sBattleRecvRing[g][BATTLE_BUFFER_LINK_SIZE + i] != 0xC3)
+            return FALSE;
+    }
+    return TRUE;
+}
+
+// A battle in progress on game `g` (after the player-data exchange): link battle flags, empty
+// rings, the send and receive tasks (the send task past its start-up wait).
+static void BattleInitGame(u8 g, bool8 master)
+{
+    Enter(g);
+    MP_BattleLinkSelftestState(sBattleNeutral, BATTLE_STATE_CAP, TRUE);
+    memset(sBattleSendRing[g], 0, sizeof(sBattleSendRing[g]));
+    memset(sBattleRecvRing[g], 0xC3, sizeof(sBattleRecvRing[g]));
+    memset(sBattleRecvRing[g], 0, BATTLE_BUFFER_LINK_SIZE);
+    gLinkBattleSendBuffer = sBattleSendRing[g];
+    gLinkBattleRecvBuffer = sBattleRecvRing[g];
+    gBattleTypeFlags = BATTLE_TYPE_LINK | BATTLE_TYPE_TRAINER | BATTLE_TYPE_LINK_IN_BATTLE | (master ? BATTLE_TYPE_IS_MASTER : 0);
+    gBattleControllerExecFlags = 0;
+    memset(gBattleBufferA, 0, sizeof(gBattleBufferA));
+    memset(gBattleBufferB, 0, sizeof(gBattleBufferB));
+    gActiveBattler = gBattlerAttacker = gBattlerTarget = gEffectBattler = 0;
+    gAbsentBattlerFlags = 0;
+    MP_BattleLinkSelftestCreateTasks();
+    MP_BattleLinkSelftestState(sBattleState[g], BATTLE_STATE_CAP, FALSE);
+    MP_BattleLinkSelftestState(sBattleNeutral, BATTLE_STATE_CAP, TRUE);
+    Leave();
+}
+
+static void BattleEndGame(u8 g)
+{
+    BEnter(g);
+    MP_BattleLinkSelftestDestroyTasks();
+    BLeave();
+}
+
+typedef void (*BattleModel)(u8 g);
+
+// One game frame as in a battle: HandleLinkConnection (the cable, the direct path), callback1
+// (`model`: the engine and the controllers), callback2 (RunTasks: the send task, then the copy
+// task), VBlank (TryReceiveLinkBattleData).
+static void BattleTick(u8 g, BattleModel model, bool8 copy)
+{
+    BEnter(g);
+    HandleLinkConnection();
+    if (model != NULL)
+        model(g);
+    MP_BattleLinkSelftestRunTasks(TRUE, copy);
+    TryReceiveLinkBattleData();
+    BLeave();
+}
+
+static void BattleNetFrame(u8 net, u8 laggySession, u32 frame, BattleModel model, u8 copyMask)
+{
+    u8 i, g;
+
+    for (i = 0; i < S_COUNT; i++)
+    {
+        if (i == laggySession && ((net == NET_JITTER && (Rand() % 100) < 40) || (net == NET_LAG && (frame % 6) != 0)))
+            continue;
+        Sel(i);
+        MP_Update();
+        DrainEvents();
+    }
+    for (g = 0; g < G_COUNT; g++)
+        BattleTick(g, model, (copyMask & (1 << g)) != 0);
+}
+
+static bool8 BattleLinkErrorAny(void)
+{
+    bool8 error = FALSE;
+    u8 g;
+
+    for (g = 0; g < G_COUNT; g++)
+    {
+        Enter(g);
+        if (gMain.callback2 == CB2_LinkError || (gLinkStatus & LINK_STAT_ERRORS))
+            error = TRUE;
+        Leave();
+    }
+    return error;
+}
+
+// --- 5a. LINK_BATTLE parser ---------------------------------------------------------------
+
+static void TestBattleParser(void)
+{
+    static struct MpMsgLinkBlock sIn, sOut;
+    static u8 sBuf[MP_MAX_PACKET_SIZE + 8];
+    u32 failuresBefore = sFail;
+    struct MpMsgHeader hdr;
+    u16 len, size;
+    u32 i, k;
+
+    memset(&sIn, 0, sizeof(sIn));
+    sIn.groupId = 2;
+    sIn.busEpoch = 7;
+    sIn.linkId = 1;
+    for (size = 1; size <= MP_LINK_BATTLE_MAX; size = (size < 20) ? size + 1 : size + 29)
+    {
+        sIn.size = size;
+        for (i = 0; i < size; i++)
+            sIn.data[i] = (u8)(i * 7 + size);
+        len = MpProto_WriteLinkBattle(sBuf, MP_MAX_PACKET_SIZE, &sIn);
+        L_CHECK(len == MP_HEADER_SIZE + MP_LINK_BLOCK_SIZE(size), "LINK_BATTLE: written length");
+        L_CHECK(MpProto_ParseHeader(sBuf, len, &hdr) && hdr.type == MP_MSG_LINK_BATTLE && hdr.version == MP_PROTOCOL_VERSION, "LINK_BATTLE: header");
+        L_CHECK(MpProto_ParseLinkBattle(sBuf + MP_HEADER_SIZE, len - MP_HEADER_SIZE, &sOut) == MP_PARSE_OK
+             && sOut.size == size && sOut.groupId == 2 && sOut.busEpoch == 7 && sOut.linkId == 1
+             && memcmp(sOut.data, sIn.data, size) == 0, "LINK_BATTLE: round trip");
+        L_CHECK(MpProto_ParseLinkBattle(sBuf + MP_HEADER_SIZE, len - MP_HEADER_SIZE - 1, &sOut) == MP_PARSE_ERR_TRUNCATED, "LINK_BATTLE: one byte short");
+        sBuf[len] = 0;
+        L_CHECK(MpProto_ParseLinkBattle(sBuf + MP_HEADER_SIZE, len - MP_HEADER_SIZE + 1, &sOut) == MP_PARSE_ERR_OVERSIZED, "LINK_BATTLE: one byte long");
+    }
+    sIn.size = MP_LINK_BATTLE_MAX;
+    len = MpProto_WriteLinkBattle(sBuf, MP_MAX_PACKET_SIZE, &sIn);
+    L_CHECK(len == MP_HEADER_SIZE + MP_LINK_BLOCK_SIZE(MP_LINK_BATTLE_MAX), "LINK_BATTLE: the biggest battle message (0x100 bytes)");
+    sIn.size = 0;
+    L_CHECK(MpProto_WriteLinkBattle(sBuf, MP_MAX_PACKET_SIZE, &sIn) == 0, "LINK_BATTLE: size 0 is not written");
+    sIn.size = MP_LINK_BATTLE_MAX + 1;
+    L_CHECK(MpProto_WriteLinkBattle(sBuf, sizeof(sBuf), &sIn) == 0, "LINK_BATTLE: a message above 0x100 bytes is not written");
+    // 0x101 bytes: still a valid LINK_BLOCK, never a valid LINK_BATTLE.
+    len = MpProto_WriteLinkBlock(sBuf, sizeof(sBuf), &sIn);
+    L_CHECK(len != 0 && MpProto_ParseLinkBattle(sBuf + MP_HEADER_SIZE, len - MP_HEADER_SIZE, &sOut) == MP_PARSE_ERR_BAD_FIELD,
+            "LINK_BATTLE: 0x101 bytes refused");
+    L_CHECK(MpProto_ParseLinkBlock(sBuf + MP_HEADER_SIZE, len - MP_HEADER_SIZE, &sOut) == MP_PARSE_OK, "LINK_BLOCK: 0x101 bytes still a block");
+    // Targeted bad fields on a valid 12-byte message.
+    sIn.size = 12;
+    len = MpProto_WriteLinkBattle(sBuf, MP_MAX_PACKET_SIZE, &sIn);
+    {
+        u8 *p = sBuf + MP_HEADER_SIZE;
+        u32 n = len - MP_HEADER_SIZE;
+
+        p[0] = 0;  L_CHECK(MpProto_ParseLinkBattle(p, n, &sOut) == MP_PARSE_ERR_BAD_FIELD, "LINK_BATTLE: groupId 0"); p[0] = 2;
+        p[1] = 0;  L_CHECK(MpProto_ParseLinkBattle(p, n, &sOut) == MP_PARSE_ERR_BAD_FIELD, "LINK_BATTLE: busEpoch 0"); p[1] = 7;
+        p[2] = 4;  L_CHECK(MpProto_ParseLinkBattle(p, n, &sOut) == MP_PARSE_ERR_BAD_FIELD, "LINK_BATTLE: link id 4"); p[2] = 1;
+        p[4] = 0; p[5] = 0; L_CHECK(MpProto_ParseLinkBattle(p, n, &sOut) == MP_PARSE_ERR_BAD_FIELD, "LINK_BATTLE: size 0");
+        p[4] = 0x01; p[5] = 0x01; L_CHECK(MpProto_ParseLinkBattle(p, n, &sOut) == MP_PARSE_ERR_BAD_FIELD, "LINK_BATTLE: size 0x101");
+        p[4] = 0xFF; p[5] = 0xFF; L_CHECK(MpProto_ParseLinkBattle(p, n, &sOut) == MP_PARSE_ERR_BAD_FIELD, "LINK_BATTLE: size 0xFFFF");
+        p[5] = 0;
+        p[4] = 13; L_CHECK(MpProto_ParseLinkBattle(p, n, &sOut) == MP_PARSE_ERR_TRUNCATED, "LINK_BATTLE: size larger than the payload");
+        p[4] = 11; L_CHECK(MpProto_ParseLinkBattle(p, n, &sOut) == MP_PARSE_ERR_OVERSIZED, "LINK_BATTLE: size smaller than the payload");
+        p[4] = 12; L_CHECK(MpProto_ParseLinkBattle(p, n, &sOut) == MP_PARSE_OK, "LINK_BATTLE: restored");
+        for (i = 0; i < MP_LINK_BLOCK_HEADER; i++)
+            L_CHECK(MpProto_ParseLinkBattle(p, i, &sOut) == MP_PARSE_ERR_TRUNCATED, "LINK_BATTLE: shorter than the header");
+        L_CHECK(MpProto_ParseLinkBattle(NULL, 0, &sOut) == MP_PARSE_ERR_TRUNCATED, "LINK_BATTLE: NULL");
+    }
+    // Garbage: whatever parses must be self-consistent.
+    for (k = 0; k < 30000; k++)
+    {
+        u32 n = Rand() % (MP_MAX_PAYLOAD_SIZE + 4);
+
+        for (i = 0; i < n; i++)
+            sBuf[i] = (u8)Rand();
+        if ((k & 1) && n >= MP_LINK_BLOCK_HEADER)
+        {
+            sBuf[4] = (u8)(n - MP_LINK_BLOCK_HEADER);
+            sBuf[5] = (u8)((n - MP_LINK_BLOCK_HEADER) >> 8);
+        }
+        if (MpProto_ParseLinkBattle(sBuf, n, &sOut) == MP_PARSE_OK)
+            L_CHECK(sOut.size >= 1 && sOut.size <= MP_LINK_BATTLE_MAX && n == (u32)MP_LINK_BLOCK_SIZE(sOut.size)
+                 && sOut.groupId != 0 && sOut.busEpoch != 0 && sOut.linkId < MP_LINK_MAX_MEMBERS, "LINK_BATTLE: garbage that parses is consistent");
+    }
+    // The receive paths: a malformed LINK_BATTLE is refused on both sides, one for a group we are
+    // not in is taken and ignored.
+    memset(sBuf, 0, sizeof(sBuf));
+    L_CHECK(!MpLink_OnHostReceive(1, MP_CHANNEL_CONTROL, MP_MSG_LINK_BATTLE, sBuf, 4), "host refuses a truncated LINK_BATTLE");
+    L_CHECK(!MpLink_OnClientReceive(MP_CHANNEL_CONTROL, MP_MSG_LINK_BATTLE, sBuf, 4), "client refuses a truncated LINK_BATTLE");
+    L_CHECK(!MpLink_OnHostReceive(1, MP_CHANNEL_PRESENCE, MP_MSG_LINK_BATTLE, sBuf, 4), "host refuses LINK_BATTLE on channel 1");
+    sIn.size = 12;
+    len = MpProto_WriteLinkBattle(sBuf, MP_MAX_PACKET_SIZE, &sIn);
+    L_CHECK(MpLink_OnClientReceive(MP_CHANNEL_CONTROL, MP_MSG_LINK_BATTLE, sBuf + MP_HEADER_SIZE, len - MP_HEADER_SIZE),
+            "client takes a well-formed LINK_BATTLE (and ignores it: not in that group)");
+    Report("PS-121 LINK_BATTLE parser (round trip, sizes, bad fields, garbage, receive paths)", failuresBefore);
+}
+
+// --- 5b. MP_BattleLinkDeliverDirect bounds ------------------------------------------------
+
+// One battle message as the send task builds it: header + `dataSize` bytes (a multiple of 4).
+static u16 BattleMsg(u8 *dst, u8 bufferId, u8 battler, u16 dataSize, u8 tag)
+{
+    u32 i;
+
+    memset(dst, 0, 8);
+    dst[0] = bufferId;
+    dst[1] = battler;
+    dst[4] = (u8)dataSize;
+    dst[5] = (u8)(dataSize >> 8);
+    dst[8] = CONTROLLER_TWORETURNVALUES;
+    for (i = 1; i < dataSize; i++)
+        dst[8 + i] = (u8)(tag + i * 13);
+    return (u16)(dataSize + 8);
+}
+
+static void TestBattleDeliverBounds(void)
+{
+    static u8 sMsg[BLOCK_BUFFER_SIZE + 8];
+    u32 failuresBefore = sFail;
+    u32 rejects = MP_LinkGetRejectCount();
+    u16 size, end, n;
+    u8 r = MP_BATTLE_DIRECT_TAKEN, held = 0;
+    u32 i;
+
+    InitGame(G_A, S_HOST, "SOLO", 1);
+    BattleInitGame(G_A, FALSE);
+    BEnter(G_A);
+    gReceivedRemoteLinkPlayers = TRUE;
+    gLinkStatus = LINK_STAT_CONN_ESTABLISHED | (2 << LINK_STAT_PLAYER_COUNT_SHIFT);
+    memset(gBlockReceivedStatus, 0, sizeof(gBlockReceivedStatus));
+    size = BattleMsg(sMsg, B_COMM_TO_ENGINE, 1, 0x10, 0x40);
+
+    // Not receiving: delivered as a block instead (nothing in the ring).
+    gBattleTypeFlags &= ~BATTLE_TYPE_LINK_IN_BATTLE;
+    L_CHECK(MP_BattleLinkDeliverDirect(1, sMsg, size) == MP_BATTLE_DIRECT_BLOCK, "PS-121: not in the battle: as a block");
+    gBattleTypeFlags |= BATTLE_TYPE_LINK_IN_BATTLE;
+    gReceivedRemoteLinkPlayers = FALSE;
+    L_CHECK(MP_BattleLinkDeliverDirect(1, sMsg, size) == MP_BATTLE_DIRECT_BLOCK, "PS-121: no link players: as a block");
+    gReceivedRemoteLinkPlayers = TRUE;
+    gLinkBattleRecvBuffer = NULL;
+    L_CHECK(MP_BattleLinkDeliverDirect(1, sMsg, size) == MP_BATTLE_DIRECT_BLOCK, "PS-121: no receive ring (freed): as a block");
+    gLinkBattleRecvBuffer = sBattleRecvRing[G_A];
+    L_CHECK(MP_BattleLinkDeliverDirect(2, sMsg, size) == MP_BATTLE_DIRECT_BLOCK, "PS-121: a link id above the player count: as a block");
+    gBlockReceivedStatus[1] = TRUE;
+    L_CHECK(MP_BattleLinkDeliverDirect(1, sMsg, size) == MP_BATTLE_DIRECT_BLOCK, "PS-121: a block from that player still waits: behind it, as a block");
+    gBlockReceivedStatus[1] = FALSE;
+    L_CHECK(MP_BattleLinkSelftestRingEnd() == 0 && MP_LinkGetRejectCount() == rejects, "PS-121: nothing in the ring, nothing rejected");
+
+    // Bad sizes: taken (dropped) and rejected, nothing in the ring.
+    L_CHECK(MP_BattleLinkDeliverDirect(1, NULL, size) == MP_BATTLE_DIRECT_TAKEN, "PS-121: no data: dropped");
+    L_CHECK(MP_BattleLinkDeliverDirect(1, sMsg, 0) == MP_BATTLE_DIRECT_TAKEN, "PS-121: size 0: dropped");
+    L_CHECK(MP_BattleLinkDeliverDirect(1, sMsg, BLOCK_BUFFER_SIZE + 1) == MP_BATTLE_DIRECT_TAKEN, "PS-121: size 0x101: dropped");
+    L_CHECK(MP_BattleLinkDeliverDirect(1, sMsg, size + 4) == MP_BATTLE_DIRECT_TAKEN, "PS-121: longer than its header says: dropped");
+    L_CHECK(MP_BattleLinkDeliverDirect(1, sMsg, size - 4) == MP_BATTLE_DIRECT_TAKEN, "PS-121: shorter than its header says: dropped");
+    BattleMsg(sMsg, B_COMM_TO_ENGINE, 1, 0xFC, 0x41); // header + 0xFC > 0x100: the PS-047 R3 check
+    L_CHECK(MP_BattleLinkDeliverDirect(1, sMsg, BLOCK_BUFFER_SIZE) == MP_BATTLE_DIRECT_TAKEN, "PS-121: dataSize 0xFC (R3): dropped");
+    L_CHECK(MP_BattleLinkSelftestRingEnd() == 0 && MP_LinkGetRejectCount() == rejects + 6, "PS-121: six rejections, nothing in the ring");
+    gLink.hardwareError = FALSE;
+
+    // A valid message: in the ring byte for byte, then the copy task hands it to the engine buffer.
+    size = BattleMsg(sMsg, B_COMM_TO_ENGINE, 1, 0x10, 0x42);
+    L_CHECK(MP_BattleLinkDeliverDirect(1, sMsg, size) == MP_BATTLE_DIRECT_TAKEN, "PS-121: a valid message is taken");
+    L_CHECK(MP_BattleLinkSelftestRingEnd() == size && memcmp(sBattleRecvRing[G_A], sMsg, size) == 0, "PS-121: the ring holds it byte for byte");
+    MP_BattleLinkSelftestRunTasks(FALSE, TRUE);
+    L_CHECK(memcmp(gBattleBufferB[1], &sMsg[8], 0x10) == 0, "PS-121: the copy task delivered it to gBattleBufferB");
+
+    // Fill the ring without reading: the next message waits once there is no room, and nothing
+    // unread is overwritten.
+    size = BattleMsg(sMsg, B_COMM_TO_ENGINE, 0, BLOCK_BUFFER_SIZE - 8, 0);
+    for (n = 0; n < 40; n++)
+    {
+        BattleMsg(sMsg, B_COMM_TO_ENGINE, 0, BLOCK_BUFFER_SIZE - 8, (u8)n);
+        r = MP_BattleLinkDeliverDirect(0, sMsg, size);
+        if (r != MP_BATTLE_DIRECT_TAKEN)
+            break;
+    }
+    L_CHECK(r == MP_BATTLE_DIRECT_WAIT && n >= 14, "PS-121: a full ring makes the next message wait (after 14+ messages of 0x100 bytes)");
+    end = MP_BattleLinkSelftestRingEnd();
+    L_CHECK(MP_BattleLinkDeliverDirect(0, sMsg, size) == MP_BATTLE_DIRECT_WAIT && MP_BattleLinkSelftestRingEnd() == end, "PS-121: still waiting, the ring untouched");
+    for (i = 0; i < n; i++)
+    {
+        BattleMsg(sMsg, B_COMM_TO_ENGINE, 0, BLOCK_BUFFER_SIZE - 8, (u8)i);
+        MP_BattleLinkSelftestRunTasks(FALSE, TRUE);
+        if (memcmp(gBattleBufferB[0], &sMsg[8], BLOCK_BUFFER_SIZE - 8) != 0)
+            held++;
+        // Room again after the first read: the waiting one goes in now.
+        if (i == 0)
+        {
+            BattleMsg(sMsg, B_COMM_TO_ENGINE, 0, BLOCK_BUFFER_SIZE - 8, (u8)n);
+            L_CHECK(MP_BattleLinkDeliverDirect(0, sMsg, size) == MP_BATTLE_DIRECT_TAKEN, "PS-121: taken once the copy task made room");
+        }
+    }
+    BattleMsg(sMsg, B_COMM_TO_ENGINE, 0, BLOCK_BUFFER_SIZE - 8, (u8)n);
+    MP_BattleLinkSelftestRunTasks(FALSE, TRUE);
+    L_CHECK(held == 0 && memcmp(gBattleBufferB[0], &sMsg[8], BLOCK_BUFFER_SIZE - 8) == 0, "PS-121: every message of the full ring read back intact, in order");
+    L_CHECK(BattleRingGuardOk(G_A), "PS-121: nothing written past the ring");
+    L_CHECK(MP_LinkGetRejectCount() == rejects + 6, "PS-121: no rejection while the ring was full");
+    gLink.hardwareError = FALSE;
+    BLeave();
+    BattleEndGame(G_A);
+    Enter(G_A);
+    CloseLink();
+    Leave();
+    memcpy(sGames[G_A].link, sNeutralLink, sizeof(sGames[G_A].link));
+    MpLink_TraceSelftestEndIncident(); // the rejections above dumped the trace once
+    Report("PS-121 direct battle message delivery bounds (not receiving, bad sizes, R3, a full ring)", failuresBefore);
+}
+
+// --- 5c. Order: bursts from both players, lag, a slow consumer ------------------------------
+//
+// Both games send battle messages to the engine buffers (B_COMM_TO_ENGINE: the copy task writes
+// each one into gBattleBufferB[battler], one per frame) in bursts of several per frame, of every
+// size up to the 0x100-byte maximum. After every frame each game notes which message its copy
+// task delivered. Both must see every message, intact, each sender's in its own order, and both
+// the same order (the bus order).
+
+#define ORDER_A_COUNT       30
+#define ORDER_B_COUNT       20
+#define ORDER_TOTAL         (ORDER_A_COUNT + ORDER_B_COUNT)
+
+static const u16 sOrderSizes[] = { 3, 4, 7, 0x20, 0x55, BLOCK_BUFFER_SIZE - 9, 0x80, 5, 0xF4, 0x10, 0xC8 }; // >= 3: sender and seq are in bytes 1..2
+
+struct OrderSide
+{
+    u8 sent;
+    u16 got[ORDER_TOTAL];       // sender << 8 | seq, in the order this game's copy task delivered them
+    u8 gotCount;
+    bool8 bad;
+};
+
+static struct OrderSide sOrder[G_COUNT];
+
+static u16 OrderSize(u8 sender, u8 seq)
+{
+    return sOrderSizes[(seq + sender * 5) % ARRAY_COUNT(sOrderSizes)];
+}
+
+static u8 OrderByte(u8 sender, u8 seq, u32 i)
+{
+    return (u8)(sender * 77 + seq * 5 + i * 3);
+}
+
+static void OrderModel(u8 g)
+{
+    static u8 sData[BLOCK_BUFFER_SIZE];
+    u8 limit = (g == G_A) ? ORDER_A_COUNT : ORDER_B_COUNT;
+    u8 burst = (g == G_A) ? 6 : 4;
+    u32 i;
+
+    while (burst-- != 0 && sOrder[g].sent < limit)
+    {
+        u8 seq = sOrder[g].sent++;
+        u16 size = OrderSize(g, seq);
+
+        memset(sData, 0, sizeof(sData));
+        sData[0] = CONTROLLER_TWORETURNVALUES;
+        sData[1] = g;
+        sData[2] = seq;
+        for (i = 3; i < size; i++)
+            sData[i] = OrderByte(g, seq, i);
+        gActiveBattler = (u8)(g * 2 + (seq & 1));
+        PrepareBufferDataTransferLink(B_COMM_TO_ENGINE, size, sData);
+    }
+}
+
+// After this game's copy task ran: which message (if any) it delivered.
+static void OrderNote(u8 g)
+{
+    u32 b, i;
+
+    for (b = 0; b < MAX_BATTLERS_COUNT; b++)
+    {
+        u8 *p = gBattleBufferB[b];
+        u8 sender = p[1], seq = p[2];
+
+        if (p[0] != CONTROLLER_TWORETURNVALUES)
+            continue;
+        if (sender >= G_COUNT || seq >= ((sender == G_A) ? ORDER_A_COUNT : ORDER_B_COUNT) || sOrder[g].gotCount >= ORDER_TOTAL)
+        {
+            sOrder[g].bad = TRUE;
+        }
+        else
+        {
+            for (i = 3; i < OrderSize(sender, seq); i++)
+            {
+                if (p[i] != OrderByte(sender, seq, i))
+                    sOrder[g].bad = TRUE;
+            }
+            sOrder[g].got[sOrder[g].gotCount++] = (u16)(sender << 8 | seq);
+        }
+        p[0] = 0;
+    }
+}
+
+static void RunBattleOrderCase(bool8 hostIsMember, u8 net, bool8 slowConsumer)
+{
+    struct MpLinkCableStats a0, b0, a1, b1;
+    u32 failuresBefore = sFail;
+    u32 rejectsBefore;
+    u32 start, frame = 0;
+    u8 mask, laggy, g;
+    bool8 linkError = FALSE, ordered = TRUE;
+    u32 i;
+    char what[160];
+
+    snprintf(what, sizeof(what), "PS-121 battle messages from both players in order and intact: %s, %s%s",
+             hostIsMember ? "host member" : "host only sequences", sNetNames[net], slowConsumer ? ", slow consumer" : "");
+    memset(sOrder, 0, sizeof(sOrder));
+    L_CHECK(SetUpPair(hostIsMember, &mask, &laggy), "PS-121: session set-up");
+    LinkUp(mask, "PS-121: player-data exchange before the battle");
+    BattleInitGame(G_A, TRUE);
+    BattleInitGame(G_B, FALSE);
+    Enter(G_A); MpLink_GetCableStats(&a0); Leave();
+    Enter(G_B); MpLink_GetCableStats(&b0); Leave();
+    rejectsBefore = MP_LinkGetRejectCount();
+
+    start = MpTransport_GetTimeMs();
+    while ((sOrder[G_A].gotCount < ORDER_TOTAL || sOrder[G_B].gotCount < ORDER_TOTAL)
+        && (u32)(MpTransport_GetTimeMs() - start) < BATTLE_TIME_LIMIT_MS && !linkError)
+    {
+        // The slow consumer: B's copy task stops for a while (a long animation), its ring fills up.
+        u8 copyMask = (slowConsumer && frame >= 3 && frame < 90) ? 0x1 : 0x3;
+
+        BattleNetFrame(net, laggy, frame, OrderModel, copyMask);
+        for (g = 0; g < G_COUNT; g++)
+        {
+            BEnter(g);
+            OrderNote(g);
+            BLeave();
+        }
+        linkError = BattleLinkErrorAny();
+        frame++;
+    }
+    Enter(G_A); MpLink_GetCableStats(&a1); Leave();
+    Enter(G_B); MpLink_GetCableStats(&b1); Leave();
+
+    for (g = 0; g < G_COUNT; g++)
+    {
+        u8 next[G_COUNT] = { 0, 0 };
+
+        for (i = 0; i < sOrder[g].gotCount; i++)
+        {
+            u8 sender = (u8)(sOrder[g].got[i] >> 8);
+
+            if (sender >= G_COUNT || (u8)sOrder[g].got[i] != next[sender]++)
+                ordered = FALSE;
+        }
+    }
+    L_CHECK(sOrder[G_A].gotCount == ORDER_TOTAL && sOrder[G_B].gotCount == ORDER_TOTAL, "PS-121: both games got every battle message of both players");
+    L_CHECK(!sOrder[G_A].bad && !sOrder[G_B].bad, "PS-121: every battle message intact");
+    L_CHECK(ordered, "PS-121: each player's messages in the order they were sent");
+    L_CHECK(memcmp(sOrder[G_A].got, sOrder[G_B].got, sizeof(sOrder[G_A].got)) == 0, "PS-121: both games saw the same order (the bus order)");
+    L_CHECK(!linkError && MP_LinkGetRejectCount() == rejectsBefore, "PS-121: no link error, nothing rejected");
+    L_CHECK(BattleRingGuardOk(G_A) && BattleRingGuardOk(G_B), "PS-121: nothing written past either ring");
+    L_CHECK(a1.battleSent - a0.battleSent == ORDER_A_COUNT && b1.battleSent - b0.battleSent == ORDER_B_COUNT, "PS-121: every message went as LINK_BATTLE");
+    L_CHECK(a1.blocksSentFast + a1.blocksSentRows == a0.blocksSentFast + a0.blocksSentRows
+         && b1.blocksSentFast + b1.blocksSentRows == b0.blocksSentFast + b0.blocksSentRows, "PS-121: no SendBlock for battle messages");
+    L_CHECK(a1.battleRecvDirect - a0.battleRecvDirect == ORDER_TOTAL && b1.battleRecvDirect - b0.battleRecvDirect == ORDER_TOTAL,
+            "PS-121: every message went straight into the battle ring on both sides");
+    if (slowConsumer)
+        L_CHECK(b1.ringWaitTicks > b0.ringWaitTicks, "PS-121: the slow consumer's full ring made messages wait");
+    MP_LOG("selftest: link: PS-121 order (%s): %u frames; ring full on B for %u ticks; A's own message in its ring after %u ticks on average\n",
+           what, (unsigned)frame, (unsigned)(b1.ringWaitTicks - b0.ringWaitTicks),
+           (unsigned)((a1.ownBattle != a0.ownBattle) ? (a1.ownBattleTicks - a0.ownBattleTicks) / (a1.ownBattle - a0.ownBattle) : 0));
+    BattleEndGame(G_A);
+    BattleEndGame(G_B);
+    LinkDown(failuresBefore);
+    LeaveAll();
+    Report(what, failuresBefore);
+}
+
+// --- 5d. Measurements: a battle-like exchange through the battle link stack -----------------
+//
+// One exchange, as in a battle turn: the master's engine sends a controller command for the
+// slave's battler (0x30 bytes, B_COMM_TO_CONTROLLER) and waits until every controller is done
+// (gBattleControllerExecFlags == 0); the slave's player controller answers the engine
+// (B_COMM_TO_ENGINE) and says it is done, the master's link-opponent controller says it is done
+// (B_COMM_CONTROLLER_IS_DONE from each player): 4 battle messages on the bus, 2 from each side,
+// all through the real send task, receive path and copy task. Before PS-121
+// (MP_LinkSetDirectBattle(FALSE)) each one is a SendBlock (a PS-052 LINK_BLOCK); with PS-121 each
+// one is a LINK_BATTLE.
+
+#define BMEASURE_EXCHANGES  30
+#define BMEASURE_CMD_SIZE   0x30
+
+struct BattleMeasure
+{
+    u8 phase;
+    u8 seq;
+    u32 exchanges;
+    bool8 dataOk;
+};
+
+static struct BattleMeasure sBMeasure;
+
+static u8 BMeasureByte(u8 seq, u32 i)
+{
+    return (u8)(seq * 9 + i * 5 + 1);
+}
+
+static void BMeasureModel(u8 g)
+{
+    static u8 sCmd[BMEASURE_CMD_SIZE];
+    struct BattleMeasure *m = &sBMeasure;
+    u8 done[4] = { 0, 0, 0, 0 };
+    u8 reply[4];
+    u32 i;
+
+    // The master's engine (battle_main.c's gBattleMainFunc): one command, then wait for everyone.
+    if (g == G_A)
+    {
+        if (m->phase == 1 && gBattleControllerExecFlags == 0)
+        {
+            if (gBattleBufferB[1][0] != CONTROLLER_TWORETURNVALUES || gBattleBufferB[1][1] != m->seq || gBattleBufferB[1][2] != (u8)~m->seq)
+                m->dataOk = FALSE;
+            m->exchanges++;
+            m->seq++;
+            m->phase = 0;
+        }
+        if (m->phase == 0 && m->exchanges < BMEASURE_EXCHANGES && gBattleControllerExecFlags == 0)
+        {
+            sCmd[0] = CONTROLLER_CHOOSEACTION;
+            sCmd[1] = m->seq;
+            for (i = 2; i < BMEASURE_CMD_SIZE; i++)
+                sCmd[i] = BMeasureByte(m->seq, i);
+            gActiveBattler = 1;
+            PrepareBufferDataTransferLink(B_COMM_TO_CONTROLLER, BMEASURE_CMD_SIZE, sCmd);
+            MarkBattlerForControllerExec(1);
+            m->phase = 1;
+        }
+    }
+    // The controllers of battler 1 (gBattlerControllerFuncs): the slave's player controller
+    // answers, the master's link-opponent controller only completes. Both say they are done.
+    if ((gBattleControllerExecFlags & gBitTable[1]) && gBattleBufferA[1][0] == CONTROLLER_CHOOSEACTION)
+    {
+        for (i = 2; i < BMEASURE_CMD_SIZE; i++)
+        {
+            if (gBattleBufferA[1][i] != BMeasureByte(gBattleBufferA[1][1], i))
+                m->dataOk = FALSE;
+        }
+        gActiveBattler = 1;
+        if (g == G_B)
+        {
+            reply[0] = CONTROLLER_TWORETURNVALUES;
+            reply[1] = gBattleBufferA[1][1];
+            reply[2] = (u8)~gBattleBufferA[1][1];
+            reply[3] = 0;
+            PrepareBufferDataTransferLink(B_COMM_TO_ENGINE, 3, reply);
+        }
+        done[0] = GetMultiplayerId();
+        PrepareBufferDataTransferLink(B_COMM_CONTROLLER_IS_DONE, 4, done);
+        gBattleBufferA[1][0] = CONTROLLER_TERMINATOR_NOP;
+    }
+}
+
+static void RunBattleMeasure(bool8 hostIsMember, bool8 direct, u8 net, const char *name, struct MeasureResult *res)
+{
+    struct MpLinkCableStats a0, b0;
+    u32 failuresBefore = sFail;
+    u32 rejectsBefore;
+    u32 start;
+    u8 mask, laggy;
+    bool8 linkError = FALSE;
+    char what[200];
+
+    memset(res, 0, sizeof(*res));
+    memset(&sBMeasure, 0, sizeof(sBMeasure));
+    sBMeasure.dataOk = TRUE;
+    L_CHECK(SetUpPair(hostIsMember, &mask, &laggy), "PS-121 measure: session set-up");
+    MP_LinkSetDirectBattle(direct);
+    LinkUp(mask, "PS-121 measure: player-data exchange");
+    BattleInitGame(G_A, TRUE);
+    BattleInitGame(G_B, FALSE);
+    Enter(G_A); MpLink_GetCableStats(&a0); Leave();
+    Enter(G_B); MpLink_GetCableStats(&b0); Leave();
+    rejectsBefore = MP_LinkGetRejectCount();
+
+    start = MpTransport_GetTimeMs();
+    while (sBMeasure.exchanges < BMEASURE_EXCHANGES && (u32)(MpTransport_GetTimeMs() - start) < LINK_TIME_LIMIT_MS && !linkError)
+    {
+        BattleNetFrame(net, laggy, res->frames, BMeasureModel, 0x3);
+        res->frames++;
+        linkError = BattleLinkErrorAny();
+    }
+    res->exchanges = sBMeasure.exchanges;
+    Enter(G_A); MpLink_GetCableStats(&res->a); Leave();
+    Enter(G_B); MpLink_GetCableStats(&res->b); Leave();
+    res->a.blocksSentFast -= a0.blocksSentFast;     res->b.blocksSentFast -= b0.blocksSentFast;
+    res->a.battleSent -= a0.battleSent;             res->b.battleSent -= b0.battleSent;
+    res->a.battleRecvDirect -= a0.battleRecvDirect; res->b.battleRecvDirect -= b0.battleRecvDirect;
+    res->a.ownBlocks -= a0.ownBlocks;               res->a.ownBlockTicks -= a0.ownBlockTicks;
+    res->a.ownBattle -= a0.ownBattle;               res->a.ownBattleTicks -= a0.ownBattleTicks;
+    res->a.holdTicks -= a0.holdTicks;               res->b.holdTicks -= b0.holdTicks;
+
+    snprintf(what, sizeof(what), "PS-121 measure: %s", name);
+    L_CHECK(res->exchanges == BMEASURE_EXCHANGES, "PS-121 measure: every exchange completed in time");
+    L_CHECK(sBMeasure.dataOk, "PS-121 measure: every command and answer intact");
+    L_CHECK(!linkError && MP_LinkGetRejectCount() == rejectsBefore, "PS-121 measure: no link error, nothing rejected");
+    if (direct)
+        L_CHECK(res->a.battleSent == 2 * BMEASURE_EXCHANGES && res->b.battleSent == 2 * BMEASURE_EXCHANGES
+             && res->a.blocksSentFast == 0 && res->b.blocksSentFast == 0
+             && res->a.battleRecvDirect == 4 * BMEASURE_EXCHANGES && res->b.battleRecvDirect >= 4 * BMEASURE_EXCHANGES - 4,
+                "PS-121 measure: every battle message as LINK_BATTLE, straight into the battle rings");
+    else
+        L_CHECK(res->a.battleSent == 0 && res->b.battleSent == 0 && res->a.blocksSentFast == 2 * BMEASURE_EXCHANGES
+             && res->b.blocksSentFast == 2 * BMEASURE_EXCHANGES, "PS-121 measure: the baseline sends every battle message as a whole block (PS-052)");
+    {
+        u32 per10 = (res->exchanges != 0) ? res->frames * 10 / res->exchanges : 0;
+        u32 own10 = direct ? ((res->a.ownBattle != 0) ? res->a.ownBattleTicks * 10 / res->a.ownBattle : 0)
+                           : ((res->a.ownBlocks != 0) ? res->a.ownBlockTicks * 10 / res->a.ownBlocks : 0);
+
+        MP_LOG("selftest: link: PS-121 measure [%s]: %u exchanges in %u frames = %u.%u frames each; "
+               "master: our battle message back from the bus after %u.%u ticks, blocks held %u ticks; slave: blocks held %u ticks\n",
+               name, (unsigned)res->exchanges, (unsigned)res->frames, (unsigned)(per10 / 10), (unsigned)(per10 % 10),
+               (unsigned)(own10 / 10), (unsigned)(own10 % 10), (unsigned)res->a.holdTicks, (unsigned)res->b.holdTicks);
+    }
+    BattleEndGame(G_A);
+    BattleEndGame(G_B);
+    LinkDown(failuresBefore);
+    MP_LinkSetDirectBattle(TRUE);
+    LeaveAll();
+    Report(what, failuresBefore);
+}
+
+static void ScenarioDirectBattle(void)
+{
+    static const bool8 sHostIsMember[] = { TRUE, FALSE };
+    struct MeasureResult before, after;
+    u32 failuresBefore;
+    u8 net, h;
+    char name[160];
+
+    L_CHECK(MP_BattleLinkSelftestState(NULL, 0, FALSE) <= BATTLE_STATE_CAP, "PS-121: the battle link state fits the selftest buffer");
+    if (MP_BattleLinkSelftestState(NULL, 0, FALSE) > BATTLE_STATE_CAP)
+        return;
+    MP_BattleLinkSelftestState(sBattleNeutral, BATTLE_STATE_CAP, FALSE);
+
+    TestBattleParser();
+    TestBattleDeliverBounds();
+
+    // 5c. Order and integrity.
+    RunBattleOrderCase(TRUE, NET_CLEAN, FALSE);
+    RunBattleOrderCase(TRUE, NET_LAG, TRUE);
+    RunBattleOrderCase(FALSE, NET_JITTER, FALSE);
+    RunBattleOrderCase(FALSE, NET_LAG, TRUE);
+
+    // 5d. Measurements: before (battle messages as PS-052 whole blocks) and after (LINK_BATTLE).
+    for (h = 0; h < ARRAY_COUNT(sHostIsMember); h++)
+    {
+        const char *setUp = sHostIsMember[h] ? "host member" : "host only sequences";
+
+        for (net = NET_CLEAN; net <= NET_LAG; net++)
+        {
+            failuresBefore = sFail;
+            snprintf(name, sizeof(name), "%s, %s, battle messages as whole blocks (before = PS-052)", setUp, sNetNames[net]);
+            RunBattleMeasure(sHostIsMember[h], FALSE, net, name, &before);
+            snprintf(name, sizeof(name), "%s, %s, direct battle messages (PS-121)", setUp, sNetNames[net]);
+            RunBattleMeasure(sHostIsMember[h], TRUE, net, name, &after);
+            if (net != NET_JITTER) // random withholding differs from run to run: logged only
+                L_CHECK(after.frames < before.frames, "PS-121 measure: direct battle messages are faster than whole blocks");
+            if (before.frames != 0 && after.frames != 0)
+                MP_LOG("selftest: link: PS-121 measure [%s, %s]: %u -> %u frames for %u exchanges (%u.%u -> %u.%u frames each), speed-up x%u.%u\n",
+                       setUp, sNetNames[net], (unsigned)before.frames, (unsigned)after.frames, (unsigned)BMEASURE_EXCHANGES,
+                       (unsigned)(before.frames * 10 / BMEASURE_EXCHANGES / 10), (unsigned)(before.frames * 10 / BMEASURE_EXCHANGES % 10),
+                       (unsigned)(after.frames * 10 / BMEASURE_EXCHANGES / 10), (unsigned)(after.frames * 10 / BMEASURE_EXCHANGES % 10),
+                       (unsigned)(before.frames * 10 / after.frames / 10), (unsigned)(before.frames * 10 / after.frames % 10));
+            snprintf(name, sizeof(name), "PS-121 measure: %s, %s: direct battle messages beat whole blocks", setUp, sNetNames[net]);
+            Report(name, failuresBefore);
+        }
+    }
+    MP_BattleLinkSelftestState(sBattleNeutral, BATTLE_STATE_CAP, TRUE);
+}
+
 // No group: the cable is unplugged, exactly like single-player with the old stub.
 static void ScenarioNoGroup(void)
 {
@@ -2002,10 +2706,12 @@ u32 MpSelftest_Link(void)
     ScenarioAgreedExit(TRUE);   // PS-051: the host is the leader (the usual play-test set-up)
     ScenarioAgreedExit(FALSE);  // PS-051: two clients, the host only sequences
     ScenarioFastCable();        // PS-052: whole blocks, row pacing, measurements
+    ScenarioDirectBattle();     // PS-121: direct battle messages, order, measurements
 
     // Leave the process as it was: the boot state of link.c, no sessions, PS-052 defaults.
     MP_LinkSetFastBlocks(TRUE);
     MP_LinkSetRowCatchUp(TRUE);
+    MP_LinkSetDirectBattle(TRUE); // PS-121
     MpLink_SetSelftestObserver(NULL);
     MP_LinkSelftestState(sNeutralLink, sizeof(sNeutralLink), TRUE);
     gSaveBlock1Ptr = sSavedPtr1;

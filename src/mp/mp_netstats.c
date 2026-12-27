@@ -80,6 +80,8 @@ const char *MpNetStats_TypeName(u8 type)
     case MP_MSG_TRADE_COMMIT:       return "TRADE_COMMIT";
     case MP_MSG_TRADE_RECOVER:      return "TRADE_RECOVER";
     case MP_MSG_LINK_DONE:          return "LINK_DONE";
+    case MP_MSG_LINK_BLOCK:         return "LINK_BLOCK";
+    case MP_MSG_LINK_BATTLE:        return "LINK_BATTLE"; // PS-121
     case MP_MSG_DEBUG_ECHO:         return "DEBUG_ECHO";
     }
     return "?";
