@@ -248,7 +248,8 @@
 // PS-100: graphics ids are u16 (struct ObjectEvent / ObjectEventTemplate, the object_event macro, save format 4).
 // Hoenn keeps ids 0..239 byte for byte; the dynamic ids stay 240..255 (OBJ_EVENT_GFX_VAR_0..F); the Kanto
 // sprites imported by tools/kanto_import start at OBJ_EVENT_GFX_KANTO_FIRST (256), see the block below.
-// NUM_OBJ_EVENT_GFX is the end of that block. Johto would continue after it.
+// PS-118: the hand-made Red / Leaf sprites follow at fixed ids from OBJ_EVENT_GFX_KANTO_PLAYER_FIRST (512), see the end of
+// the Kanto block. NUM_OBJ_EVENT_GFX is the end of those. Johto would continue after it.
 #define NUM_HOENN_OBJ_EVENT_GFX                  240 // the vanilla table (PS-098 took the last free id, 239, for the S.S. ANNE)
 
 
@@ -398,7 +399,19 @@
 #define OBJ_EVENT_GFX_KANTO_RED_SURF                 (OBJ_EVENT_GFX_KANTO_FIRST + 117)
 #define OBJ_EVENT_GFX_KANTO_COUNT                    118
 // KANTO_EVENTS_END
-#define NUM_OBJ_EVENT_GFX                        (OBJ_EVENT_GFX_KANTO_FIRST + OBJ_EVENT_GFX_KANTO_COUNT)
+
+// PS-118: Red's and Leaf's sprites for the states FireRed has no art for (diving, watering a berry), hand-made from Emerald's
+// Brendan / May sheets and pokefirered's Red / Leaf (graphics/object_events/pics/people/kanto_player/). They are not importer
+// output, so they sit outside its block at fixed ids that leave room for it to grow: an importer run never moves them, and
+// saves hold graphics ids. src/region.c (sPlayerLook_Kanto) uses them. GREEN is Leaf, as in pokefirered's names.
+#define OBJ_EVENT_GFX_KANTO_PLAYER_FIRST         512
+#define OBJ_EVENT_GFX_KANTO_RED_UNDERWATER       (OBJ_EVENT_GFX_KANTO_PLAYER_FIRST + 0)
+#define OBJ_EVENT_GFX_KANTO_GREEN_UNDERWATER     (OBJ_EVENT_GFX_KANTO_PLAYER_FIRST + 1)
+#define OBJ_EVENT_GFX_KANTO_RED_WATERING         (OBJ_EVENT_GFX_KANTO_PLAYER_FIRST + 2)
+#define OBJ_EVENT_GFX_KANTO_GREEN_WATERING       (OBJ_EVENT_GFX_KANTO_PLAYER_FIRST + 3)
+#define OBJ_EVENT_GFX_KANTO_PLAYER_COUNT         4
+
+#define NUM_OBJ_EVENT_GFX                        (OBJ_EVENT_GFX_KANTO_PLAYER_FIRST + OBJ_EVENT_GFX_KANTO_PLAYER_COUNT) // PS-118: was the end of the Kanto block
 
 #define SHADOW_SIZE_S   0
 #define SHADOW_SIZE_M   1

@@ -91,13 +91,15 @@ static void TestGraphicsAndActions(void)
     A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_PLAYER, MALE, MP_AVATAR_SURFING) == OBJ_EVENT_GFX_BRENDAN_SURFING, "Brendan surfing");
     A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_PLAYER, FEMALE, MP_AVATAR_UNDERWATER) == OBJ_EVENT_GFX_MAY_UNDERWATER, "May underwater");
     A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_PLAYER, 2, MP_AVATAR_STATE_COUNT) == OBJ_EVENT_GFX_BRENDAN_NORMAL, "bad gender / state -> Brendan on foot");
-    // PS-116: the Kanto style (a game started in Kanto) is FireRed's Red / Leaf, its two bike states apart; FireRed has no diver
+    // PS-116: the Kanto style (a game started in Kanto) is FireRed's Red / Leaf, its two bike states apart (PS-118: and the
+    // hand-made Red / Leaf divers, FireRed has none)
     A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_KANTO, MALE, MP_AVATAR_ON_FOOT) == OBJ_EVENT_GFX_KANTO_RED_NORMAL, "Red on foot");
     A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_KANTO, FEMALE, MP_AVATAR_ON_FOOT) == OBJ_EVENT_GFX_KANTO_GREEN_NORMAL, "Leaf on foot");
     A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_KANTO, MALE, MP_AVATAR_MACH_BIKE) == OBJ_EVENT_GFX_KANTO_RED_BIKE, "Red mach bike");
     A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_KANTO, FEMALE, MP_AVATAR_ACRO_BIKE) == OBJ_EVENT_GFX_KANTO_GREEN_ACRO_BIKE, "Leaf acro bike");
     A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_KANTO, MALE, MP_AVATAR_SURFING) == OBJ_EVENT_GFX_KANTO_RED_SURF, "Red surfing");
-    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_KANTO, FEMALE, MP_AVATAR_UNDERWATER) == OBJ_EVENT_GFX_MAY_UNDERWATER, "Leaf underwater (Emerald's diver)");
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_KANTO, MALE, MP_AVATAR_UNDERWATER) == OBJ_EVENT_GFX_KANTO_RED_UNDERWATER, "Red underwater"); // PS-118
+    A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_KANTO, FEMALE, MP_AVATAR_UNDERWATER) == OBJ_EVENT_GFX_KANTO_GREEN_UNDERWATER, "Leaf underwater"); // PS-118
     A_CHECK(MpAvatar_GraphicsId(MP_AVATAR_STYLE_COUNT, FEMALE, MP_AVATAR_ON_FOOT) == OBJ_EVENT_GFX_MAY_NORMAL, "bad style -> Brendan / May");
     A_CHECK(MpAvatar_GraphicsId(0xFF, MALE, MP_AVATAR_SURFING) == OBJ_EVENT_GFX_BRENDAN_SURFING, "bad style keeps the state");
 

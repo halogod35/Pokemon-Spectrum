@@ -123,8 +123,9 @@ static const struct RegionGhostMaps sKantoGhostMaps =
 // PS-116: the player's look. Emerald's Brendan / May (a region with a NULL playerLook, Hoenn) and FireRed's Red / Leaf (a game
 // started in Kanto). Red's and Leaf's sprites are pokefirered's, copied by tools/kanto_import (OBJ_EVENT_GFX_KANTO_RED_* /
 // _GREEN_*: pokefirered calls Leaf's sprites GREEN); their back and front pictures and the NPC-palette Red / Leaf sprites are
-// Emerald's own (it has them for FRLG link partners). FireRed has no underwater, watering or decorating sprite: underwater
-// keeps Emerald's diver, watering shows the walking sprite, decorating Emerald's Red / Leaf.
+// Emerald's own (it has them for FRLG link partners). FireRed has no underwater, watering or decorating sprite: PS-118 made
+// Red's and Leaf's diver and watering sprites from Emerald's Brendan / May poses (OBJ_EVENT_GFX_KANTO_RED/GREEN_UNDERWATER /
+// _WATERING, hand-made, not importer output); decorating uses Emerald's Red / Leaf.
 static const struct RegionPlayerLook sPlayerLook_Emerald =
 {
     .avatarGfx =
@@ -161,10 +162,10 @@ static const struct RegionPlayerLook sPlayerLook_Kanto =
         [PLAYER_AVATAR_STATE_MACH_BIKE]  = {OBJ_EVENT_GFX_KANTO_RED_BIKE,       OBJ_EVENT_GFX_KANTO_GREEN_BIKE},
         [PLAYER_AVATAR_STATE_ACRO_BIKE]  = {OBJ_EVENT_GFX_KANTO_RED_ACRO_BIKE,  OBJ_EVENT_GFX_KANTO_GREEN_ACRO_BIKE},
         [PLAYER_AVATAR_STATE_SURFING]    = {OBJ_EVENT_GFX_KANTO_RED_SURF,       OBJ_EVENT_GFX_KANTO_GREEN_SURF},
-        [PLAYER_AVATAR_STATE_UNDERWATER] = {OBJ_EVENT_GFX_BRENDAN_UNDERWATER,   OBJ_EVENT_GFX_MAY_UNDERWATER},
+        [PLAYER_AVATAR_STATE_UNDERWATER] = {OBJ_EVENT_GFX_KANTO_RED_UNDERWATER, OBJ_EVENT_GFX_KANTO_GREEN_UNDERWATER}, // PS-118: hand-made diver
         [PLAYER_AVATAR_STATE_FIELD_MOVE] = {OBJ_EVENT_GFX_KANTO_RED_FIELD_MOVE, OBJ_EVENT_GFX_KANTO_GREEN_FIELD_MOVE},
         [PLAYER_AVATAR_STATE_FISHING]    = {OBJ_EVENT_GFX_KANTO_RED_FISH,       OBJ_EVENT_GFX_KANTO_GREEN_FISH},
-        [PLAYER_AVATAR_STATE_WATERING]   = {OBJ_EVENT_GFX_KANTO_RED_NORMAL,     OBJ_EVENT_GFX_KANTO_GREEN_NORMAL},
+        [PLAYER_AVATAR_STATE_WATERING]   = {OBJ_EVENT_GFX_KANTO_RED_WATERING,   OBJ_EVENT_GFX_KANTO_GREEN_WATERING},   // PS-118: hand-made, with the can
     },
     .npcGfx = {OBJ_EVENT_GFX_RED, OBJ_EVENT_GFX_LEAF},
     .decoratingGfx = {OBJ_EVENT_GFX_RED, OBJ_EVENT_GFX_LEAF},
