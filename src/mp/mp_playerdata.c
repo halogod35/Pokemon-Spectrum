@@ -30,6 +30,7 @@
 #include "constants/moves.h"
 #include "constants/pokemon.h"
 #include "constants/species.h"
+#include "constants/trainers.h" // PS-117: FACILITY_CLASS_*
 #include "mp/mp.h"
 #include "mp/mp_internal.h"
 #include "mp/mp_playerdata.h"
@@ -403,6 +404,125 @@ static void PdTestBuildCard(void)
     PdReport("trainer card built from a save (read only)", failuresBefore);
 }
 
+// PS-117: a card over the virtual cable, as the Cable Club (cable_club.c Task_LinkupAwaitTrainerCardData) and the Union Room
+// (Task_ExchangeCards) carry it: TrainerCard_GenerateCardForLinkPlayer into the send buffer, the sender's own additions
+// (the Cable Club's two chosen species, the Union Room's Wonder Card id in hasAllFrontierSymbols), a BLOCK_REQ_SIZE_100
+// block, CopyTrainerCardData from a receive buffer whose bytes past the block are stale, then ShowTrainerCardInLink's
+// MP_SanitizeTrainerCard. The START menu's card while linked shows the same gTrainerCards entry.
+#define PD_CABLE_CARD_BYTES 100 // BLOCK_REQ_SIZE_100
+STATIC_ASSERT(sizeof(struct TrainerCard) >= PD_CABLE_CARD_BYTES, PdCableCardFitsInTrainerCard);
+
+static void PdCableCardRoundTrip(struct TrainerCard *got, const struct TrainerCard *sent, u8 version)
+{
+    u8 wire[PD_CABLE_CARD_BYTES];
+    struct TrainerCard recv;
+
+    memcpy(wire, sent, sizeof(wire));
+    memset(&recv, 0xEE, sizeof(recv));
+    memcpy(&recv, wire, sizeof(wire));
+    CopyTrainerCardData(got, &recv, version);
+    MP_SanitizeTrainerCard(got);
+}
+
+static void PdBuildCableCard(struct TrainerCard *sent)
+{
+    memset(sent, 0, sizeof(*sent));
+    TrainerCard_GenerateCardForLinkPlayer(sent);
+    sent->monSpecies[0] = SPECIES_BULBASAUR;
+    sent->monSpecies[1] = SPECIES_PIKACHU;
+    sent->hasAllFrontierSymbols = 0x1234;
+}
+
+// The card the PS-042 multiplayer message gives for the same save: every path must show the same HOME, badges, and look.
+static bool8 PdCableCardMatchesMessageCard(const struct TrainerCard *cable)
+{
+    struct MpTrainerCard msgCard;
+    struct TrainerCard viaMsg;
+
+    MP_BuildLocalTrainerCard(&msgCard);
+    MpPlayerData_ToTrainerCard(&msgCard, &viaMsg);
+    return viaMsg.hasRegionData == cable->hasRegionData
+        && viaMsg.startRegion == cable->startRegion
+        && memcmp(viaMsg.regionBadges, cable->regionBadges, sizeof(viaMsg.regionBadges)) == 0
+        && TrainerCard_GetOwnerFacilityClass(&viaMsg) == TrainerCard_GetOwnerFacilityClass(cable);
+}
+
+static void PdTestCableCard(void)
+{
+    struct SaveBlock1 *realSave1 = gSaveBlock1Ptr;
+    struct SaveBlock2 *realSave2 = gSaveBlock2Ptr;
+    struct TrainerCard sent, got;
+    u32 failuresBefore = sPdFail;
+
+    // A Kanto game played as Leaf, with Hoenn badge 1 and Kanto badge 3.
+    memset(&sPdSave1, 0, sizeof(sPdSave1));
+    memset(&sPdSave2, 0, sizeof(sPdSave2));
+    memset(sPdSave2.playerName, EOS, sizeof(sPdSave2.playerName));
+    sPdSave2.playerName[0] = CHAR_L;
+    sPdSave2.playerGender = FEMALE;
+    sPdSave2.startRegion = REGION_KANTO;
+    gSaveBlock1Ptr = &sPdSave1;
+    gSaveBlock2Ptr = &sPdSave2;
+    FlagSet(GetRegionInfo(REGION_HOENN)->firstBadgeFlag);
+    FlagSet(GetRegionInfo(REGION_KANTO)->firstBadgeFlag + 2);
+    PdBuildCableCard(&sent);
+    PdCableCardRoundTrip(&got, &sent, VERSION_EMERALD);
+    PD_CHECK(got.hasRegionData && got.startRegion == REGION_KANTO, "cable card: HOME is KANTO (PS-117)");
+    PD_CHECK(got.regionBadges[REGION_HOENN] == 0x01 && got.regionBadges[REGION_KANTO] == 0x04, "cable card: every region's badges (PS-117)");
+    PD_CHECK(TrainerCard_GetOwnerFacilityClass(&got) == FACILITY_CLASS_LEAF, "cable card: a Kanto start shows Leaf (PS-117)");
+    PD_CHECK(got.monSpecies[0] == SPECIES_BULBASAUR && got.monSpecies[1] == SPECIES_PIKACHU,
+             "cable card: the Cable Club's chosen species survive next to the region data (PS-117)");
+    PD_CHECK(got.gender == FEMALE && got.playerName[0] == CHAR_L, "cable card: name and gender (PS-117)");
+    PD_CHECK(PdCableCardMatchesMessageCard(&got), "cable card: same HOME, badges, and look as the multiplayer message card (PS-117)");
+
+    // A Hoenn game played as Brendan, with Hoenn badges 1 and 8 and no Kanto badge.
+    memset(&sPdSave1, 0, sizeof(sPdSave1));
+    sPdSave2.playerGender = MALE;
+    sPdSave2.startRegion = REGION_HOENN;
+    FlagSet(GetRegionInfo(REGION_HOENN)->firstBadgeFlag);
+    FlagSet(GetRegionInfo(REGION_HOENN)->firstBadgeFlag + 7);
+    PdBuildCableCard(&sent);
+    PdCableCardRoundTrip(&got, &sent, VERSION_EMERALD);
+    PD_CHECK(got.hasRegionData && got.startRegion == REGION_HOENN, "cable card: HOME is HOENN (PS-117)");
+    PD_CHECK(got.regionBadges[REGION_HOENN] == 0x81 && got.regionBadges[REGION_KANTO] == 0, "cable card: Hoenn badges only (PS-117)");
+    PD_CHECK(TrainerCard_GetOwnerFacilityClass(&got) == FACILITY_CLASS_BRENDAN, "cable card: a Hoenn start shows Brendan (PS-117)");
+    PD_CHECK(PdCableCardMatchesMessageCard(&got), "cable card: Hoenn card matches the multiplayer message card (PS-117)");
+
+    // Bad input from the partner (untrusted).
+    sPdSave2.playerGender = FEMALE;
+    sPdSave2.startRegion = REGION_KANTO;
+    PdBuildCableCard(&sent);
+    sent.filler[TRAINER_CARD_LINK_REGION_START] = 0x40;
+    PdCableCardRoundTrip(&got, &sent, VERSION_EMERALD);
+    PD_CHECK(got.hasRegionData && got.startRegion == REGION_NONE, "cable card: an unknown start region shows as none (PS-117)");
+    PD_CHECK(TrainerCard_GetOwnerFacilityClass(&got) == FACILITY_CLASS_MAY, "cable card: an unknown start region keeps Emerald's May (PS-117)");
+    sent.filler[TRAINER_CARD_LINK_REGION_START] = REGION_NONE;
+    PdCableCardRoundTrip(&got, &sent, VERSION_EMERALD);
+    PD_CHECK(got.startRegion == REGION_NONE && TrainerCard_GetOwnerFacilityClass(&got) == FACILITY_CLASS_MAY,
+             "cable card: REGION_NONE is not known (PS-117)");
+    sent.filler[0] = 0;
+    PdCableCardRoundTrip(&got, &sent, VERSION_EMERALD);
+    PD_CHECK(!got.hasRegionData && got.regionBadges[REGION_HOENN] == 0 && got.regionBadges[REGION_KANTO] == 0,
+             "cable card without the marker: no HOME and empty boxes (PS-117)");
+    PD_CHECK(TrainerCard_GetOwnerFacilityClass(&got) == FACILITY_CLASS_MAY, "cable card without the marker: Emerald's May (PS-117)");
+    PdBuildCableCard(&sent);
+    sent.filler[TRAINER_CARD_LINK_REGION_BADGES + REGION_KANTO] = 0xFF;
+    PdCableCardRoundTrip(&got, &sent, VERSION_EMERALD);
+    PD_CHECK(got.regionBadges[REGION_KANTO] == 0xFF, "cable card: a full badge mask is kept (PS-117)");
+    PdCableCardRoundTrip(&got, &sent, VERSION_RUBY);
+    PD_CHECK(!got.hasRegionData && TrainerCard_GetOwnerFacilityClass(&got) == FACILITY_CLASS_RS_MAY,
+             "cable card claiming Ruby: no region data, Ruby's own player (PS-117)");
+    got.version = VERSION_EMERALD;
+    got.hasRegionData = TRUE;
+    got.startRegion = REGION_KANTO;
+    got.gender = 7;
+    PD_CHECK(TrainerCard_GetOwnerFacilityClass(&got) == FACILITY_CLASS_RED, "owner look: a bad gender is read as male (PS-117)");
+
+    gSaveBlock1Ptr = realSave1;
+    gSaveBlock2Ptr = realSave2;
+    PdReport("trainer card over the virtual cable (PS-117)", failuresBefore);
+}
+
 static void PdTestToTrainerCard(void)
 {
     struct MpTrainerCard in;
@@ -629,6 +749,7 @@ u32 MpPlayerData_SelfTest(void)
 {
     sPdFail = 0;
     PdTestBuildCard();
+    PdTestCableCard(); // PS-117
     PdTestToTrainerCard();
     PdTestValidateMon();
     PdTestBuildParty();

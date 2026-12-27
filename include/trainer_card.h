@@ -87,5 +87,6 @@ void ShowPlayerTrainerCard(void (*callback)(void));
 void ShowTrainerCardInLink(u8 cardId, void (*callback)(void));
 void TrainerCard_GenerateCardForLinkPlayer(struct TrainerCard *trainerCard);
 void TrainerCard_FillRegionData(struct TrainerCard *trainerCard); // PS-110
+u16 TrainerCard_GetOwnerFacilityClass(const struct TrainerCard *trainerCard); // PS-117: whose front picture the card shows
 
 #endif // GUARD_TRAINER_CARD_H
