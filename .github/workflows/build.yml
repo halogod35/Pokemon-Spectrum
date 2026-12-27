@@ -108,6 +108,15 @@ jobs:
           fi
           echo "boot smoke test: still running after 40 s, OK"
 
+      # PS-119: the boot above must also have written its output to the log file next to the save
+      # (ci_boot.sav -> ci_boot.log), not only to the terminal.
+      - name: Log file check
+        run: |
+          ls -l ci_boot.log*
+          head -n 20 ci_boot.log
+          grep -q '^\[log\] build ' ci_boot.log || { echo "::error::ci_boot.log has no [log] build line (PS-119)"; exit 1; }
+          grep -q '^Renderer: ' ci_boot.log || { echo "::error::ci_boot.log is missing the game's own output (PS-119)"; exit 1; }
+
       # PS-058: audio check. Boots the real game (fresh save: intro and title music) with the
       # dummy SDL drivers and --audio-stats, 20 s per run. The dummy audio driver consumes 1024
       # samples every 24 ms, about 1.5% faster than a real 42048 Hz sound card, so this is a
@@ -219,6 +228,14 @@ jobs:
         run: |
           chmod +x tools/ci/check_xp_imports.sh
           tools/ci/check_xp_imports.sh ${{ matrix.triplet }}-objdump pokemon-spectrum${{ matrix.bits }}.exe SDL2/${{ matrix.triplet }}/bin/SDL2.dll
+
+      # PS-119: the exe must be a GUI-subsystem program (-mwindows), or Windows opens a console window
+      # next to the game when it is started from Explorer.
+      - name: GUI subsystem check
+        run: |
+          sub=$(${{ matrix.triplet }}-objdump -p pokemon-spectrum${{ matrix.bits }}.exe | grep -E '^Subsystem')
+          echo "$sub"
+          echo "$sub" | grep -q 'Windows GUI' || { echo "::error::pokemon-spectrum${{ matrix.bits }}.exe is not a GUI-subsystem exe (PS-119)"; exit 1; }
 
       - name: Package executable with SDL2.dll
         run: |

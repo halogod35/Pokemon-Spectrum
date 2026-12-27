@@ -90,6 +90,9 @@ ifeq ($(TARGET_OS),WINDOWS)
   OS_CFLAGS :=
   # PS-083: no -lxinput. XInput is loaded at run time (sdl2.c) so the exe starts on Windows XP / without XINPUT1_3.dll.
   OS_LFLAGS := -lwinmm -Wl,-Map,pokemon-spectrum.map # MP: map file for the crash reporter (BUG-003)
+  # PS-119: a GUI-subsystem exe, so Windows opens no console window (the log file takes the output;
+  # --console opens a console at run time). SDL2main supplies WinMain. Same on Windows XP.
+  OS_LFLAGS += -mwindows
   BUILD_FEXTENSION := .exe
 else
   OS_CFLAGS :=
