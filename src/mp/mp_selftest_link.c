@@ -3926,8 +3926,8 @@ static void RunHostRunBattle(bool8 hostIsMember, bool8 hostRun, u8 net, u32 seed
         L_CHECK(sHr.badReads == 0, "PS-122: the engine only read answers to its questions");
         L_CHECK(res->a.behind == 0, "PS-122: every command acknowledged at the end");
         L_CHECK(res->a.on == hostRun && res->b.on == hostRun, "PS-122: the mode stayed as set");
-        if (hostRun && res->turns >= 3) // a forfeit in the first turn streams little
-            L_CHECK(res->a.streamed > res->a.waited, "PS-122: most commands streamed without waiting for the other player");
+        if (hostRun)
+            L_CHECK(res->a.streamed > res->a.waited || res->turns < 3, "PS-122: most commands streamed without waiting for the other player"); // a forfeit in the first turn streams little
         else
             L_CHECK(res->a.streamed == 0 && res->b.gateWaits == 0, "PS-122: lockstep: nothing streamed, no gate");
     }
