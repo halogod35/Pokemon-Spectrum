@@ -24,6 +24,7 @@ its own save file and its own multiplayer role, without going through menus.
 | `--mp-link-test` | **Test only** (PS-046). With `--host` / `--join`: once slots 0 and 1 are in the session and in the overworld, both form a link group, `OpenLink()`, run the player-data exchange and 3 × 200-byte `SendBlock` rounds, close, and repeat every second. Each step is logged as `[MP] link test: ...`. Kill one instance and the other logs `link-error path reached` and shows the game's link error screen (recovery is PS-048; close the window). | off |
 | `--mp-link-stats` | PS-052: log link cable measurements (rows, blocks, waits) for each link activity. See "Fast cable measurements" below. | off |
 | `--mp-link-rows` | **Test only** (PS-052). Send link blocks row by row like the GBA cable (no `LINK_BLOCK`), to compare. | off |
+| `--mp-battle-lockstep` | Link battles in lockstep (PS-121 and before): the master waits for both players after every battle command. Either game with it makes the battle lockstep (PS-122). | off |
 | `--mp-link-battle-blocks` | **Test only** (PS-121). Send battle messages as whole link blocks (`LINK_BLOCK`, as before PS-121) instead of `LINK_BATTLE`, to compare. | off |
 | `--mp-net-loss <pct>` | **Test only** (PS-054). Drop `pct` % (0–100) of this game's UDP datagrams at random, both directions. See "Faking a bad connection" below. | 0 |
 | `--mp-fake-protocol <n>` | **Test only.** Advertise protocol version `n` (0–65535) in HELLO, so a normal host answers `REJECT(VERSION)`. | off |
@@ -243,6 +244,21 @@ once with `--mp-link-stats` on both and once with `--mp-link-stats --mp-link-bat
 and compare the `battle link: turn` lines. The F number is the wait from the second choice to the
 turn playing when both choose together. The flight recorder shows a tick that put a battle message
 into the battle ring as `rxD=<link id>,<size>`, and a tick that sent battle messages as `tx=FB0D`.
+
+## Host-run battles (PS-122)
+
+Since PS-122 a two-player link battle no longer waits for both players after every battle command:
+the host's game (the link master) runs the battle and streams each turn, and the other player's game
+plays it back at its own pace (protocol.md 6.12 "Host-run battles"). Both games log at the battle
+start `[MP] battle: the host runs the battle (PS-122)` or `[MP] battle: lockstep battle (...)`.
+
+| Flag | Effect | Default |
+|---|---|---|
+| `--mp-battle-lockstep` | This game does not offer host-run battles, so the battle runs in lockstep as before PS-122. One game with it is enough. | off |
+
+To compare: play the same kind of battle with `--mp-link-stats` on both, once as is and once with
+`--mp-battle-lockstep` on one game, and compare the `battle link: turn` lines (on the host) and the
+feel. A refused message logs `link: rejected data from the link partner (host-run: ...)` with the reason.
 
 ## Faking a bad connection (PS-054)
 

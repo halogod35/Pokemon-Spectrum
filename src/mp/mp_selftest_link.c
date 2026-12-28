@@ -43,6 +43,7 @@
 #include "main.h"
 #include "string_util.h"
 #include "task.h"
+#include "constants/abilities.h" // PS-122
 #include "constants/battle_string_ids.h" // PS-122
 #include "constants/characters.h"
 #include "constants/moves.h" // PS-122
@@ -3258,7 +3259,7 @@ static void HrStartEnd(u8 loser)
 // The master's engine: one step per frame once every controller it waits for is done.
 static void HrEngine(void)
 {
-    u8 b, i, n, o, partner;
+    u8 b, i, n, o;
     static const u8 sOrder[3] = { 0x01, 0x23, 0x45 };
 
     if (gBattleControllerExecFlags != 0)

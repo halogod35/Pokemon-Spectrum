@@ -1,7 +1,7 @@
 # Pokémon Spectrum — Multiplayer Wire Protocol
 
 - **Card:** PS-010 (spec), implemented by PS-011 (transport), PS-012 (session), PS-013 (summary), PS-030 (presence), PS-041 (interaction requests), PS-046 (virtual link cable), PS-042 (trainer card), PS-043 (view party), PS-110 (trainer card regions)
-- **Protocol version:** `MP_PROTOCOL_VERSION = 16` (2 = `INTERACT_*`, PS-041; 3 = `LINK_*`, PS-046; 4 = `TRAINER_CARD_DATA`, PS-042; 5 = `PARTY_DATA`, PS-043; 6 = `TRADE_COMMIT`, PS-044; 7 = `TRADE_RECOVER`, PS-050; 8 = INTERACT kind BATTLE_DOUBLE, PS-045; 9 = `LINK_DONE`, PS-051; 10 = `LINK_BLOCK`, PS-052; 11 = reconnect token, `RESUME`, `PLAYER_STATUS`, PS-054; 12 = INTERACT kind MIX_RECORDS and `summaryFlags` bit 0, PS-089; 13 = `TRAINER_CARD_DATA` start region and per-region badges, PS-110; 14 = `PlayerSummary.badges` counts every region's badges, link-layout trainer cards carry HOME, PS-111; 15 = `avatarStyle` KANTO and the LinkPlayer's avatar style, PS-116; 16 = `LINK_BATTLE`, PS-121; see section 11)
+- **Protocol version:** `MP_PROTOCOL_VERSION = 17` (2 = `INTERACT_*`, PS-041; 3 = `LINK_*`, PS-046; 4 = `TRAINER_CARD_DATA`, PS-042; 5 = `PARTY_DATA`, PS-043; 6 = `TRADE_COMMIT`, PS-044; 7 = `TRADE_RECOVER`, PS-050; 8 = INTERACT kind BATTLE_DOUBLE, PS-045; 9 = `LINK_DONE`, PS-051; 10 = `LINK_BLOCK`, PS-052; 11 = reconnect token, `RESUME`, `PLAYER_STATUS`, PS-054; 12 = INTERACT kind MIX_RECORDS and `summaryFlags` bit 0, PS-089; 13 = `TRAINER_CARD_DATA` start region and per-region badges, PS-110; 14 = `PlayerSummary.badges` counts every region's badges, link-layout trainer cards carry HOME, PS-111; 15 = `avatarStyle` KANTO and the LinkPlayer's avatar style, PS-116; 16 = `LINK_BATTLE`, PS-121; 17 = host-run link battles, PS-122; see section 11)
 - **Status:** draft for Director approval
 - **Companion docs:** `design.md` (modules, API, build), `include/mp/mp.h` (public API)
 
@@ -509,7 +509,7 @@ the message only name the other party, and the host checks them against its tabl
   pending request is dropped. `PLAYER_LEFT` for the target ends the request (`UNAVAILABLE`).
 - A client receiving any INTERACT message whose `slot` is its own slot counts it malformed.
 
-### 6.12 Virtual link cable `LINK_*` (0x60–0x6B, 0x6E, 0x6F, 0x70) — PS-046, PS-051, PS-052, PS-121, channel 0
+### 6.12 Virtual link cable `LINK_*` (0x60–0x6B, 0x6E, 0x6F, 0x70) — PS-046, PS-051, PS-052, PS-121, PS-122, channel 0
 
 Emerald's cable link (`src/link.c`) runs unchanged over the session; see
 `research/PS-040-link-report.md` section 2 for the cable semantics being reproduced. The
@@ -695,6 +695,45 @@ lands where it always did. Sending: only on the bus, with whole blocks on, with 
 running (a close or standby handshake), and for messages of at most 256 bytes; anything else goes
 through `SendBlock` as before. `--mp-link-battle-blocks` (test only) sends battle
 messages as blocks, to compare; receiving works either way, so members may differ.
+
+**Host-run battles (PS-122, version 17).** Emerald's battle engine runs only on the link master
+(link id 0); the other game only runs controllers on the master's commands. Before version 17 the
+master's engine waited after **every** command until every player's controller had sent
+`B_COMM_CONTROLLER_IS_DONE` (lockstep). With host-run battles on, it waits for the other player only
+before it reads an answer (`GETMONDATA`, `CHOOSEACTION`, `CHOOSEMOVE`, `CHOOSEPOKEMON`, `YESNOBOX`,
+`OPENBAG`, `EXPUPDATE`, the return-value commands), before `ENDLINKBATTLE` (every command must be
+acknowledged first), for any unknown command, and when the other player is 16 commands behind
+(`MP_HOST_RUN_WINDOW`). The other game plays the stream back at its own pace. Three byte-level changes,
+all inside the battle messages (no new message type):
+
+- **Agreement.** Each game sets bit 14 (`MP_HOST_RUN_HEADER_BIT`, 0x4000) of the
+  `vsScreenHealthFlags` of the `LinkBattlerHeader` block it sends at the battle start (bits 0..11 are
+  the VS screen's balls, bit 15 the Frontier Pass) unless it runs with `--mp-battle-lockstep`. Both
+  games read both blocks: host-run is on only if both bits are set, there are exactly two link
+  players, and it is a plain single or double link battle (not multi, Battle Tower, recorded,
+  in-game partner, or wireless). Otherwise both play in lockstep, byte for byte as version 16.
+- **Concurrency mask.** In a `B_COMM_TO_CONTROLLER` message from the master, the high nibble of
+  byte 0 (the buffer id, 0..2) holds the battlers that had a controller busy or a command outbound
+  when the engine sent it. The other game may start that command while those controllers still play
+  theirs, never while any other of its controllers is busy, and never while the target battler's
+  own controller is busy. Every other message has a high nibble of 0.
+- **Sequence-stamped dones.** Byte 1 of a `B_COMM_CONTROLLER_IS_DONE` payload (unused before; byte 0
+  is the player id) is the number of commands (mod 256) that game's controller of that battler had
+  been handed. The master counts the commands it handed over per battler and releases a wait only
+  when the other player's done carries that count, so late or duplicate dones are harmless.
+
+Validation (host-run only, on top of PS-047; a refusal is a link error): from the other player, a
+controller command is refused, a done must carry the sender's own player id and a count not
+ahead of what was sent, an answer must be for one of the sender's battlers (or a `DATATRANSFER`),
+and the high nibble must be 0. The master checks each answer against its question: `CHOOSEACTION`
+→ fight, bag (the engine then says items can't be used), Pokémon, run (forfeit), or cancel-partner in a
+double battle; `CHOOSEMOVE` → `B_ACTION_EXEC_SCRIPT` with a slot 0..3 that holds a move, or 0xFFFF
+(back); `CHOOSEPOKEMON` → a party slot holding a non-egg Pokémon with HP that is not on the field
+and not the partner's pick, or `PARTY_SIZE` (cancel) unless it is a send-out; nothing but cancel when
+the menu said the Pokémon can't switch; any answer to a question that was not asked is refused. A
+move with 0 PP stays legal: the engine answers it with its own message and asks again, as before.
+In the copy task, host-run mode takes answers and dones together in one frame, at most one
+controller command per frame.
 
 Malformed (parser failure, wrong direction, wrong channel, an unassigned `0x71`–`0x7F` type; `0x6C` is 6.15, `0x6D` 6.16):
 dropped and counted against the 8.2 budget. Stale (other group, old epoch, old sequence): silent.
@@ -1343,9 +1382,9 @@ The build hash `0x12345678` is an illustrative value (a real one is an FNV-1a re
 Packet = 36 bytes:
 
 ```
-01 10 20 00                 header: type HELLO, version 16, length 32
+01 11 20 00                 header: type HELLO, version 17, length 32
 50 53 4D 50                 magic "PSMP"
-10 00                       protocolVersion 16
+11 00                       protocolVersion 17
 00 00                       reserved
 78 56 34 12                 buildHash 0x12345678
 00                          buildFlags
@@ -1380,4 +1419,5 @@ BB CD C2 FF FF FF FF FF     name "ASH" + EOS padding
 | 13 | PS-110 | `TRAINER_CARD_DATA` (6.13) grows from 56 to 60 bytes: `startRegion` (an unknown value is read as 0xFF, "not known"), a reserved byte, and one badge mask per region of the region table (`MP_CARD_REGION_COUNT` = 2: HOENN, KANTO), so a partner's trainer card shows HOME and every region's badges on its badge page. Version bumped to 13: a version-12 peer would reject the longer card as OVERSIZED. Worked example (10) updated to version 13. |
 | 14 | PS-111 | `PlayerSummary.badges` (5.1) is the number of badges of every region (0..`MP_CARD_REGION_COUNT * 8`, larger values read as the maximum) instead of a bitfield of the eight Hoenn badges, so the PLAYERS list counts Kanto badges too. The vanilla link-layout trainer card (the first 0x60 bytes, sent over the PS-046 cable in the Cable Club and the Union Room inside `LINK_BLOCK`) carries HOME and one badge mask per region in its unused `filler` (0x44: marker 0x5A, start region, the masks; an unknown start region reads as "not known"), so a card from the cable shows its badge page. Version bumped to 14: a version-13 peer would read the count as a bitfield. Worked example (10) updated to version 14. |
 | 15 | PS-116 | `PlayerSummary.avatarStyle` (5.1) has a second value, `MP_AVATAR_STYLE_KANTO` (1): the player started in Kanto and is drawn as FireRed's Red / Leaf (remote avatars, `MpAvatar_GraphicsId`). The vanilla `LinkPlayer` that the PS-046 cable exchanges carries the same style in the low byte of `lp_field_2` (Emerald's constant 0x8000 stays in the high byte; an unknown style is clamped to 0 by `MP_SanitizeLinkPlayer`), so link battles show a Kanto partner's Red / Leaf back and front pictures. Version bumped to 15: a version-14 peer would reject style 1 as a bad summary. Worked example (10) updated to version 15. |
+| 17 | PS-122 | Host-run link battles (6.12 "Host-run battles"): the master stops waiting for the other player after every battle command. Inside the battle messages: bit 14 of the battle start's `vsScreenHealthFlags` offers it (both must), the high nibble of a controller command's buffer-id byte carries the master's concurrency mask, and byte 1 of a controller-done payload carries the command count. New validation of the other player's messages and answers in host-run mode. `--mp-battle-lockstep` keeps the version-16 lockstep. Version bumped to 17: a version-16 peer would wait in lockstep for dones it no longer needs and misread the mask. Worked example (10) updated to version 17. |
 | 16 | PS-121 | `LINK_BATTLE` (0x70, 6.12 "Battle messages"): in a link battle each message of `battle_controllers.c`'s send ring (header + command or reply, 1..256 bytes) travels as one message, all waiting messages at once, instead of one `SendBlock` (`LINK_BLOCK`) at a time; the host relays it like a `LINK_BLOCK` (one sequenced stream per group), and the receiver puts it straight into the battle receive ring in bus order (same bytes, same PS-047 checks, plus a length check against its header), or delivers it as a whole block when the battle is not receiving. Version bumped to 16: a version-15 peer counts `0x70` as malformed. Worked example (10) updated to version 16. |
