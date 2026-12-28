@@ -112,6 +112,7 @@ static bool8 sFastBlocks = TRUE;
 static bool8 sRowCatchUp = TRUE;
 static bool8 sLinkStatsLog = FALSE;
 static bool8 sDirectBattle = TRUE;          // PS-121 (--mp-link-battle-blocks turns it off)
+static bool8 sBattleLockstep = FALSE;        // PS-122 (--mp-battle-lockstep turns host-run battles off)
 static MpLinkSelftestObserver sObserver;
 // This tick only (one HandleLinkConnection of one instance).
 static bool8 sTickBlockDone;                // a block completed for the game this tick
@@ -543,6 +544,24 @@ void MP_LinkSetDirectBattle(bool8 enabled)
 bool8 MP_LinkDirectBattleEnabled(void)
 {
     return sDirectBattle;
+}
+
+// PS-122: --mp-battle-lockstep. This game does not offer host-run battles; both games then play
+// the battle in lockstep (the agreement is in battle_main.c's battle start).
+void MP_LinkSetBattleLockstep(bool8 lockstep)
+{
+    sBattleLockstep = lockstep ? TRUE : FALSE;
+}
+
+bool8 MP_BattleHostRunWanted(void)
+{
+    return !sBattleLockstep;
+}
+
+void MP_BattleHostRunLog(bool8 on)
+{
+    MP_LOG("battle: %s\n", on ? "the host runs the battle (PS-122)"
+                              : "lockstep battle (PS-122 off: --mp-battle-lockstep on a game, or not a two-player link battle)");
 }
 
 void MP_LinkOnBlockReceived(u8 who, u16 size, bool8 whole)

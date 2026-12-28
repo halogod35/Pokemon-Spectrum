@@ -23,7 +23,7 @@
 // Constants
 // ---------------------------------------------------------------------------
 
-#define MP_PROTOCOL_VERSION      16      // Wire protocol version. Bump on ANY wire change. Max 255. 2 = INTERACT_* (PS-041), 3 = LINK_* (PS-046), 4 = trainer card (PS-042), 5 = view party (PS-043), 6 = TRADE_COMMIT (PS-044), 7 = trade journal recovery (PS-050), 8 = INTERACT kind BATTLE_DOUBLE (PS-045), 9 = LINK_DONE + END reason DONE (PS-051), 10 = LINK_BLOCK fast cable (PS-052), 11 = reconnect token, RESUME, PLAYER_STATUS (PS-054), 12 = INTERACT kind MIX_RECORDS + summaryFlags bit CAN_MIX_RECORDS (PS-089), 13 = trainer card start region + per-region badges (PS-110), 14 = summary badges is a count of every region's badges, link trainer cards carry HOME (PS-111), 15 = summary avatarStyle KANTO (Red / Leaf), the LinkPlayer carries the avatar style (PS-116). 16 = LINK_BATTLE, battle link buffer messages sent directly (PS-121).
+#define MP_PROTOCOL_VERSION      17      // Wire protocol version. Bump on ANY wire change. Max 255. 2 = INTERACT_* (PS-041), 3 = LINK_* (PS-046), 4 = trainer card (PS-042), 5 = view party (PS-043), 6 = TRADE_COMMIT (PS-044), 7 = trade journal recovery (PS-050), 8 = INTERACT kind BATTLE_DOUBLE (PS-045), 9 = LINK_DONE + END reason DONE (PS-051), 10 = LINK_BLOCK fast cable (PS-052), 11 = reconnect token, RESUME, PLAYER_STATUS (PS-054), 12 = INTERACT kind MIX_RECORDS + summaryFlags bit CAN_MIX_RECORDS (PS-089), 13 = trainer card start region + per-region badges (PS-110), 14 = summary badges is a count of every region's badges, link trainer cards carry HOME (PS-111), 15 = summary avatarStyle KANTO (Red / Leaf), the LinkPlayer carries the avatar style (PS-116). 16 = LINK_BATTLE, battle link buffer messages sent directly (PS-121). 17 = link battles: the host runs the battle (PS-122: the step 2 header bit, a concurrency mask in the battle message header, sequence-stamped controller-done messages).
 #define MP_BUILD_ID_MAX_LEN      15      // Longest build id string (excluding NUL).
 #define MP_MAX_PLAYERS           4       // AD-8. Slot 0 is always the host.
 #define MP_MAX_REMOTE_AVATARS    3       // AD-8. Budget for PS-031.
@@ -741,6 +741,34 @@ void MP_BattleLinkOnPrepare(u8 bufferId);
 void MP_BattleLinkOnTurnStart(void);
 void MP_LinkSetDirectBattle(bool8 enabled);
 bool8 MP_LinkDirectBattleEnabled(void);
+// PS-122 the host runs link battles (battle_controllers.c, mp_link_cable.c, protocol.md 6.12 "Host-run battles").
+//   Emerald already runs the battle engine only on the link master; PS-122 removes the lockstep:
+//   the master waits for the other player only where it needs it (its answers, a full window,
+//   the battle end), and the other player plays the command stream back at its own pace.
+//   MP_LinkSetBattleLockstep(TRUE) (--mp-battle-lockstep): do not offer it (the PS-121 lockstep).
+//   MP_BattleHostRunWanted: this game offers it (the header bit in CB2_HandleStartBattle).
+//   MP_BattleHostRunDecide: both games' header flags (vsScreenHealthFlags, MP_HOST_RUN_HEADER_BIT),
+//     the battle type and the player count -> on / off. The same inputs on both games.
+//   MP_BattleHostRunBegin: battle_main.c, state 2 of the battle start; resets the counters.
+//   MP_BattleHostRunActive: on for this battle.
+//   MP_BattleHostRunCaughtUp: Cmd_endlinkbattle waits for it (TRUE when off, or every command
+//     the master sent was acknowledged by the other player).
+#define MP_HOST_RUN_HEADER_BIT  0x4000  // bit 14 of LinkBattlerHeader.vsScreenHealthFlags (0..11 VS screen, 15 Frontier Pass)
+#define MP_HOST_RUN_WINDOW      16      // commands the master may run ahead of the other player
+void MP_LinkSetBattleLockstep(bool8 lockstep);
+bool8 MP_BattleHostRunWanted(void);
+void MP_BattleHostRunLog(bool8 on);
+bool8 MP_BattleHostRunDecide(u16 mine, u16 theirs, u32 battleTypeFlags, u8 linkPlayers);
+void MP_BattleHostRunBegin(bool8 on);
+bool8 MP_BattleHostRunActive(void);
+bool8 MP_BattleHostRunCaughtUp(void);
+struct MpHostRunInfo // --mp-selftest only
+{
+    bool8 on;
+    u8 busy;
+    u32 behind, streamed, waited, windowWaits, gateWaits;
+};
+void MP_BattleHostRunSelftestInfo(struct MpHostRunInfo *info);
 
 // ---------------------------------------------------------------------------
 // Direct trade over the cable (PS-044, protocol.md 6.15, src/mp/mp_trade.c + mp_trade_commit.c)

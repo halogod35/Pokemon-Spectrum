@@ -1003,6 +1003,11 @@ static void CB2_HandleStartBattle(void)
                     *(&gBattleStruct->multiBuffer.linkBattlerHeader.versionSignatureHi) = 3;
                     BufferPartyVsScreenHealth_AtStart();
                     SetPlayerBerryDataInBattleStruct();
+                    // MP: PS-122. Offer host-run battles (bit 14 of the VS screen health flags; 0..11 are
+                    // the balls, 15 the Frontier Pass). Both games decide in state 2.
+                    MP_BattleHostRunBegin(FALSE);
+                    if (MP_BattleHostRunWanted())
+                        gBattleStruct->multiBuffer.linkBattlerHeader.vsScreenHealthFlagsHi |= MP_HOST_RUN_HEADER_BIT >> 8;
 
                     if (gTrainerBattleOpponent_A == TRAINER_UNION_ROOM)
                     {
@@ -1032,6 +1037,11 @@ static void CB2_HandleStartBattle(void)
 
             ResetBlockReceivedFlags();
             FindLinkBattleMaster(2, playerMultiplayerId);
+            // MP: PS-122. Both games see both header blocks, so they agree: host-run battle or lockstep.
+            MP_BattleHostRunBegin(gWirelessCommType == 0
+                               && MP_BattleHostRunDecide(gBlockRecvBuffer[playerMultiplayerId][1], gBlockRecvBuffer[enemyMultiplayerId][1],
+                                                         gBattleTypeFlags, GetLinkPlayerCount()));
+            MP_BattleHostRunLog(MP_BattleHostRunActive());
             SetAllPlayersBerryData();
             taskId = CreateTask(InitLinkBattleVsScreen, 0);
             gTasks[taskId].data[1] = 0x10E;

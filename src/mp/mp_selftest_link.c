@@ -25,17 +25,29 @@
 //     order on both sides), and the measurements: a battle-like exchange through the real battle
 //     link stack (send task, receive path, copy task) with battle messages as PS-052 whole blocks
 //     (before) and as LINK_BATTLE (after).
+//  6. PS-122: the host runs the battle. The mode agreement; bad input from the other player
+//     (refused at the ring entry or checked against the question); a soak of randomized full
+//     battles (singles and doubles, every network, both set-ups, a slow other machine) on a model
+//     engine and model controllers over the real battle link stack, with both games' battle state
+//     compared with the engine's every turn; the lockstep fallback; a disconnect mid-turn and
+//     mid-command; and the measurements (the same battle in lockstep and host-run).
 
 #include "global.h"
 #include "battle.h" // gBattleTypeFlags (PS-048 recovery test)
 #include "battle_controllers.h" // PS-121: the battle link stack
+#include "battle_message.h" // PS-122: struct BattleMsgData (the model's PRINTSTRING)
+#include "pokemon.h" // PS-122: the model's parties
 #include "util.h" // PS-121: gBitTable
 #include "decompress.h" // gDecompressionBuffer (PS-052: blocks above 0x100 bytes land there)
 #include "link.h"
 #include "main.h"
 #include "string_util.h"
 #include "task.h"
+#include "constants/battle_string_ids.h" // PS-122
 #include "constants/characters.h"
+#include "constants/moves.h" // PS-122
+#include "constants/party_menu.h" // PS-122
+#include "constants/species.h" // PS-122
 #include "mp/mp.h"
 #include "mp/mp_internal.h"
 #include "mp/mp_link.h"
@@ -2648,6 +2660,1597 @@ static void ScenarioDirectBattle(void)
     MP_BattleLinkSelftestState(sBattleNeutral, BATTLE_STATE_CAP, TRUE);
 }
 
+// ===========================================================================
+// 6. PS-122: the host runs the battle
+// ===========================================================================
+//
+// Two battle link stacks as in group 5, with step 2 on or off (lockstep), and on top a model
+// of the battle: the master's engine (a turn: the questions, then the actions, then the
+// replacements, then ENDLINKBATTLE behind the real MP_BattleHostRunCaughtUp) and both games'
+// controllers (each command takes some frames, like an animation or the player thinking; the
+// questions are answered with random legal choices from that game's own data). Everything
+// between them is the real code: the Emit functions, PrepareBufferDataTransferLink (the
+// concurrency mask, the stamped dones), the send task, the bus, the receive path (the sender
+// checks), the copy task (the gate, the counted acknowledgements, the answer checks, the PS-047
+// filter) and MarkBattlerForControllerExec. Each game keeps the battle state the commands carry
+// in its real party arrays (HP, status, PP via SETMONDATA), gBattlerPartyIndexes (SWITCHINANIM)
+// and the stat stages of REQUEST_ALL_BATTLE; every turn both are compared with the engine's.
+
+#define HR_TURN_CAP         40
+#define HR_FRAME_CAP        400000
+#define HR_TIME_LIMIT_MS    90000
+#define HR_QUEUE            96
+#define HR_STRUGGLE         0xFF
+#define HR_NO_SLOT          PARTY_SIZE
+
+enum
+{
+    HK_PRINT, HK_PRINT_SEL, HK_MOVEANIM, HK_HPBAR, HK_SET_HP, HK_SET_STATUS, HK_SET_PP, HK_SET_ALL,
+    HK_STATUSICON, HK_FAINT, HK_RETURN, HK_SWITCHIN, HK_STANDBY,
+};
+
+enum
+{
+    HR_PH_INTRO, HR_PH_TURN, HR_PH_ASK, HR_PH_READ, HR_PH_PLAY, HR_PH_REPLACE_ASK, HR_PH_REPLACE_READ,
+    HR_PH_END, HR_PH_END_SENT, HR_PH_OVER,
+};
+
+struct HrTruth
+{
+    u8 count[2];                            // party size per owner (link id)
+    u16 species[2][PARTY_SIZE];
+    u16 moves[2][PARTY_SIZE][MAX_MON_MOVES];
+    bool8 egg[2][PARTY_SIZE];
+    u16 hp[2][PARTY_SIZE];
+    u16 maxHp[2][PARTY_SIZE];
+    u32 status[2][PARTY_SIZE];
+    u8 pp[2][PARTY_SIZE][MAX_MON_MOVES];
+    u8 active[MAX_BATTLERS_COUNT];
+    s8 stages[MAX_BATTLERS_COUNT][NUM_BATTLE_STATS];
+    u8 absent;
+};
+
+struct HrEmitItem
+{
+    u8 battler, kind;
+    bool8 withNext;     // emitted in the same engine frame as the next item (concurrent)
+    u16 a;
+    u32 b;
+};
+
+struct HrCtrl
+{
+    bool8 running;
+    u8 cmd;
+    u16 left;
+    u8 replyKind;       // 0 none, 1 two values, 2 chosen mon
+    u8 r1;
+    u16 r2;
+};
+
+struct HrBattle
+{
+    // set-up
+    u32 seed;
+    bool8 doubles;
+    bool8 stalls;       // the slave's controllers sometimes take 1-2 s (a slow machine)
+    // engine (master)
+    struct HrTruth t;
+    struct HrTruth snap[4];     // the truth at the start of turn n (n % 4)
+    struct HrTruth finalSnap;
+    struct HrEmitItem q[HR_QUEUE];
+    u8 qHead, qCount;
+    u8 phase;
+    u16 turn;
+    u8 wantAction, wantMove, wantSwitch, decided;
+    u8 kindOf[MAX_BATTLERS_COUNT];      // decided: 0 move, 1 switch
+    u8 moveSlot[MAX_BATTLERS_COUNT];
+    u8 switchSlot[MAX_BATTLERS_COUNT];
+    u8 attempt[MAX_BATTLERS_COUNT];
+    u8 asked[3];                        // this round: CHOOSEACTION / CHOOSEMOVE / CHOOSEPOKEMON masks
+    u8 order[MAX_BATTLERS_COUNT * 2];
+    u8 orderCount, orderPos;
+    bool8 endTurnDone;
+    u8 fainted;                         // battlers fainted this turn, to replace
+    u8 loser;                           // owner that lost (2 = draw)
+    bool8 forfeit;
+    u32 turnsPlayed;
+    // controllers (both games)
+    struct HrCtrl ctrl[G_COUNT][MAX_BATTLERS_COUNT];
+    u32 cmdCount[G_COUNT];
+    s8 stages[G_COUNT][MAX_BATTLERS_COUNT][NUM_BATTLE_STATS];
+    bool8 ended[G_COUNT];
+    // results
+    u32 desyncs, checks, badReads, reasks, ppReasks, cancels, switches, forfeits, struggles, commands;
+    u32 maxBehind;
+    char firstDesync[160];
+};
+
+static struct HrBattle sHr;
+
+static u32 HrHash(u32 a, u32 b, u32 c, u32 d)
+{
+    u32 h = 0x811C9DC5u ^ a;
+
+    h = (h ^ b) * 0x01000193u;
+    h ^= h >> 15;
+    h = (h ^ c) * 0x01000193u;
+    h ^= h >> 13;
+    h = (h ^ d) * 0x01000193u;
+    h ^= h >> 16;
+    return h;
+}
+
+static bool8 HrPresent(u8 b)
+{
+    return b < gBattlersCount && !(sHr.t.absent & (1 << b));
+}
+
+static u8 HrOwner(u8 b)
+{
+    return b & 1; // master battlers 0, 2; the other player's 1, 3
+}
+
+// The party array game `g` keeps battler `b`'s mons in (call inside BEnter(g)).
+static struct Pokemon *HrParty(u8 g, u8 b)
+{
+    return (HrOwner(b) == g) ? gPlayerParty : gEnemyParty;
+}
+
+static bool8 HrCanEnter(const struct HrTruth *t, u8 owner, u8 slot)
+{
+    return slot < t->count[owner] && !t->egg[owner][slot] && t->hp[owner][slot] != 0;
+}
+
+static bool8 HrOnField(const struct HrTruth *t, u8 owner, u8 slot)
+{
+    u8 b;
+
+    for (b = owner; b < gBattlersCount; b += 2)
+    {
+        if (!(t->absent & (1 << b)) && t->active[b] == slot)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+// --- the engine's commands (the real Emit functions; raw layouts where they read engine state)
+
+static void HrEmitNow(const struct HrEmitItem *it)
+{
+    static u8 sRaw[0x100];
+    struct BattlePokemon mon;
+    u8 b = it->battler, o = HrOwner(b), s = sHr.t.active[b];
+    u32 i;
+
+    gActiveBattler = b;
+    gBattlerAttacker = b;
+    gBattlerTarget = b ^ 1;
+    switch (it->kind)
+    {
+    case HK_PRINT:
+    case HK_PRINT_SEL:
+        memset(sRaw, 0, sizeof(sRaw));
+        sRaw[0] = (it->kind == HK_PRINT) ? CONTROLLER_PRINTSTRING : CONTROLLER_PRINTSTRINGPLAYERONLY;
+        sRaw[2] = (u8)it->a;
+        sRaw[3] = (u8)(it->a >> 8);
+        PrepareBufferDataTransferLink(B_COMM_TO_CONTROLLER, 4 + sizeof(struct BattleMsgData), sRaw);
+        break;
+    case HK_MOVEANIM: // BtlController_EmitMoveAnimation reads the weather (engine state): the same bytes by hand
+        memset(sRaw, 0, sizeof(sRaw));
+        sRaw[0] = CONTROLLER_MOVEANIMATION;
+        sRaw[1] = (u8)it->a;
+        sRaw[2] = (u8)(it->a >> 8);
+        sRaw[6] = (u8)it->b;
+        PrepareBufferDataTransferLink(B_COMM_TO_CONTROLLER, 16 + sizeof(struct DisableStruct), sRaw);
+        break;
+    case HK_HPBAR:
+        BtlController_EmitHealthBarUpdate(B_COMM_TO_CONTROLLER, it->a);
+        break;
+    case HK_SET_HP:
+        BtlController_EmitSetMonData(B_COMM_TO_CONTROLLER, REQUEST_HP_BATTLE, 0, 2, (void *)&it->a);
+        break;
+    case HK_SET_STATUS:
+        BtlController_EmitSetMonData(B_COMM_TO_CONTROLLER, REQUEST_STATUS_BATTLE, 0, 4, (void *)&it->b);
+        break;
+    case HK_SET_PP:
+        sRaw[0] = (u8)it->b;
+        BtlController_EmitSetMonData(B_COMM_TO_CONTROLLER, REQUEST_PPMOVE1_BATTLE + it->a, 0, 1, sRaw);
+        break;
+    case HK_SET_ALL:
+        memset(&mon, 0, sizeof(mon));
+        mon.species = sHr.t.species[o][s];
+        for (i = 0; i < MAX_MON_MOVES; i++)
+        {
+            mon.moves[i] = sHr.t.moves[o][s][i];
+            mon.pp[i] = sHr.t.pp[o][s][i];
+        }
+        for (i = 0; i < NUM_BATTLE_STATS; i++)
+            mon.statStages[i] = sHr.t.stages[b][i];
+        mon.hp = sHr.t.hp[o][s];
+        mon.maxHP = sHr.t.maxHp[o][s];
+        mon.level = 50;
+        mon.status1 = sHr.t.status[o][s];
+        mon.nickname[POKEMON_NAME_LENGTH] = EOS;
+        mon.otName[PLAYER_NAME_LENGTH] = EOS;
+        BtlController_EmitSetMonData(B_COMM_TO_CONTROLLER, REQUEST_ALL_BATTLE, 0, sizeof(mon), &mon);
+        break;
+    case HK_STATUSICON:
+        BtlController_EmitStatusIconUpdate(B_COMM_TO_CONTROLLER, it->b, 0);
+        break;
+    case HK_FAINT:
+        BtlController_EmitFaintAnimation(B_COMM_TO_CONTROLLER);
+        break;
+    case HK_RETURN:
+        BtlController_EmitReturnMonToBall(B_COMM_TO_CONTROLLER, FALSE);
+        break;
+    case HK_SWITCHIN:
+        BtlController_EmitSwitchInAnim(B_COMM_TO_CONTROLLER, (u8)it->a, FALSE);
+        break;
+    case HK_STANDBY:
+        BtlController_EmitLinkStandbyMsg(B_COMM_TO_CONTROLLER, LINK_STANDBY_MSG_STOP_BOUNCE, FALSE);
+        break;
+    }
+    MarkBattlerForControllerExec(b);
+    sHr.commands++;
+}
+
+static void HrQueue(u8 battler, u8 kind, u16 a, u32 b, bool8 withNext)
+{
+    struct HrEmitItem *it;
+
+    if (sHr.qCount >= HR_QUEUE)
+    {
+        sHr.badReads++;
+        return;
+    }
+    it = &sHr.q[(sHr.qHead + sHr.qCount) % HR_QUEUE];
+    it->battler = battler;
+    it->kind = kind;
+    it->a = a;
+    it->b = b;
+    it->withNext = withNext;
+    sHr.qCount++;
+}
+
+// Emits the next group of queued commands (one engine frame). FALSE if the queue is empty.
+static bool8 HrQueueStep(void)
+{
+    bool8 more;
+
+    if (sHr.qCount == 0)
+        return FALSE;
+    do
+    {
+        struct HrEmitItem *it = &sHr.q[sHr.qHead];
+
+        more = it->withNext && sHr.qCount > 1;
+        HrEmitNow(it);
+        sHr.qHead = (sHr.qHead + 1) % HR_QUEUE;
+        sHr.qCount--;
+    } while (more);
+    return TRUE;
+}
+
+static void HrSwitchIn(u8 b, u8 slot)
+{
+    u32 i;
+
+    sHr.t.active[b] = slot;
+    for (i = 0; i < NUM_BATTLE_STATS; i++)
+        sHr.t.stages[b][i] = DEFAULT_STAT_STAGE;
+    HrQueue(b, HK_SWITCHIN, slot, 0, FALSE);
+    HrQueue(b, HK_SET_ALL, 0, 0, FALSE);
+}
+
+static void HrSnapshot(struct HrTruth *dst)
+{
+    *dst = sHr.t;
+}
+
+// One action of the turn into the queue.
+static void HrPlayAction(u8 b)
+{
+    u8 o = HrOwner(b), s, t, slot, k;
+    u32 h = HrHash(sHr.seed, sHr.turn, b, 0xAC71);
+    u16 dmg;
+
+    if (!HrPresent(b))
+        return;
+    s = sHr.t.active[b];
+    if (sHr.t.hp[o][s] == 0)
+        return; // fainted earlier this turn
+    if (sHr.kindOf[b] == 1)
+    {
+        sHr.switches++;
+        HrQueue(b, HK_PRINT, STRINGID_RETURNMON, 0, FALSE);
+        HrQueue(b, HK_RETURN, 0, 0, FALSE);
+        HrSwitchIn(b, sHr.switchSlot[b]);
+        HrQueue(b, HK_PRINT, STRINGID_SWITCHINMON, 0, FALSE);
+        return;
+    }
+    // the target: an opposing battler that is still standing
+    t = b ^ 1;
+    if (sHr.doubles && (h & 1))
+        t = b ^ 3;
+    if (!HrPresent(t) || sHr.t.hp[HrOwner(t)][sHr.t.active[t]] == 0)
+        t = (t == (b ^ 1)) ? (b ^ 3) : (b ^ 1);
+    if (!HrPresent(t) || sHr.t.hp[HrOwner(t)][sHr.t.active[t]] == 0)
+        return;
+    slot = sHr.moveSlot[b];
+    HrQueue(b, HK_PRINT, STRINGID_USEDMOVE, 0, FALSE);
+    if (slot == HR_STRUGGLE)
+    {
+        sHr.struggles++;
+    }
+    else
+    {
+        sHr.t.pp[o][s][slot]--;
+        HrQueue(b, HK_SET_PP, slot, sHr.t.pp[o][s][slot], FALSE);
+    }
+    dmg = (u16)(h % (sHr.t.maxHp[HrOwner(t)][sHr.t.active[t]] / 2 + 2));
+    HrQueue(b, HK_MOVEANIM, (slot == HR_STRUGGLE) ? MOVE_STRUGGLE : sHr.t.moves[o][s][slot], dmg, FALSE);
+    {
+        u8 to = HrOwner(t), ts = sHr.t.active[t];
+
+        sHr.t.hp[to][ts] = (sHr.t.hp[to][ts] > dmg) ? sHr.t.hp[to][ts] - dmg : 0;
+        HrQueue(t, HK_HPBAR, sHr.t.hp[to][ts], 0, FALSE);
+        HrQueue(t, HK_SET_HP, sHr.t.hp[to][ts], 0, FALSE);
+        if (sHr.t.hp[to][ts] != 0 && sHr.t.status[to][ts] == 0 && (h >> 8) % 5 == 0)
+        {
+            sHr.t.status[to][ts] = ((h >> 12) & 1) ? STATUS1_POISON : STATUS1_PARALYSIS;
+            HrQueue(t, HK_SET_STATUS, 0, sHr.t.status[to][ts], FALSE);
+            HrQueue(t, HK_STATUSICON, 0, sHr.t.status[to][ts], FALSE);
+        }
+        // A stat change on the attacker, told together with a message on the target: two
+        // controllers in one engine frame (the master's concurrency, kept by the mask).
+        if ((h >> 16) % 4 == 0)
+        {
+            k = (u8)((h >> 20) % NUM_BATTLE_STATS);
+            if (sHr.t.stages[b][k] < MAX_STAT_STAGE)
+                sHr.t.stages[b][k]++;
+            HrQueue(b, HK_SET_ALL, 0, 0, TRUE);
+            HrQueue(t, HK_PRINT, STRINGID_USEDMOVE, 0, FALSE);
+        }
+        if (sHr.t.hp[to][ts] == 0)
+        {
+            HrQueue(t, HK_FAINT, 0, 0, FALSE);
+            HrQueue(t, HK_PRINT, STRINGID_USEDMOVE, 0, FALSE);
+            sHr.fainted |= 1 << t;
+        }
+    }
+}
+
+static void HrEndTurnEffects(void)
+{
+    u8 b, o, s;
+    u16 d;
+
+    for (b = 0; b < gBattlersCount; b++)
+    {
+        if (!HrPresent(b))
+            continue;
+        o = HrOwner(b);
+        s = sHr.t.active[b];
+        if (sHr.t.hp[o][s] == 0 || !(sHr.t.status[o][s] & STATUS1_POISON))
+            continue;
+        d = sHr.t.maxHp[o][s] / 8 + 1;
+        sHr.t.hp[o][s] = (sHr.t.hp[o][s] > d) ? sHr.t.hp[o][s] - d : 0;
+        HrQueue(b, HK_HPBAR, sHr.t.hp[o][s], 0, FALSE);
+        HrQueue(b, HK_SET_HP, sHr.t.hp[o][s], 0, FALSE);
+        if (sHr.t.hp[o][s] == 0)
+        {
+            HrQueue(b, HK_FAINT, 0, 0, FALSE);
+            sHr.fainted |= 1 << b;
+        }
+    }
+}
+
+static bool8 HrOwnerHasMons(u8 owner)
+{
+    u8 i;
+
+    for (i = 0; i < sHr.t.count[owner]; i++)
+    {
+        if (HrCanEnter(&sHr.t, owner, i))
+            return TRUE;
+    }
+    return FALSE;
+}
+
+static bool8 HrOwnerHasBench(u8 owner)
+{
+    u8 i;
+
+    for (i = 0; i < sHr.t.count[owner]; i++)
+    {
+        if (HrCanEnter(&sHr.t, owner, i) && !HrOnField(&sHr.t, owner, i))
+            return TRUE;
+    }
+    return FALSE;
+}
+
+static bool8 HrAllMovesEmpty(u8 b)
+{
+    u8 o = HrOwner(b), s = sHr.t.active[b], i;
+
+    for (i = 0; i < MAX_MON_MOVES; i++)
+    {
+        if (sHr.t.moves[o][s][i] != MOVE_NONE && sHr.t.pp[o][s][i] != 0)
+            return FALSE;
+    }
+    return TRUE;
+}
+
+// The questions of one round, emitted together (one engine frame), like the engine's action
+// selection asking every battler at once. Two switch questions to one player wait for each other.
+static void HrAsk(void)
+{
+    struct ChooseMoveStruct info;
+    static const u8 sOrder[3] = { 0x01, 0x23, 0x45 };
+    u8 b, o, s, i, partner;
+
+    sHr.asked[0] = sHr.asked[1] = sHr.asked[2] = 0;
+    for (b = 0; b < gBattlersCount; b++)
+    {
+        if (!HrPresent(b))
+            continue;
+        gActiveBattler = b;
+        if (sHr.wantAction & (1 << b))
+        {
+            BtlController_EmitChooseAction(B_COMM_TO_CONTROLLER, 0, sHr.turn);
+            sHr.asked[0] |= 1 << b;
+        }
+        else if (sHr.wantMove & (1 << b))
+        {
+            o = HrOwner(b);
+            s = sHr.t.active[b];
+            memset(&info, 0, sizeof(info));
+            info.species = sHr.t.species[o][s];
+            for (i = 0; i < MAX_MON_MOVES; i++)
+            {
+                info.moves[i] = sHr.t.moves[o][s][i];
+                info.currentPP[i] = sHr.t.pp[o][s][i];
+                info.maxPP[i] = 35;
+            }
+            BtlController_EmitChooseMove(B_COMM_TO_CONTROLLER, sHr.doubles, FALSE, &info);
+            sHr.asked[1] |= 1 << b;
+        }
+        else if (sHr.wantSwitch & (1 << b))
+        {
+            partner = b ^ 2;
+            if (sHr.doubles && (sHr.asked[2] & (1 << partner)))
+                continue; // the partner chooses first
+            BtlController_EmitChoosePokemon(B_COMM_TO_CONTROLLER, PARTY_ACTION_CHOOSE_MON,
+                                            (sHr.doubles && (sHr.decided & (1 << partner)) && sHr.kindOf[partner] == 1) ? sHr.switchSlot[partner] : HR_NO_SLOT,
+                                            ABILITY_NONE, (u8 *)sOrder);
+            sHr.asked[2] |= 1 << b;
+        }
+        else
+        {
+            continue;
+        }
+        MarkBattlerForControllerExec(b);
+        sHr.commands++;
+    }
+}
+
+static void HrRead(void)
+{
+    u8 b, act, slot;
+    u16 v;
+
+    for (b = 0; b < gBattlersCount; b++)
+    {
+        const u8 *r = gBattleBufferB[b];
+
+        if (sHr.asked[0] & (1 << b))
+        {
+            sHr.wantAction &= ~(1 << b);
+            if (r[0] != CONTROLLER_TWORETURNVALUES)
+            {
+                sHr.badReads++;
+                sHr.wantAction |= 1 << b;
+                continue;
+            }
+            act = r[1];
+            if (act == B_ACTION_USE_MOVE)
+            {
+                if (HrAllMovesEmpty(b))
+                {
+                    sHr.decided |= 1 << b;
+                    sHr.kindOf[b] = 0;
+                    sHr.moveSlot[b] = HR_STRUGGLE;
+                }
+                else
+                {
+                    sHr.wantMove |= 1 << b;
+                }
+            }
+            else if (act == B_ACTION_SWITCH)
+            {
+                sHr.wantSwitch |= 1 << b;
+            }
+            else if (act == B_ACTION_USE_ITEM) // a link battle: "items can't be used now", ask again
+            {
+                sHr.reasks++;
+                HrQueue(b, HK_PRINT_SEL, STRINGID_USEDMOVE, 0, FALSE);
+                sHr.wantAction |= 1 << b;
+            }
+            else if (act == B_ACTION_RUN)
+            {
+                sHr.forfeit = TRUE;
+                sHr.forfeits++;
+                sHr.loser = HrOwner(b);
+            }
+            else
+            {
+                sHr.badReads++;
+            }
+        }
+        else if (sHr.asked[1] & (1 << b))
+        {
+            sHr.wantMove &= ~(1 << b);
+            v = r[2] | (r[3] << 8);
+            slot = r[2];
+            if (r[0] != CONTROLLER_TWORETURNVALUES || r[1] != B_ACTION_EXEC_SCRIPT)
+            {
+                sHr.badReads++;
+                sHr.wantMove |= 1 << b;
+            }
+            else if (v == 0xFFFF)
+            {
+                sHr.cancels++;
+                sHr.wantAction |= 1 << b;
+            }
+            else if (slot >= MAX_MON_MOVES || sHr.t.moves[HrOwner(b)][sHr.t.active[b]][slot] == MOVE_NONE)
+            {
+                sHr.badReads++; // the copy task refuses these first
+                sHr.wantMove |= 1 << b;
+            }
+            else if (sHr.t.pp[HrOwner(b)][sHr.t.active[b]][slot] == 0) // the engine: "no PP left", ask again
+            {
+                sHr.ppReasks++;
+                HrQueue(b, HK_PRINT_SEL, STRINGID_USEDMOVE, 0, FALSE);
+                sHr.wantMove |= 1 << b;
+            }
+            else
+            {
+                sHr.decided |= 1 << b;
+                sHr.kindOf[b] = 0;
+                sHr.moveSlot[b] = slot;
+            }
+        }
+        else if (sHr.asked[2] & (1 << b))
+        {
+            sHr.wantSwitch &= ~(1 << b);
+            if (r[0] != CONTROLLER_CHOSENMONRETURNVALUE)
+            {
+                sHr.badReads++;
+                sHr.wantSwitch |= 1 << b;
+            }
+            else if (r[1] == PARTY_SIZE)
+            {
+                sHr.cancels++;
+                sHr.wantAction |= 1 << b;
+            }
+            else if (!HrCanEnter(&sHr.t, HrOwner(b), r[1]) || HrOnField(&sHr.t, HrOwner(b), r[1]))
+            {
+                sHr.badReads++;
+                sHr.wantAction |= 1 << b;
+            }
+            else
+            {
+                sHr.decided |= 1 << b;
+                sHr.kindOf[b] = 1;
+                sHr.switchSlot[b] = r[1];
+            }
+        }
+    }
+}
+
+static void HrStartEnd(u8 loser)
+{
+    sHr.loser = loser;
+    sHr.phase = HR_PH_END;
+}
+
+// The master's engine: one step per frame once every controller it waits for is done.
+static void HrEngine(void)
+{
+    u8 b, i, n, o, partner;
+    static const u8 sOrder[3] = { 0x01, 0x23, 0x45 };
+
+    if (gBattleControllerExecFlags != 0)
+        return;
+    if (HrQueueStep())
+        return;
+    switch (sHr.phase)
+    {
+    case HR_PH_INTRO:
+        for (b = 0; b < gBattlersCount; b++)
+            HrSwitchIn(b, sHr.t.active[b]);
+        sHr.turn = 1;
+        sHr.phase = HR_PH_TURN;
+        break;
+    case HR_PH_TURN:
+        if (sHr.turn > HR_TURN_CAP)
+        {
+            HrStartEnd(2);
+            break;
+        }
+        HrSnapshot(&sHr.snap[sHr.turn % 4]);
+        sHr.wantAction = sHr.wantMove = sHr.wantSwitch = sHr.decided = 0;
+        sHr.fainted = 0;
+        sHr.endTurnDone = FALSE;
+        for (b = 0; b < gBattlersCount; b++)
+        {
+            sHr.attempt[b] = 0;
+            if (HrPresent(b))
+                sHr.wantAction |= 1 << b;
+        }
+        sHr.phase = HR_PH_ASK;
+        break;
+    case HR_PH_ASK:
+        HrAsk();
+        sHr.phase = HR_PH_READ;
+        break;
+    case HR_PH_READ:
+        HrRead();
+        if (sHr.forfeit)
+        {
+            HrStartEnd(sHr.loser);
+            break;
+        }
+        if (sHr.wantAction | sHr.wantMove | sHr.wantSwitch)
+        {
+            sHr.phase = HR_PH_ASK;
+            break;
+        }
+        for (b = 0; b < gBattlersCount; b++)
+        {
+            if (HrPresent(b))
+                HrQueue(b, HK_STANDBY, 0, 0, TRUE);
+        }
+        if (sHr.qCount != 0)
+            sHr.q[(sHr.qHead + sHr.qCount - 1) % HR_QUEUE].withNext = FALSE;
+        // switches first, then the moves in a random order
+        sHr.orderCount = 0;
+        for (b = 0; b < gBattlersCount; b++)
+        {
+            if (HrPresent(b) && sHr.kindOf[b] == 1)
+                sHr.order[sHr.orderCount++] = b;
+        }
+        n = sHr.orderCount;
+        for (b = 0; b < gBattlersCount; b++)
+        {
+            if (HrPresent(b) && sHr.kindOf[b] == 0)
+                sHr.order[sHr.orderCount++] = b;
+        }
+        for (i = n; i + 1 < sHr.orderCount; i++)
+        {
+            u8 j = (u8)(i + HrHash(sHr.seed, sHr.turn, i, 0x0D) % (sHr.orderCount - i)), tmp = sHr.order[i];
+
+            sHr.order[i] = sHr.order[j];
+            sHr.order[j] = tmp;
+        }
+        sHr.orderPos = 0;
+        sHr.phase = HR_PH_PLAY;
+        break;
+    case HR_PH_PLAY:
+        if (sHr.orderPos < sHr.orderCount)
+        {
+            HrPlayAction(sHr.order[sHr.orderPos++]);
+            break;
+        }
+        if (!sHr.endTurnDone)
+        {
+            sHr.endTurnDone = TRUE;
+            HrEndTurnEffects();
+            break;
+        }
+        sHr.phase = HR_PH_REPLACE_ASK;
+        break;
+    case HR_PH_REPLACE_ASK:
+        for (o = 0; o < 2; o++)
+        {
+            if (!HrOwnerHasMons(o))
+            {
+                HrStartEnd(o);
+                return;
+            }
+        }
+        // one send-out question per player at a time (the partner's pick is in the command)
+        sHr.asked[2] = 0;
+        for (b = 0; b < gBattlersCount; b++)
+        {
+            if (!(sHr.fainted & (1 << b)))
+                continue;
+            o = HrOwner(b);
+            if (!HrOwnerHasBench(o))
+            {
+                sHr.fainted &= ~(1 << b);
+                sHr.t.absent |= 1 << b; // nothing left to send out here
+                continue;
+            }
+            if (sHr.asked[2] & (1 << (b ^ 2)))
+                continue;
+            gActiveBattler = b;
+            BtlController_EmitChoosePokemon(B_COMM_TO_CONTROLLER, PARTY_ACTION_SEND_OUT,
+                                            HR_NO_SLOT,
+                                            ABILITY_NONE, (u8 *)sOrder);
+            MarkBattlerForControllerExec(b);
+            sHr.commands++;
+            sHr.asked[2] |= 1 << b;
+        }
+        if (sHr.asked[2] == 0)
+        {
+            sHr.turn++;
+            sHr.turnsPlayed++;
+            sHr.phase = HR_PH_TURN;
+        }
+        else
+        {
+            sHr.phase = HR_PH_REPLACE_READ;
+        }
+        break;
+    case HR_PH_REPLACE_READ:
+        for (b = 0; b < gBattlersCount; b++)
+        {
+            const u8 *r = gBattleBufferB[b];
+
+            if (!(sHr.asked[2] & (1 << b)))
+                continue;
+            if (r[0] != CONTROLLER_CHOSENMONRETURNVALUE || r[1] >= PARTY_SIZE
+             || !HrCanEnter(&sHr.t, HrOwner(b), r[1]) || HrOnField(&sHr.t, HrOwner(b), r[1]))
+            {
+                sHr.badReads++;
+                continue; // asked again
+            }
+            sHr.fainted &= ~(1 << b);
+            HrSwitchIn(b, r[1]);
+        }
+        sHr.phase = HR_PH_REPLACE_ASK;
+        break;
+    case HR_PH_END:
+        if (!MP_BattleHostRunCaughtUp())
+            break; // Cmd_endlinkbattle's hook: the other player plays everything first
+        {
+            static u8 sEnd[8];
+
+            HrSnapshot(&sHr.finalSnap);
+            memset(sEnd, 0, sizeof(sEnd));
+            sEnd[0] = CONTROLLER_ENDLINKBATTLE;
+            sEnd[1] = (sHr.loser == 2) ? B_OUTCOME_DREW : (sHr.loser == 0) ? B_OUTCOME_LOST : B_OUTCOME_WON;
+            gActiveBattler = 0;
+            PrepareBufferDataTransferLink(B_COMM_TO_CONTROLLER, 6, sEnd);
+            MarkBattlerForControllerExec(0);
+            sHr.commands++;
+        }
+        sHr.phase = HR_PH_END_SENT;
+        break;
+    case HR_PH_END_SENT:
+        sHr.phase = HR_PH_OVER;
+        break;
+    }
+}
+
+// --- both games' controllers ----------------------------------------------------------------
+
+static void HrCheckState(u8 g, const struct HrTruth *t, const char *when)
+{
+    u8 o, s, b, i;
+    struct Pokemon *party;
+    bool8 bad = FALSE;
+    char why[96];
+
+    why[0] = '\0';
+    sHr.checks++;
+    for (o = 0; o < 2 && !bad; o++)
+    {
+        party = (o == g) ? gPlayerParty : gEnemyParty;
+        for (s = 0; s < t->count[o] && !bad; s++)
+        {
+            if (GetMonData(&party[s], MON_DATA_HP) != t->hp[o][s])
+                bad = TRUE, snprintf(why, sizeof(why), "HP of player %u slot %u: %u, not %u", o, s, (unsigned)GetMonData(&party[s], MON_DATA_HP), t->hp[o][s]);
+            else if (GetMonData(&party[s], MON_DATA_STATUS) != t->status[o][s])
+                bad = TRUE, snprintf(why, sizeof(why), "status of player %u slot %u", o, s);
+            for (i = 0; i < MAX_MON_MOVES && !bad; i++)
+            {
+                if (GetMonData(&party[s], MON_DATA_PP1 + i) != t->pp[o][s][i])
+                    bad = TRUE, snprintf(why, sizeof(why), "PP %u of player %u slot %u", i, o, s);
+            }
+        }
+    }
+    for (b = 0; b < gBattlersCount && !bad; b++)
+    {
+        if (t->absent & (1 << b))
+            continue;
+        if (gBattlerPartyIndexes[b] != t->active[b])
+            bad = TRUE, snprintf(why, sizeof(why), "battler %u party slot %u, not %u", b, gBattlerPartyIndexes[b], t->active[b]);
+        else if (memcmp(sHr.stages[g][b], t->stages[b], NUM_BATTLE_STATS) != 0)
+            bad = TRUE, snprintf(why, sizeof(why), "battler %u stat stages", b);
+    }
+    if (bad)
+    {
+        if (sHr.desyncs == 0)
+            snprintf(sHr.firstDesync, sizeof(sHr.firstDesync), "game %c, %s turn %u: %s", 'A' + g, when, (unsigned)sHr.turn, why);
+        sHr.desyncs++;
+    }
+}
+
+static void HrApply(u8 g, u8 b)
+{
+    const u8 *c = gBattleBufferA[b];
+    struct Pokemon *mon = &HrParty(g, b)[gBattlerPartyIndexes[b] % PARTY_SIZE];
+    struct BattlePokemon bm;
+    u32 v, i;
+
+    if (c[0] == CONTROLLER_SWITCHINANIM)
+    {
+        gBattlerPartyIndexes[b] = c[1];
+        return;
+    }
+    if (c[0] != CONTROLLER_SETMONDATA)
+        return;
+    switch (c[1])
+    {
+    case REQUEST_ALL_BATTLE:
+        memcpy(&bm, &c[3], sizeof(bm));
+        v = bm.hp;
+        SetMonData(mon, MON_DATA_HP, &v);
+        v = bm.status1;
+        SetMonData(mon, MON_DATA_STATUS, &v);
+        for (i = 0; i < MAX_MON_MOVES; i++)
+        {
+            v = bm.pp[i];
+            SetMonData(mon, MON_DATA_PP1 + i, &v);
+        }
+        memcpy(sHr.stages[g][b], bm.statStages, NUM_BATTLE_STATS);
+        break;
+    case REQUEST_HP_BATTLE:
+        v = c[3] | (c[4] << 8);
+        SetMonData(mon, MON_DATA_HP, &v);
+        break;
+    case REQUEST_STATUS_BATTLE:
+        v = c[3] | (c[4] << 8) | (c[5] << 16) | ((u32)c[6] << 24);
+        SetMonData(mon, MON_DATA_STATUS, &v);
+        break;
+    default:
+        if (c[1] >= REQUEST_PPMOVE1_BATTLE && c[1] < REQUEST_PPMOVE1_BATTLE + MAX_MON_MOVES)
+        {
+            v = c[3];
+            SetMonData(mon, MON_DATA_PP1 + (c[1] - REQUEST_PPMOVE1_BATTLE), &v);
+        }
+        break;
+    }
+}
+
+// The player's choice on game `g` for its battler `b`, from that game's own data (its menus).
+static void HrChoose(u8 g, u8 b, struct HrCtrl *c)
+{
+    const u8 *cmd = gBattleBufferA[b];
+    struct ChooseMoveStruct info;
+    struct Pokemon *party = gPlayerParty;
+    u32 h = HrHash(sHr.seed, sHr.turn * 8 + b, sHr.cmdCount[g], 0xC40C);
+    u8 cand[PARTY_SIZE], n = 0, i, slot, avoid;
+
+    switch (cmd[0])
+    {
+    case CONTROLLER_CHOOSEACTION:
+        c->replyKind = 1;
+        c->r2 = 0;
+        // candidates for a switch: healthy, not on the field
+        for (i = 0; i < PARTY_SIZE; i++)
+        {
+            if (GetMonData(&party[i], MON_DATA_SPECIES_OR_EGG) != SPECIES_NONE && !GetMonData(&party[i], MON_DATA_IS_EGG)
+             && GetMonData(&party[i], MON_DATA_HP) != 0 && i != gBattlerPartyIndexes[b] && (!sHr.doubles || i != gBattlerPartyIndexes[b ^ 2]))
+                n++;
+        }
+        if (h % 1000 < 4)
+            c->r1 = B_ACTION_RUN;
+        else if (h % 100 < 10 && n != 0)
+            c->r1 = B_ACTION_SWITCH;
+        else if (h % 100 < 13)
+            c->r1 = B_ACTION_USE_ITEM;
+        else
+            c->r1 = B_ACTION_USE_MOVE;
+        break;
+    case CONTROLLER_CHOOSEMOVE:
+        c->replyKind = 1;
+        c->r1 = B_ACTION_EXEC_SCRIPT;
+        memcpy(&info, &cmd[4], sizeof(info));
+        for (i = 0; i < MAX_MON_MOVES; i++)
+        {
+            if (info.moves[i] != MOVE_NONE && info.currentPP[i] != 0)
+                cand[n++] = i;
+        }
+        if (h % 100 < 5)
+        {
+            c->r2 = 0xFFFF; // B: back to the action menu
+            return;
+        }
+        if (h % 100 < 10)
+        {
+            for (i = 0; i < MAX_MON_MOVES; i++)
+            {
+                if (info.moves[i] != MOVE_NONE && info.currentPP[i] == 0)
+                {
+                    c->r2 = i | ((b ^ 1) << 8); // a move without PP: the engine refuses it politely
+                    return;
+                }
+            }
+        }
+        slot = (n != 0) ? cand[(h >> 8) % n] : 0;
+        c->r2 = slot | ((b ^ 1) << 8);
+        break;
+    case CONTROLLER_CHOOSEPOKEMON:
+        c->replyKind = 2;
+        avoid = cmd[2];
+        for (i = 0; i < PARTY_SIZE; i++)
+        {
+            if (GetMonData(&party[i], MON_DATA_SPECIES_OR_EGG) != SPECIES_NONE && !GetMonData(&party[i], MON_DATA_IS_EGG)
+             && GetMonData(&party[i], MON_DATA_HP) != 0 && i != gBattlerPartyIndexes[b] && i != avoid
+             && (!sHr.doubles || i != gBattlerPartyIndexes[b ^ 2] || (sHr.t.absent & (1 << (b ^ 2)))))
+                cand[n++] = i;
+        }
+        if (n == 0 || ((cmd[1] & 0xF) != PARTY_ACTION_SEND_OUT && h % 100 < 10))
+            c->r1 = PARTY_SIZE; // cancel (allowed: not a send-out)
+        else
+            c->r1 = cand[(h >> 8) % n];
+        break;
+    }
+}
+
+static u16 HrDur(u8 g, u8 cmd, bool8 owner)
+{
+    u32 h = HrHash(sHr.seed, g, sHr.cmdCount[g], cmd);
+    u16 d;
+
+    switch (cmd)
+    {
+    case CONTROLLER_MOVEANIMATION:      d = 20 + h % 31; break;
+    case CONTROLLER_PRINTSTRING:        d = 12 + h % 30; break;
+    case CONTROLLER_PRINTSTRINGPLAYERONLY: d = 10 + h % 11; break;
+    case CONTROLLER_HEALTHBARUPDATE:    d = 8 + h % 13; break;
+    case CONTROLLER_FAINTANIMATION:     d = 10 + h % 16; break;
+    case CONTROLLER_SWITCHINANIM:       d = 15 + h % 16; break;
+    case CONTROLLER_RETURNMONTOBALL:    d = 8 + h % 8; break;
+    case CONTROLLER_STATUSICONUPDATE:   d = 1; break;
+    case CONTROLLER_CHOOSEACTION:
+    case CONTROLLER_CHOOSEMOVE:
+    case CONTROLLER_CHOOSEPOKEMON:      d = owner ? 15 + h % 31 : 0; break;
+    default:                            d = 0; break;
+    }
+    if (sHr.stalls && g == G_B && (h >> 16) % 30 == 0)
+        d += 60 + (h >> 8) % 60; // the other machine hiccups
+    return d;
+}
+
+static void HrCtrlFinish(u8 g, u8 b, struct HrCtrl *c)
+{
+    u8 done[4];
+
+    gActiveBattler = b;
+    if (c->replyKind == 1)
+        BtlController_EmitTwoReturnValues(B_COMM_TO_ENGINE, c->r1, c->r2);
+    else if (c->replyKind == 2)
+        BtlController_EmitChosenMonReturnValue(B_COMM_TO_ENGINE, c->r1, NULL);
+    // *BufferExecCompleted in a link battle
+    memset(done, 0, sizeof(done));
+    done[0] = GetMultiplayerId();
+    PrepareBufferDataTransferLink(B_COMM_CONTROLLER_IS_DONE, 4, done);
+    gBattleBufferA[b][0] = CONTROLLER_TERMINATOR_NOP;
+    c->running = FALSE;
+}
+
+static void HrControllers(u8 g)
+{
+    u8 b;
+
+    for (b = 0; b < gBattlersCount; b++)
+    {
+        struct HrCtrl *c = &sHr.ctrl[g][b];
+        bool8 owner = (HrOwner(b) == g);
+
+        if (!c->running)
+        {
+            // *BufferRunCommand: our bit of gBattleControllerExecFlags (on the slave: the master's)
+            if (!(gBattleControllerExecFlags & gBitTable[b]) || gBattleBufferA[b][0] == CONTROLLER_TERMINATOR_NOP)
+                continue;
+            c->running = TRUE;
+            c->cmd = gBattleBufferA[b][0];
+            c->replyKind = 0;
+            HrApply(g, b);
+            if (c->cmd == CONTROLLER_CHOOSEACTION && owner)
+                HrCheckState(g, &sHr.snap[(gBattleBufferA[b][2] | (gBattleBufferA[b][3] << 8)) % 4], "start of");
+            if (c->cmd == CONTROLLER_ENDLINKBATTLE)
+            {
+                sHr.ended[g] = TRUE;
+                HrCheckState(g, &sHr.finalSnap, "end of the battle,");
+            }
+            if (owner)
+                HrChoose(g, b, c);
+            c->left = HrDur(g, c->cmd, owner);
+            sHr.cmdCount[g]++;
+        }
+        if (c->left != 0)
+            c->left--;
+        if (c->left == 0)
+            HrCtrlFinish(g, b, c);
+    }
+}
+
+static void HrModel(u8 g)
+{
+    struct MpHostRunInfo info;
+
+    if (g == G_A)
+    {
+        if (sHr.phase != HR_PH_OVER)
+            HrEngine();
+        MP_BattleHostRunSelftestInfo(&info);
+        if (info.behind > sHr.maxBehind)
+            sHr.maxBehind = info.behind;
+    }
+    HrControllers(g);
+}
+
+// --- set-up ---------------------------------------------------------------------------------
+
+static const u16 sHrSpecies[] = { SPECIES_PIKACHU, SPECIES_MUDKIP, SPECIES_TORCHIC, SPECIES_TREECKO, SPECIES_ZIGZAGOON, SPECIES_WINGULL };
+static const u16 sHrMoves[] = { MOVE_TACKLE, MOVE_GROWL, MOVE_EMBER, MOVE_WATER_GUN, MOVE_QUICK_ATTACK, MOVE_THUNDER_SHOCK };
+
+static void HrMakeParty(u8 owner)
+{
+    u8 n = 3 + HrHash(sHr.seed, owner, 1, 2) % 4, s, i;
+
+    sHr.t.count[owner] = n;
+    for (s = 0; s < n; s++)
+    {
+        u32 h = HrHash(sHr.seed, owner, s, 3);
+
+        sHr.t.species[owner][s] = sHrSpecies[h % ARRAY_COUNT(sHrSpecies)];
+        sHr.t.egg[owner][s] = (s == n - 1 && n > 3 && (h >> 8) % 2 == 0); // an egg that can never battle
+        sHr.t.maxHp[owner][s] = 40 + (h >> 4) % 60;
+        sHr.t.hp[owner][s] = sHr.t.maxHp[owner][s];
+        sHr.t.status[owner][s] = 0;
+        for (i = 0; i < MAX_MON_MOVES; i++)
+        {
+            if (i >= 2 + (h >> 12) % 3)
+            {
+                sHr.t.moves[owner][s][i] = MOVE_NONE; // an empty move slot
+                sHr.t.pp[owner][s][i] = 0;
+            }
+            else
+            {
+                sHr.t.moves[owner][s][i] = sHrMoves[(h >> (16 + i * 3)) % ARRAY_COUNT(sHrMoves)];
+                sHr.t.pp[owner][s][i] = 2 + (h >> (20 + i)) % 8; // runs out: 0-PP refusals and Struggle
+            }
+        }
+    }
+}
+
+static void HrFillParty(struct Pokemon *party, u8 owner)
+{
+    u8 s, i;
+    u32 v;
+
+    ZeroMonData(&party[0]);
+    for (s = 0; s < PARTY_SIZE; s++)
+        ZeroMonData(&party[s]);
+    for (s = 0; s < sHr.t.count[owner]; s++)
+    {
+        CreateMon(&party[s], sHr.t.species[owner][s], 50, 0, TRUE, 0x1000u + s, OT_ID_PRESET, 0x5155u + owner);
+        for (i = 0; i < MAX_MON_MOVES; i++)
+        {
+            v = sHr.t.moves[owner][s][i];
+            SetMonData(&party[s], MON_DATA_MOVE1 + i, &v);
+            v = sHr.t.pp[owner][s][i];
+            SetMonData(&party[s], MON_DATA_PP1 + i, &v);
+        }
+        v = sHr.t.maxHp[owner][s];
+        SetMonData(&party[s], MON_DATA_MAX_HP, &v);
+        SetMonData(&party[s], MON_DATA_HP, &v);
+        v = 0;
+        SetMonData(&party[s], MON_DATA_STATUS, &v);
+        if (sHr.t.egg[owner][s])
+        {
+            v = TRUE;
+            SetMonData(&party[s], MON_DATA_IS_EGG, &v);
+        }
+    }
+}
+
+// Game `g` (link id g) in a link battle: its parties (its own, and the other's as received at the
+// battle start), the battler positions as InitLinkBtlControllers sets them, step 2 on or off.
+static void HrSetUpGame(u8 g, bool8 hostRun)
+{
+    u8 b, i;
+
+    BEnter(g);
+    if (sHr.doubles)
+        gBattleTypeFlags |= BATTLE_TYPE_DOUBLE;
+    gBattlersCount = sHr.doubles ? MAX_BATTLERS_COUNT : 2;
+    for (b = 0; b < MAX_BATTLERS_COUNT; b++)
+    {
+        bool8 mine = (HrOwner(b) == g);
+
+        gBattlerPositions[b] = (mine ? B_SIDE_PLAYER : B_SIDE_OPPONENT) | ((b >= 2) ? BIT_FLANK : 0);
+        gBattlerPartyIndexes[b] = sHr.t.active[b];
+        for (i = 0; i < NUM_BATTLE_STATS; i++)
+            sHr.stages[g][b][i] = DEFAULT_STAT_STAGE;
+    }
+    HrFillParty(gPlayerParty, g);
+    HrFillParty(gEnemyParty, g ^ 1);
+    MP_BattleHostRunBegin(hostRun);
+    BLeave();
+}
+
+static void HrInitBattle(u32 seed, bool8 doubles, bool8 stalls)
+{
+    u8 b, i;
+
+    memset(&sHr, 0, sizeof(sHr));
+    sHr.seed = seed;
+    sHr.doubles = doubles;
+    sHr.stalls = stalls;
+    HrMakeParty(0);
+    HrMakeParty(1);
+    for (b = 0; b < MAX_BATTLERS_COUNT; b++)
+    {
+        sHr.t.active[b] = (b >= 2) ? 1 : 0;
+        sHr.switchSlot[b] = HR_NO_SLOT;
+        for (i = 0; i < NUM_BATTLE_STATS; i++)
+            sHr.t.stages[b][i] = DEFAULT_STAT_STAGE;
+    }
+    if (!doubles)
+        sHr.t.absent = 0;
+    sHr.phase = HR_PH_INTRO;
+}
+
+struct HrResult
+{
+    u32 frames, turns, commands;
+    bool8 finished;
+    u32 rejects;
+    struct MpHostRunInfo a, b;
+};
+
+enum
+{
+    HR_CUT_NONE,
+    HR_CUT_SLAVE_LEAVES,    // the other player's session leaves while the master streams a turn
+    HR_CUT_MASTER_LEAVES,   // the master's session leaves while the other player plays a command
+};
+
+// One battle on the real link stack. `cut`: a disconnect in the middle (the survivor must get
+// the link error, nothing is refused, nothing written past the ring).
+static void RunHostRunBattle(bool8 hostIsMember, bool8 hostRun, u8 net, u32 seed, bool8 doubles, bool8 stalls, u8 cut,
+                             const char *name, struct HrResult *res)
+{
+    static struct SaveBlock1 save1[G_COUNT];
+    static struct SaveBlock2 save2[G_COUNT];
+    u32 failuresBefore = sFail;
+    u32 rejectsBefore;
+    u32 start;
+    u8 mask, laggy, g;
+    bool8 linkError = FALSE, cutDone = FALSE, survivorError = FALSE;
+    u8 survivor = G_A;
+    char what[220];
+
+    memset(res, 0, sizeof(*res));
+    L_CHECK(SetUpPair(hostIsMember, &mask, &laggy), "PS-122: session set-up");
+    LinkUp(mask, "PS-122: player-data exchange");
+    BattleInitGame(G_A, TRUE);
+    BattleInitGame(G_B, FALSE);
+    HrInitBattle(seed, doubles, stalls);
+    HrSetUpGame(G_A, hostRun);
+    HrSetUpGame(G_B, hostRun);
+    for (g = 0; g < G_COUNT; g++)
+    {
+        save1[g] = sGames[g].save1;
+        save2[g] = sGames[g].save2;
+    }
+    rejectsBefore = MP_LinkGetRejectCount();
+
+    start = MpTransport_GetTimeMs();
+    while (res->frames < HR_FRAME_CAP && (u32)(MpTransport_GetTimeMs() - start) < HR_TIME_LIMIT_MS)
+    {
+        if (sHr.phase == HR_PH_OVER && sHr.ended[G_A] && sHr.ended[G_B]
+         && !sHr.ctrl[G_A][0].running && !sHr.ctrl[G_B][0].running)
+            break;
+        if (cut != HR_CUT_NONE && !cutDone)
+        {
+            struct MpHostRunInfo info;
+            bool8 now;
+
+            BEnter(G_A);
+            MP_BattleHostRunSelftestInfo(&info);
+            BLeave();
+            if (cut == HR_CUT_SLAVE_LEAVES)
+                now = (sHr.turn >= 3 && info.behind >= 3); // mid-turn: the master is ahead
+            else
+                now = (sHr.turn >= 3 && sHr.ctrl[G_B][sHr.doubles ? 3 : 1].running && sHr.ctrl[G_B][sHr.doubles ? 3 : 1].left > 4)
+                   || (sHr.turn >= 3 && sHr.ctrl[G_B][0].running && sHr.ctrl[G_B][0].left > 4); // mid-command on the other player
+            if (now)
+            {
+                cutDone = TRUE;
+                survivor = (cut == HR_CUT_SLAVE_LEAVES) ? G_A : G_B;
+                Sel(sGames[(cut == HR_CUT_SLAVE_LEAVES) ? G_B : G_A].session);
+                MP_Leave();
+                MP_LOG("selftest: link: PS-122 [%s]: %s left at turn %u (master %u commands ahead)\n", name,
+                       (cut == HR_CUT_SLAVE_LEAVES) ? "the other player" : "the master", (unsigned)sHr.turn, (unsigned)info.behind);
+            }
+        }
+        if (cutDone)
+        {
+            // Only the survivor's game runs on (the other one left); it must reach the link error.
+            for (g = 0; g < S_COUNT; g++)
+            {
+                Sel(g);
+                MP_Update();
+                DrainEvents();
+            }
+            BattleTick(survivor, NULL, TRUE);
+            Enter(survivor);
+            if (gMain.callback2 == CB2_LinkError || (gLinkStatus & LINK_STAT_ERRORS))
+                survivorError = TRUE;
+            Leave();
+            res->frames++;
+            if (survivorError)
+                break;
+            continue;
+        }
+        BattleNetFrame(net, laggy, res->frames, HrModel, 0x3);
+        res->frames++;
+        linkError = BattleLinkErrorAny();
+        if (linkError)
+            break;
+    }
+    res->turns = sHr.turnsPlayed;
+    res->commands = sHr.commands;
+    res->finished = (sHr.phase == HR_PH_OVER && sHr.ended[G_A] && sHr.ended[G_B]);
+    res->rejects = MP_LinkGetRejectCount() - rejectsBefore;
+    BEnter(G_A); MP_BattleHostRunSelftestInfo(&res->a); BLeave();
+    BEnter(G_B); MP_BattleHostRunSelftestInfo(&res->b); BLeave();
+
+    snprintf(what, sizeof(what), "PS-122 battle [%s]", name);
+    if (cut == HR_CUT_NONE)
+    {
+        L_CHECK(res->finished, "PS-122: the battle ran to its end on both games in time");
+        L_CHECK(!linkError, "PS-122: no link error");
+        L_CHECK(sHr.desyncs == 0, "PS-122: both games' battle state matched the engine's at every turn and at the end");
+        L_CHECK(sHr.checks >= 2 * (res->turns + 1), "PS-122: the state was checked every turn on both games");
+        L_CHECK(sHr.badReads == 0, "PS-122: the engine only read answers to its questions");
+        L_CHECK(res->a.behind == 0, "PS-122: every command acknowledged at the end");
+        L_CHECK(res->a.on == hostRun && res->b.on == hostRun, "PS-122: the mode stayed as set");
+        if (hostRun)
+            L_CHECK(res->a.streamed > res->a.waited, "PS-122: most commands streamed without waiting for the other player");
+        else
+            L_CHECK(res->a.streamed == 0 && res->b.gateWaits == 0, "PS-122: lockstep: nothing streamed, no gate");
+    }
+    else
+    {
+        L_CHECK(cutDone, "PS-122: the disconnect happened mid-turn");
+        L_CHECK(survivorError, "PS-122: the survivor got the link error (PS-054 path)");
+        L_CHECK(sHr.desyncs == 0, "PS-122: no state mismatch before the disconnect");
+    }
+    L_CHECK(res->rejects == 0, "PS-122: nothing refused (honest games)");
+    L_CHECK(BattleRingGuardOk(G_A) && BattleRingGuardOk(G_B), "PS-122: nothing written past either battle ring");
+    for (g = 0; g < G_COUNT; g++)
+        L_CHECK(memcmp(&save1[g], &sGames[g].save1, sizeof(save1[g])) == 0 && memcmp(&save2[g], &sGames[g].save2, sizeof(save2[g])) == 0,
+                "PS-122: the save blocks are untouched by the battle link path");
+    if (sHr.desyncs != 0)
+        MP_LOG("selftest: FAIL: link: PS-122 [%s]: %u state mismatches; first: %s\n", name, (unsigned)sHr.desyncs, sHr.firstDesync);
+    MP_LOG("selftest: link: PS-122 [%s]: %s after %u turns, %u frames (%u.%u per turn), %u commands; "
+           "streamed %u, waited %u (answers, end), window waits %u, max %u commands ahead; other player's gate waits %u; "
+           "state checks %u, mismatches %u; switches %u, forfeits %u, item re-asks %u, 0-PP re-asks %u, cancels %u, Struggle %u\n",
+           name, res->finished ? "ended" : (cut != HR_CUT_NONE ? "cut" : "NOT FINISHED"), (unsigned)res->turns, (unsigned)res->frames,
+           (unsigned)(res->turns ? res->frames / res->turns : 0), (unsigned)(res->turns ? res->frames * 10 / res->turns % 10 : 0),
+           (unsigned)res->commands, (unsigned)res->a.streamed, (unsigned)res->a.waited, (unsigned)res->a.windowWaits, (unsigned)sHr.maxBehind,
+           (unsigned)res->b.gateWaits, (unsigned)sHr.checks, (unsigned)sHr.desyncs, (unsigned)sHr.switches, (unsigned)sHr.forfeits,
+           (unsigned)sHr.reasks, (unsigned)sHr.ppReasks, (unsigned)sHr.cancels, (unsigned)sHr.struggles);
+    BattleEndGame(G_A);
+    BattleEndGame(G_B);
+    gLink.hardwareError = FALSE;
+    LinkDown(failuresBefore);
+    LeaveAll();
+    Report(what, failuresBefore);
+}
+
+// --- bad input: what the other player may send, checked on the master -------------------------
+
+static u16 HrMsg(u8 *dst, u8 bufferIdByte, u8 battler, const u8 *payload, u16 len)
+{
+    u16 size = (u16)((len + 3) & ~3);
+
+    memset(dst, 0, 8 + size);
+    dst[0] = bufferIdByte;
+    dst[1] = battler;
+    dst[4] = (u8)size;
+    dst[5] = (u8)(size >> 8);
+    memcpy(&dst[8], payload, len);
+    return (u16)(8 + size);
+}
+
+static u32 sHrRejects, sHrExpected;
+
+#define HR_REFUSED(call, what) do { sHrExpected++; L_CHECK(!(call), what); } while (0)
+
+// Delivers one message from link id `who` into game A's ring and runs its copy task (in BEnter(G_A)).
+static bool8 HrInject(u8 who, u8 bufferIdByte, u8 battler, const u8 *payload, u16 len)
+{
+    static u8 sMsg[BLOCK_BUFFER_SIZE + 8];
+    u32 before = MP_LinkGetRejectCount();
+    u16 size = HrMsg(sMsg, bufferIdByte, battler, payload, len);
+
+    L_CHECK(MP_BattleLinkDeliverDirect(who, sMsg, size) == MP_BATTLE_DIRECT_TAKEN, "PS-122 bad input: the message went into the ring path");
+    MP_BattleLinkSelftestRunTasks(FALSE, TRUE);
+    MP_BattleLinkSelftestRunTasks(FALSE, TRUE);
+    gLink.hardwareError = FALSE;
+    gBattleControllerExecFlags = 0; // the controllers of this test never run
+    if (MP_LinkGetRejectCount() != before)
+    {
+        sHrRejects++;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+// The master hands its own command for `battler` over (as if back from the bus).
+static void HrOwnCommand(u8 battler, const u8 *cmd, u16 len)
+{
+    L_CHECK(HrInject(GetMultiplayerId(), B_COMM_TO_CONTROLLER, battler, cmd, len), "PS-122 bad input: the master's own command is accepted");
+}
+
+static bool8 HrAnswer(u8 battler, u8 a, u8 b, u8 c, u8 d)
+{
+    u8 r[4];
+
+    r[0] = a; r[1] = b; r[2] = c; r[3] = d;
+    return HrInject(1, B_COMM_TO_ENGINE, battler, r, 4);
+}
+
+static void TestHostRunBadInput(void)
+{
+    u32 failuresBefore = sFail;
+    u8 mask, laggy;
+    u8 cmd[64], m[8];
+    struct ChooseMoveStruct info;
+    struct MpHostRunInfo hi;
+
+    sHrRejects = 0;
+    sHrExpected = 0;
+    L_CHECK(SetUpPair(TRUE, &mask, &laggy), "PS-122 bad input: session set-up");
+    LinkUp(mask, "PS-122 bad input: player-data exchange");
+    BattleInitGame(G_A, TRUE);
+    BattleInitGame(G_B, FALSE);
+    HrInitBattle(0xBAD1u, TRUE, FALSE);
+    // the other player's party (gEnemyParty on the master): 0 and 1 on the field, then a fainted
+    // mon, a healthy one, another healthy one; an egg in the last slot when the party has 6
+    sHr.t.count[1] = 6;
+    sHr.t.species[1][2] = SPECIES_MUDKIP; sHr.t.egg[1][2] = FALSE; sHr.t.maxHp[1][2] = 50; sHr.t.hp[1][2] = 0;
+    sHr.t.species[1][3] = SPECIES_TORCHIC; sHr.t.egg[1][3] = FALSE; sHr.t.maxHp[1][3] = 50; sHr.t.hp[1][3] = 50;
+    sHr.t.species[1][4] = SPECIES_TREECKO; sHr.t.egg[1][4] = FALSE; sHr.t.maxHp[1][4] = 50; sHr.t.hp[1][4] = 50;
+    sHr.t.species[1][5] = SPECIES_WINGULL; sHr.t.egg[1][5] = TRUE; sHr.t.maxHp[1][5] = 50; sHr.t.hp[1][5] = 50;
+    sHr.t.hp[1][0] = sHr.t.maxHp[1][0];
+    sHr.t.hp[1][1] = sHr.t.maxHp[1][1];
+    HrSetUpGame(G_A, TRUE);
+    BEnter(G_A);
+    gReceivedRemoteLinkPlayers = TRUE;
+    {
+        u32 v = 0;
+
+        SetMonData(&gEnemyParty[2], MON_DATA_HP, &v); // fainted
+    }
+
+    // What the other player may not send at all (the ring entry).
+    memset(m, 0, sizeof(m));
+    m[0] = CONTROLLER_PRINTSTRING;
+    HR_REFUSED(HrInject(1, B_COMM_TO_CONTROLLER, 1, m, 4), "PS-122 bad input: a controller command from the other player is refused");
+    m[0] = 0; // claims to be player 0
+    HR_REFUSED(HrInject(1, B_COMM_CONTROLLER_IS_DONE, 1, m, 4), "PS-122 bad input: a controller-done in the master's name is refused");
+    m[0] = CONTROLLER_TWORETURNVALUES; m[1] = B_ACTION_USE_MOVE;
+    HR_REFUSED(HrInject(1, B_COMM_TO_ENGINE, 0, m, 4), "PS-122 bad input: an answer for the master's battler is refused");
+    HR_REFUSED(HrInject(1, B_COMM_TO_ENGINE | 0x30, 1, m, 4), "PS-122 bad input: flags in a reply's buffer-id byte are refused");
+    HR_REFUSED(HrInject(1, 3, 1, m, 4), "PS-122 bad input: an unknown buffer id is refused");
+    m[0] = 1; m[1] = 5; // the other player's done, for a 5th command that was never sent
+    HR_REFUSED(HrInject(1, B_COMM_CONTROLLER_IS_DONE, 1, m, 4), "PS-122 bad input: an acknowledgement ahead of what was sent is refused");
+    HR_REFUSED(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_USE_MOVE, 0, 0), "PS-122 bad input: an answer nobody asked for is refused");
+    m[0] = CONTROLLER_DATATRANSFER; // a party-data answer for the master's battler is legal (the link-opponent controller)
+    L_CHECK(HrInject(1, B_COMM_TO_ENGINE, 0, m, 4), "PS-122 bad input: a DATATRANSFER answer is not refused at the ring entry");
+
+    // CHOOSEACTION to the other player's battler 1.
+    memset(cmd, 0, sizeof(cmd));
+    cmd[0] = CONTROLLER_CHOOSEACTION;
+    HrOwnCommand(1, cmd, 4);
+    HR_REFUSED(HrAnswer(1, CONTROLLER_CHOSENMONRETURNVALUE, 3, 0, 0), "PS-122 bad input: the wrong kind of answer is refused");
+    HR_REFUSED(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_SAFARI_BALL, 0, 0), "PS-122 bad input: a Safari Ball in a link battle is refused");
+    HR_REFUSED(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_EXEC_SCRIPT, 0, 0), "PS-122 bad input: a move answer to the action question is refused");
+    L_CHECK(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_USE_MOVE, 0, 0), "PS-122 bad input: FIGHT is legal");
+    L_CHECK(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_USE_ITEM, 0, 0), "PS-122 bad input: BAG is legal (the engine says items can't be used)");
+    L_CHECK(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_SWITCH, 0, 0), "PS-122 bad input: POKEMON is legal");
+    L_CHECK(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_RUN, 0, 0), "PS-122 bad input: RUN (forfeit) is legal");
+    L_CHECK(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_CANCEL_PARTNER, 0, 0), "PS-122 bad input: cancel-partner is legal in a double battle");
+
+    // CHOOSEMOVE: Tackle (PP 0), Growl, two empty slots.
+    memset(cmd, 0, sizeof(cmd));
+    memset(&info, 0, sizeof(info));
+    info.moves[0] = MOVE_TACKLE; info.currentPP[0] = 0;
+    info.moves[1] = MOVE_GROWL;  info.currentPP[1] = 10;
+    info.species = SPECIES_PIKACHU;
+    cmd[0] = CONTROLLER_CHOOSEMOVE;
+    cmd[1] = TRUE;
+    memcpy(&cmd[4], &info, sizeof(info));
+    HrOwnCommand(1, cmd, 4 + sizeof(info));
+    HR_REFUSED(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_EXEC_SCRIPT, 2, 0), "PS-122 bad input: an empty move slot is refused");
+    HR_REFUSED(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_EXEC_SCRIPT, 4, 0), "PS-122 bad input: move slot 4 is refused");
+    HR_REFUSED(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_USE_MOVE, 1, 0), "PS-122 bad input: a move answer without EXEC_SCRIPT is refused");
+    L_CHECK(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_EXEC_SCRIPT, 1, 0), "PS-122 bad input: Growl is legal");
+    L_CHECK(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_EXEC_SCRIPT, 0, 0), "PS-122 bad input: Tackle with 0 PP is legal (the engine says so and asks again)");
+    L_CHECK(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_EXEC_SCRIPT, 0xFF, 0xFF), "PS-122 bad input: B (back to the action menu) is legal");
+
+    // CHOOSEPOKEMON, a free switch: slots 0 / 1 on the field, 2 fainted, 5 an egg; the partner picked nothing.
+    memset(cmd, 0, sizeof(cmd));
+    cmd[0] = CONTROLLER_CHOOSEPOKEMON;
+    cmd[1] = PARTY_ACTION_CHOOSE_MON;
+    cmd[2] = PARTY_SIZE;
+    HrOwnCommand(1, cmd, 8);
+    HR_REFUSED(HrAnswer(1, CONTROLLER_CHOSENMONRETURNVALUE, 0, 0, 0), "PS-122 bad input: the battler's own mon is refused");
+    HR_REFUSED(HrAnswer(1, CONTROLLER_CHOSENMONRETURNVALUE, 1, 0, 0), "PS-122 bad input: the partner's mon on the field is refused");
+    HR_REFUSED(HrAnswer(1, CONTROLLER_CHOSENMONRETURNVALUE, 2, 0, 0), "PS-122 bad input: a fainted mon is refused");
+    HR_REFUSED(HrAnswer(1, CONTROLLER_CHOSENMONRETURNVALUE, 5, 0, 0), "PS-122 bad input: an egg is refused");
+    HR_REFUSED(HrAnswer(1, CONTROLLER_TWORETURNVALUES, 3, 0, 0), "PS-122 bad input: the wrong kind of answer to the party menu is refused");
+    L_CHECK(HrAnswer(1, CONTROLLER_CHOSENMONRETURNVALUE, 3, 0, 0), "PS-122 bad input: a healthy mon on the bench is legal");
+    L_CHECK(HrAnswer(1, CONTROLLER_CHOSENMONRETURNVALUE, PARTY_SIZE, 0, 0), "PS-122 bad input: cancel is legal for a free switch");
+    // a send-out after a faint, the partner already picked slot 3
+    cmd[1] = PARTY_ACTION_SEND_OUT;
+    cmd[2] = 3;
+    HrOwnCommand(1, cmd, 8);
+    HR_REFUSED(HrAnswer(1, CONTROLLER_CHOSENMONRETURNVALUE, PARTY_SIZE, 0, 0), "PS-122 bad input: cancel on a send-out is refused");
+    HR_REFUSED(HrAnswer(1, CONTROLLER_CHOSENMONRETURNVALUE, 3, 0, 0), "PS-122 bad input: the partner's pick is refused");
+    HR_REFUSED(HrAnswer(1, CONTROLLER_CHOSENMONRETURNVALUE, 7, 0, 0), "PS-122 bad input: party slot 7 is refused");
+    L_CHECK(HrAnswer(1, CONTROLLER_CHOSENMONRETURNVALUE, 4, 0, 0), "PS-122 bad input: another healthy mon is legal");
+    // "can't switch" (trapped): only cancel
+    cmd[1] = PARTY_ACTION_CANT_SWITCH;
+    cmd[2] = PARTY_SIZE;
+    HrOwnCommand(1, cmd, 8);
+    HR_REFUSED(HrAnswer(1, CONTROLLER_CHOSENMONRETURNVALUE, 4, 0, 0), "PS-122 bad input: a switch out of a trap is refused");
+    L_CHECK(HrAnswer(1, CONTROLLER_CHOSENMONRETURNVALUE, PARTY_SIZE, 0, 0), "PS-122 bad input: cancel out of a trap is legal");
+
+    // A presentation command: no answer allowed.
+    memset(cmd, 0, sizeof(cmd));
+    cmd[0] = CONTROLLER_HEALTHBARUPDATE;
+    HrOwnCommand(1, cmd, 4);
+    HR_REFUSED(HrAnswer(1, CONTROLLER_TWORETURNVALUES, B_ACTION_USE_MOVE, 0, 0), "PS-122 bad input: an answer to a health bar is refused");
+
+    // Acknowledgements: 6 commands went to battler 1; the other player's done for 6 is fine,
+    // again for 6 (a duplicate) is harmless, for 7 is ahead.
+    MP_BattleHostRunSelftestInfo(&hi);
+    L_CHECK(hi.behind == 6, "PS-122 bad input: six commands counted as not yet acknowledged");
+    m[0] = 1; m[1] = 6;
+    L_CHECK(HrInject(1, B_COMM_CONTROLLER_IS_DONE, 1, m, 4), "PS-122 bad input: the other player's done for the 6th command is accepted");
+    L_CHECK(HrInject(1, B_COMM_CONTROLLER_IS_DONE, 1, m, 4), "PS-122 bad input: a duplicate done is harmless");
+    MP_BattleHostRunSelftestInfo(&hi);
+    L_CHECK(hi.behind == 0, "PS-122 bad input: all acknowledged");
+    m[1] = 7;
+    HR_REFUSED(HrInject(1, B_COMM_CONTROLLER_IS_DONE, 1, m, 4), "PS-122 bad input: a done for the 7th (never sent) is refused");
+
+    // Lockstep (step 2 off): none of these checks; a controller command from the other player
+    // goes to the controllers exactly as before PS-122 (the PS-047 filter still applies).
+    MP_BattleHostRunBegin(FALSE);
+    memset(m, 0, sizeof(m));
+    m[0] = CONTROLLER_HEALTHBARUPDATE;
+    L_CHECK(HrInject(1, B_COMM_TO_CONTROLLER, 1, m, 4), "PS-122 bad input: lockstep is unchanged (no host-run checks)");
+    L_CHECK(sHrRejects == sHrExpected, "PS-122 bad input: exactly the bad messages were refused, nothing else");
+    MP_LOG("selftest: link: PS-122 bad input: %u of %u bad messages refused\n", (unsigned)sHrRejects, (unsigned)sHrExpected);
+    BLeave();
+    BattleEndGame(G_A);
+    BattleEndGame(G_B);
+    LinkDown(failuresBefore);
+    LeaveAll();
+    MpLink_TraceSelftestEndIncident(); // the refusals above dumped the trace
+    Report("PS-122 bad input from the other player (ring entry, acknowledgements, answers checked against the question)", failuresBefore);
+}
+
+static void TestHostRunDecide(void)
+{
+    u32 failuresBefore = sFail;
+    const u32 link = BATTLE_TYPE_LINK | BATTLE_TYPE_TRAINER;
+    const u16 on = MP_HOST_RUN_HEADER_BIT, off = 0, vs = 0x0FFF | 0x8000; // all balls + the Frontier Pass bit
+
+    L_CHECK(MP_BattleHostRunDecide(on | vs, on, link, 2), "PS-122 decide: both offer, singles: on");
+    L_CHECK(MP_BattleHostRunDecide(on, on, link | BATTLE_TYPE_DOUBLE, 2), "PS-122 decide: both offer, doubles: on");
+    L_CHECK(!MP_BattleHostRunDecide(off | vs, on, link, 2), "PS-122 decide: we do not offer (--mp-battle-lockstep): lockstep");
+    L_CHECK(!MP_BattleHostRunDecide(on, off, link, 2), "PS-122 decide: the other game does not offer: lockstep");
+    L_CHECK(!MP_BattleHostRunDecide(on, on, link | BATTLE_TYPE_MULTI, 4), "PS-122 decide: a multi battle: lockstep");
+    L_CHECK(!MP_BattleHostRunDecide(on, on, link, 4), "PS-122 decide: four players: lockstep");
+    L_CHECK(!MP_BattleHostRunDecide(on, on, link | BATTLE_TYPE_BATTLE_TOWER, 2), "PS-122 decide: a Battle Tower link battle: lockstep");
+    L_CHECK(!MP_BattleHostRunDecide(on, on, BATTLE_TYPE_TRAINER, 2), "PS-122 decide: not a link battle: off");
+    L_CHECK(!MP_BattleHostRunDecide(on, on, link | BATTLE_TYPE_RECORDED_LINK, 2), "PS-122 decide: a recorded battle: off");
+    L_CHECK((vs & MP_HOST_RUN_HEADER_BIT) == 0, "PS-122 decide: the header bit is none of the VS screen's or the Frontier Pass's");
+    Report("PS-122 mode agreement (header bits, battle type, player count)", failuresBefore);
+}
+
+static void ScenarioHostRunBattle(void)
+{
+    static const bool8 sHostIsMember[] = { TRUE, FALSE };
+    struct HrResult res, lock, run;
+    u32 failuresBefore, soakTurns = 0, soakBattles = 0, soakChecks = 0, soakDesyncs = 0;
+    u8 net, h, i;
+    char name[180];
+
+    if (MP_BattleLinkSelftestState(NULL, 0, FALSE) > BATTLE_STATE_CAP)
+        return; // group 5 reported it
+    TestHostRunDecide();
+    TestHostRunBadInput();
+
+    // 6c. Soak: randomized full battles, step 2 on, singles and doubles, every network, both
+    // set-ups, the other machine hiccuping in half of them. State checked every turn.
+    for (h = 0; h < ARRAY_COUNT(sHostIsMember); h++)
+    {
+        for (net = NET_CLEAN; net <= NET_LAG; net++)
+        {
+            for (i = 0; i < 4; i++)
+            {
+                u32 seed = 0x50C0u + h * 1000 + net * 100 + i;
+
+                snprintf(name, sizeof(name), "soak: %s, %s, %s, %s, seed %u", sHostIsMember[h] ? "host member" : "host only sequences",
+                         sNetNames[net], (i & 1) ? "doubles" : "singles", (i & 2) ? "a slow other machine" : "even machines", (unsigned)seed);
+                RunHostRunBattle(sHostIsMember[h], TRUE, net, seed, (i & 1) != 0, (i & 2) != 0, HR_CUT_NONE, name, &res);
+                soakTurns += res.turns;
+                soakBattles++;
+                soakChecks += sHr.checks;
+                soakDesyncs += sHr.desyncs;
+            }
+        }
+    }
+    MP_LOG("selftest: link: PS-122 soak: %u battles, %u turns, %u state checks, %u mismatches\n",
+           (unsigned)soakBattles, (unsigned)soakTurns, (unsigned)soakChecks, (unsigned)soakDesyncs);
+    failuresBefore = sFail;
+    L_CHECK(soakTurns >= 300, "PS-122 soak: at least 300 turns");
+    L_CHECK(soakDesyncs == 0, "PS-122 soak: no state mismatch");
+    Report("PS-122 soak (randomized full battles, per-turn state checks)", failuresBefore);
+
+    // 6d. The same model in lockstep (the fallback): it must hold there too.
+    RunHostRunBattle(TRUE, FALSE, NET_JITTER, 0x50C1u, TRUE, TRUE, HR_CUT_NONE, "lockstep fallback, host member, jitter, doubles", &res);
+
+    // 6e. Disconnects in the middle of a turn: the survivor gets the link error.
+    RunHostRunBattle(TRUE, TRUE, NET_CLEAN, 0xD15Cu, TRUE, FALSE, HR_CUT_SLAVE_LEAVES, "disconnect: the other player leaves mid-turn, host member", &res);
+    RunHostRunBattle(FALSE, TRUE, NET_LAG, 0xD15Du, FALSE, TRUE, HR_CUT_MASTER_LEAVES, "disconnect: the master leaves mid-command, host only sequences", &res);
+
+    // 6f. Measurements: the same battle (same seed: the same turns and commands) in lockstep and
+    // with step 2, clean / jitter / lag, both set-ups.
+    for (h = 0; h < ARRAY_COUNT(sHostIsMember); h++)
+    {
+        for (net = NET_CLEAN; net <= NET_LAG; net++)
+        {
+            const char *setUp = sHostIsMember[h] ? "host member" : "host only sequences";
+
+            failuresBefore = sFail;
+            snprintf(name, sizeof(name), "measure: %s, %s, lockstep (PS-121)", setUp, sNetNames[net]);
+            RunHostRunBattle(sHostIsMember[h], FALSE, net, 0x3E45u, FALSE, FALSE, HR_CUT_NONE, name, &lock);
+            snprintf(name, sizeof(name), "measure: %s, %s, the host runs the battle (PS-122)", setUp, sNetNames[net]);
+            RunHostRunBattle(sHostIsMember[h], TRUE, net, 0x3E45u, FALSE, FALSE, HR_CUT_NONE, name, &run);
+            L_CHECK(lock.turns == run.turns && lock.commands == run.commands, "PS-122 measure: the same battle both ways");
+            if (net != NET_JITTER)
+                L_CHECK(run.frames < lock.frames, "PS-122 measure: host-run battles are faster than lockstep");
+            if (lock.turns != 0 && run.turns != 0 && run.frames != 0)
+                MP_LOG("selftest: link: PS-122 measure [%s, %s]: %u turns, %u commands: lockstep %u frames (%u.%u per turn), "
+                       "host-run %u frames (%u.%u per turn), speed-up x%u.%u, %u.%u frames per turn saved\n",
+                       setUp, sNetNames[net], (unsigned)run.turns, (unsigned)run.commands,
+                       (unsigned)lock.frames, (unsigned)(lock.frames / lock.turns), (unsigned)(lock.frames * 10 / lock.turns % 10),
+                       (unsigned)run.frames, (unsigned)(run.frames / run.turns), (unsigned)(run.frames * 10 / run.turns % 10),
+                       (unsigned)(lock.frames * 10 / run.frames / 10), (unsigned)(lock.frames * 10 / run.frames % 10),
+                       (unsigned)((lock.frames - run.frames) / run.turns), (unsigned)((lock.frames - run.frames) * 10 / run.turns % 10));
+            snprintf(name, sizeof(name), "PS-122 measure: %s, %s", setUp, sNetNames[net]);
+            Report(name, failuresBefore);
+        }
+    }
+    MP_BattleLinkSelftestState(sBattleNeutral, BATTLE_STATE_CAP, TRUE);
+}
+
 // No group: the cable is unplugged, exactly like single-player with the old stub.
 static void ScenarioNoGroup(void)
 {
@@ -2707,6 +4310,7 @@ u32 MpSelftest_Link(void)
     ScenarioAgreedExit(FALSE);  // PS-051: two clients, the host only sequences
     ScenarioFastCable();        // PS-052: whole blocks, row pacing, measurements
     ScenarioDirectBattle();     // PS-121: direct battle messages, order, measurements
+    ScenarioHostRunBattle();    // PS-122: the host runs the battle: bad input, soak, disconnects, measurements
 
     // Leave the process as it was: the boot state of link.c, no sessions, PS-052 defaults.
     MP_LinkSetFastBlocks(TRUE);

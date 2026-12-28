@@ -5379,6 +5379,9 @@ static void Cmd_playfaintcry(void)
 
 static void Cmd_endlinkbattle(void)
 {
+    if (!MP_BattleHostRunCaughtUp()) // MP: PS-122 the other player plays the whole battle before it ends
+        return;
+
     gActiveBattler = GetBattlerAtPosition(B_POSITION_PLAYER_LEFT);
     BtlController_EmitEndLinkBattle(B_COMM_TO_CONTROLLER, gBattleOutcome);
     MarkBattlerForControllerExec(gActiveBattler);

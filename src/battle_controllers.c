@@ -17,6 +17,7 @@
 #include "constants/battle_string_ids.h" // MP: PS-047 (link message checks)
 #include "constants/items.h"
 #include "constants/moves.h"
+#include "constants/party_menu.h" // MP: PS-122 (the party menu kinds of CHOOSEPOKEMON)
 #include "constants/songs.h"
 #include "mp/mp.h" // MP: PS-047 link receive-path hardening
 
@@ -720,6 +721,7 @@ static void CreateTasksForSendRecvLinkBuffers(void)
     gTasks[sLinkReceiveTaskId].tCurrentBlock_Start    = 0;
 
     sUnused = 0;
+    MP_BattleHostRunBegin(FALSE); // MP: PS-122 off until both games agree (CB2_HandleStartBattle)
 }
 
 enum
@@ -734,6 +736,316 @@ enum
     LINK_BUFF_EFFECT_BATTLER,
     LINK_BUFF_DATA,
 };
+
+// MP: PS-122. The host runs the battle (protocol.md 6.12 "Host-run battles"). Emerald's battle
+// engine already runs only on the link master; the slave only runs controllers on the master's
+// commands. What made every command a network round trip is the lockstep: the master's engine
+// waits until every player's controller said CONTROLLER_IS_DONE. With step 2 on, the master
+// waits for the other player only where it needs it: before reading an answer (the reply
+// commands below), when the other player is MP_HOST_RUN_WINDOW commands behind, and before the
+// battle ends (Cmd_endlinkbattle). The other player plays the stream back at its own pace, with
+// the master's concurrency (the mask in the buffer-id byte) and never two commands on one
+// controller. Off (the default for every other battle, or --mp-battle-lockstep on either game),
+// nothing below changes anything: the PS-121 lockstep path.
+#define MP_HOST_RUN_CMD_KEEP    (4 + sizeof(struct ChooseMoveStruct)) // what the reply checks read
+#define MP_HOST_RUN_BATCH       16  // messages the copy task may take in one frame (one command at most)
+
+static struct
+{
+    bool8 on;
+    u8 handed[MAX_BATTLERS_COUNT];  // commands handed to this game's controller of the battler
+    u8 acked[MAX_BATTLERS_COUNT];   // master: the other player's last acknowledged command
+    u8 busy;                        // this game's controllers playing a command (bit = battler)
+    u8 lastCmd[MAX_BATTLERS_COUNT][MP_HOST_RUN_CMD_KEEP]; // master: the battler's last command
+    u32 streamed;                   // master: commands that did not wait for the other player
+    u32 waited;                     // master: commands that waited (answers, the battle end)
+    u32 windowWaits;                // master: commands that waited because of the window
+    u32 gateWaits;                  // slave: frames a command waited for a controller of ours
+} sMpHostRun;
+
+#define MP_HOST_RUN_MASTER() (gBattleTypeFlags & BATTLE_TYPE_IS_MASTER)
+
+// Commands whose handling on the other player's game the master's engine needs before it goes
+// on: the answers (gBattleBufferB), and the end of the battle. Everything else is presentation
+// (all of its data is in the command) and streams. Unknown commands wait (lockstep).
+static bool8 MpHostRunNeedsOtherPlayer(u8 cmd)
+{
+    switch (cmd)
+    {
+    case CONTROLLER_SETMONDATA:
+    case CONTROLLER_LOADMONSPRITE:
+    case CONTROLLER_SWITCHINANIM:
+    case CONTROLLER_RETURNMONTOBALL:
+    case CONTROLLER_DRAWTRAINERPIC:
+    case CONTROLLER_TRAINERSLIDE:
+    case CONTROLLER_TRAINERSLIDEBACK:
+    case CONTROLLER_FAINTANIMATION:
+    case CONTROLLER_BALLTHROWANIM:
+    case CONTROLLER_MOVEANIMATION:
+    case CONTROLLER_PRINTSTRING:
+    case CONTROLLER_PRINTSTRINGPLAYERONLY:
+    case CONTROLLER_HEALTHBARUPDATE:
+    case CONTROLLER_STATUSICONUPDATE:
+    case CONTROLLER_STATUSANIMATION:
+    case CONTROLLER_HITANIMATION:
+    case CONTROLLER_CANTSWITCH:
+    case CONTROLLER_PLAYSE:
+    case CONTROLLER_PLAYFANFAREORBGM:
+    case CONTROLLER_FAINTINGCRY:
+    case CONTROLLER_INTROSLIDE:
+    case CONTROLLER_INTROTRAINERBALLTHROW:
+    case CONTROLLER_DRAWPARTYSTATUSSUMMARY:
+    case CONTROLLER_HIDEPARTYSTATUSSUMMARY:
+    case CONTROLLER_ENDBOUNCE:
+    case CONTROLLER_SPRITEINVISIBILITY:
+    case CONTROLLER_BATTLEANIMATION:
+    case CONTROLLER_LINKSTANDBYMSG:
+    case CONTROLLER_RESETACTIONMOVESELECTION:
+        return FALSE;
+    default:
+        return TRUE;
+    }
+}
+
+static u8 MpHostRunOtherPlayer(void)
+{
+    return GetMultiplayerId() ^ 1; // step 2 is on only with two link players (0 = the master)
+}
+
+static u32 MpHostRunBehind(void)
+{
+    u32 i, n = 0;
+
+    for (i = 0; i < MAX_BATTLERS_COUNT; i++)
+        n += (u8)(sMpHostRun.handed[i] - sMpHostRun.acked[i]);
+    return n;
+}
+
+void MP_BattleHostRunBegin(bool8 on)
+{
+    memset(&sMpHostRun, 0, sizeof(sMpHostRun));
+    sMpHostRun.on = on ? TRUE : FALSE;
+}
+
+bool8 MP_BattleHostRunActive(void)
+{
+    return sMpHostRun.on;
+}
+
+bool8 MP_BattleHostRunDecide(u16 mine, u16 theirs, u32 battleTypeFlags, u8 linkPlayers)
+{
+    if (!(mine & MP_HOST_RUN_HEADER_BIT) || !(theirs & MP_HOST_RUN_HEADER_BIT))
+        return FALSE;
+    if (linkPlayers != 2 || !(battleTypeFlags & BATTLE_TYPE_LINK))
+        return FALSE;
+    if (battleTypeFlags & (BATTLE_TYPE_MULTI | BATTLE_TYPE_BATTLE_TOWER | BATTLE_TYPE_RECORDED
+                         | BATTLE_TYPE_RECORDED_LINK | BATTLE_TYPE_INGAME_PARTNER | BATTLE_TYPE_TWO_OPPONENTS))
+        return FALSE;
+    return TRUE;
+}
+
+bool8 MP_BattleHostRunCaughtUp(void)
+{
+    if (!sMpHostRun.on || !MP_HOST_RUN_MASTER())
+        return TRUE;
+    return MpHostRunBehind() == 0;
+}
+
+// Slave: the command for `battler` waits while that controller of ours still plays one, or
+// while a controller the master had finished when it sent this command still plays here
+// (`mask` = the battlers the master had busy then; those may run alongside, as on the master).
+static bool8 MpHostRunSlaveMustWait(u8 battler, u8 mask)
+{
+    if (!sMpHostRun.on || MP_HOST_RUN_MASTER())
+        return FALSE;
+    if (sMpHostRun.busy & (gBitTable[battler] | (~mask & 0xF)))
+    {
+        sMpHostRun.gateWaits++;
+        return TRUE;
+    }
+    return FALSE;
+}
+
+// A command was handed to our controller of `battler` (after MarkBattlerReceivedLinkData).
+// Master: keep the other player's bit only if the engine needs that player here.
+static void MpHostRunOnHandOver(u8 battler, bool8 otherWasWaitedFor)
+{
+    if (!sMpHostRun.on)
+        return;
+    sMpHostRun.handed[battler]++;
+    sMpHostRun.busy |= gBitTable[battler];
+    if (!MP_HOST_RUN_MASTER())
+        return;
+    memcpy(sMpHostRun.lastCmd[battler], gBattleBufferA[battler], MP_HOST_RUN_CMD_KEEP);
+    if (MpHostRunNeedsOtherPlayer(gBattleBufferA[battler][0]))
+    {
+        sMpHostRun.waited++;
+        return;
+    }
+    if (MpHostRunBehind() > MP_HOST_RUN_WINDOW)
+    {
+        sMpHostRun.windowWaits++;
+        return;
+    }
+    sMpHostRun.streamed++;
+    if (!otherWasWaitedFor)
+        MARK_BATTLE_CONTROLLER_IDLE_FOR_PLAYER(battler, MpHostRunOtherPlayer());
+}
+
+// Master: the other player's CONTROLLER_IS_DONE for `battler`, stamped with how many commands
+// for that battler it had then. FALSE = a number we never sent (refused).
+static bool8 MpHostRunOnOtherDone(u8 battler, u8 seq)
+{
+    if ((s8)(seq - sMpHostRun.handed[battler]) > 0)
+        return FALSE;
+    if ((s8)(seq - sMpHostRun.acked[battler]) > 0)
+        sMpHostRun.acked[battler] = seq;
+    if (sMpHostRun.acked[battler] == sMpHostRun.handed[battler])
+        MARK_BATTLE_CONTROLLER_IDLE_FOR_PLAYER(battler, MpHostRunOtherPlayer());
+    return TRUE;
+}
+
+static char sMpHostRunReason[112];
+
+#define HR_REFUSE(...) do { snprintf(sMpHostRunReason, sizeof(sMpHostRunReason), __VA_ARGS__); return sMpHostRunReason; } while (0)
+
+// Where a battle message from link id `who` enters the ring: what the peer may send at all.
+static const char *MpHostRunSenderProblem(u8 who, const u8 *msg)
+{
+    u8 bufferId = msg[LINK_BUFF_BUFFER_ID] & 0xF;
+    u8 battler = msg[LINK_BUFF_ACTIVE_BATTLER];
+
+    if (!sMpHostRun.on || who == GetMultiplayerId())
+        return NULL; // ours, back from the bus
+    if (bufferId == B_COMM_TO_CONTROLLER)
+    {
+        if (MP_HOST_RUN_MASTER())
+            HR_REFUSE("host-run: a controller command from the other player (link id %u)", (unsigned)who);
+        return NULL;
+    }
+    if (msg[LINK_BUFF_BUFFER_ID] >> 4)
+        HR_REFUSE("host-run: buffer id byte 0x%02X (link id %u)", (unsigned)msg[LINK_BUFF_BUFFER_ID], (unsigned)who);
+    if (battler >= MAX_BATTLERS_COUNT)
+        return NULL; // the copy task's R4 check refuses it
+    if (bufferId == B_COMM_TO_ENGINE)
+    {
+        if (msg[LINK_BUFF_DATA] != CONTROLLER_DATATRANSFER && GetBattlerSide(battler) != B_SIDE_OPPONENT)
+            HR_REFUSE("host-run: answer %u for battler %u, not the sender's (link id %u)", (unsigned)msg[LINK_BUFF_DATA], (unsigned)battler, (unsigned)who);
+        return NULL;
+    }
+    if (bufferId == B_COMM_CONTROLLER_IS_DONE)
+    {
+        if (msg[LINK_BUFF_DATA] != who)
+            HR_REFUSE("host-run: controller-done for player %u from link id %u", (unsigned)msg[LINK_BUFF_DATA], (unsigned)who);
+        return NULL;
+    }
+    HR_REFUSE("host-run: buffer id %u (link id %u)", (unsigned)bufferId, (unsigned)who);
+}
+
+static bool8 MpHostRunMonCanEnter(struct Pokemon *party, u8 id)
+{
+    u16 species = GetMonData(&party[id], MON_DATA_SPECIES_OR_EGG);
+
+    return species != SPECIES_NONE && species != SPECIES_EGG && !GetMonData(&party[id], MON_DATA_IS_EGG)
+        && GetMonData(&party[id], MON_DATA_HP) != 0;
+}
+
+// Master: an answer from the other player for its battler `battler` (any but DATATRANSFER),
+// checked against the question (the battler's last command). NULL = legal. Honest games only
+// send what their menus allow; a 0-PP move is legal (the engine says so and asks again).
+static const char *MpHostRunAnswerProblem(u8 battler, const u8 *reply)
+{
+    const u8 *cmd = sMpHostRun.lastCmd[battler];
+    struct ChooseMoveStruct moves;
+    struct Pokemon *party;
+    u8 kind, id;
+
+    switch (cmd[0])
+    {
+    case CONTROLLER_CHOOSEACTION:
+        if (reply[0] != CONTROLLER_TWORETURNVALUES)
+            HR_REFUSE("host-run: answer %u to CHOOSEACTION (battler %u)", (unsigned)reply[0], (unsigned)battler);
+        switch (reply[1])
+        {
+        case B_ACTION_USE_MOVE:
+        case B_ACTION_USE_ITEM: // the engine answers "items can't be used now" in a link battle
+        case B_ACTION_SWITCH:
+        case B_ACTION_RUN:      // a forfeit in a link battle
+            return NULL;
+        case B_ACTION_CANCEL_PARTNER:
+            if (gBattleTypeFlags & BATTLE_TYPE_DOUBLE)
+                return NULL;
+            break;
+        }
+        HR_REFUSE("host-run: action %u (battler %u)", (unsigned)reply[1], (unsigned)battler);
+    case CONTROLLER_CHOOSEMOVE:
+        if (reply[0] != CONTROLLER_TWORETURNVALUES)
+            HR_REFUSE("host-run: answer %u to CHOOSEMOVE (battler %u)", (unsigned)reply[0], (unsigned)battler);
+        if (reply[1] != B_ACTION_EXEC_SCRIPT)
+            HR_REFUSE("host-run: move answer action %u (battler %u)", (unsigned)reply[1], (unsigned)battler);
+        if ((reply[2] | (reply[3] << 8)) == 0xFFFF)
+            return NULL; // back to the action menu
+        memcpy(&moves, &cmd[4], sizeof(moves));
+        if (reply[2] >= MAX_MON_MOVES || moves.moves[reply[2]] == MOVE_NONE)
+            HR_REFUSE("host-run: move slot %u without a move (battler %u)", (unsigned)reply[2], (unsigned)battler);
+        return NULL;
+    case CONTROLLER_CHOOSEPOKEMON:
+        if (reply[0] != CONTROLLER_CHOSENMONRETURNVALUE)
+            HR_REFUSE("host-run: answer %u to CHOOSEPOKEMON (battler %u)", (unsigned)reply[0], (unsigned)battler);
+        kind = cmd[1] & 0xF;
+        id = reply[1];
+        if (id == PARTY_SIZE)
+        {
+            if (kind == PARTY_ACTION_SEND_OUT)
+                HR_REFUSE("host-run: no Pokemon chosen for a send-out (battler %u)", (unsigned)battler);
+            return NULL;
+        }
+        if (kind == PARTY_ACTION_CANT_SWITCH || kind == PARTY_ACTION_ABILITY_PREVENTS)
+            HR_REFUSE("host-run: a switch the menu does not allow (kind %u, battler %u)", (unsigned)kind, (unsigned)battler);
+        party = (GetBattlerSide(battler) == B_SIDE_PLAYER) ? gPlayerParty : gEnemyParty;
+        if (id >= PARTY_SIZE || !MpHostRunMonCanEnter(party, id))
+            HR_REFUSE("host-run: party slot %u cannot battle (battler %u)", (unsigned)id, (unsigned)battler);
+        if (id == gBattlerPartyIndexes[battler]
+         || ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE) && id == gBattlerPartyIndexes[BATTLE_PARTNER(battler)])
+         || id == cmd[2])
+            HR_REFUSE("host-run: party slot %u is in battle or already chosen (battler %u)", (unsigned)id, (unsigned)battler);
+        return NULL;
+    case CONTROLLER_YESNOBOX:
+    case CONTROLLER_TWORETURNVALUES:
+    case CONTROLLER_EXPUPDATE:
+        if (reply[0] == CONTROLLER_TWORETURNVALUES)
+            return NULL;
+        break;
+    case CONTROLLER_CHOSENMONRETURNVALUE:
+        if (reply[0] == CONTROLLER_CHOSENMONRETURNVALUE)
+            return NULL;
+        break;
+    case CONTROLLER_OPENBAG:
+    case CONTROLLER_ONERETURNVALUE:
+        if (reply[0] == CONTROLLER_ONERETURNVALUE)
+            return NULL;
+        break;
+    case CONTROLLER_ONERETURNVALUE_DUPLICATE:
+        if (reply[0] == CONTROLLER_ONERETURNVALUE_DUPLICATE)
+            return NULL;
+        break;
+    }
+    HR_REFUSE("host-run: answer %u, but the last question to battler %u was %u", (unsigned)reply[0], (unsigned)battler, (unsigned)cmd[0]);
+}
+
+#undef HR_REFUSE
+
+// MP: PS-122, --mp-selftest only: the counters.
+void MP_BattleHostRunSelftestInfo(struct MpHostRunInfo *info)
+{
+    info->on = sMpHostRun.on;
+    info->behind = MpHostRunBehind();
+    info->busy = sMpHostRun.busy;
+    info->streamed = sMpHostRun.streamed;
+    info->waited = sMpHostRun.waited;
+    info->windowWaits = sMpHostRun.windowWaits;
+    info->gateWaits = sMpHostRun.gateWaits;
+}
 
 // We want to send a message. Place it into the "send" buffer.
 // First argument is a BATTLELINKCOMMTYPE_...
@@ -763,6 +1075,20 @@ void PrepareBufferDataTransferLink(u8 bufferId, u16 size, u8 *data)
 
     for (i = 0; i < size; i++)
         BYTE_TO_SEND(LINK_BUFF_DATA + i) = data[i];
+
+    // MP: PS-122. Our engine's commands carry the battlers it had busy (they may play alongside);
+    // our CONTROLLER_IS_DONE says how many commands that controller had (byte 1 was unused).
+    if (sMpHostRun.on && bufferId == B_COMM_TO_CONTROLLER && MP_HOST_RUN_MASTER())
+    {
+        u32 f = gBattleControllerExecFlags;
+
+        BYTE_TO_SEND(LINK_BUFF_BUFFER_ID) |= ((f | (f >> 4) | (f >> 8) | (f >> 12) | (f >> 28)) & 0xF) << 4;
+    }
+    if (sMpHostRun.on && bufferId == B_COMM_CONTROLLER_IS_DONE && gActiveBattler < MAX_BATTLERS_COUNT)
+    {
+        BYTE_TO_SEND(LINK_BUFF_DATA + 1) = sMpHostRun.handed[gActiveBattler];
+        sMpHostRun.busy &= ~gBitTable[gActiveBattler];
+    }
 
     #undef BYTE_TO_SEND
 
@@ -1127,6 +1453,16 @@ static void MpBattleLinkRingPut(u8 i, const u16 *block)
             MP_LinkRejectDataF("battle block size %u larger than the block buffer (player %u)", (unsigned)dataSize, (unsigned)i); // MP: BUG-006 reason
             return;
         }
+        // MP: PS-122. With the host running the battle: what this sender may send at all.
+        {
+            const char *problem = MpHostRunSenderProblem(i, recvBuffer);
+
+            if (problem != NULL)
+            {
+                MP_LinkRejectData(problem);
+                return;
+            }
+        }
 
         if (gTasks[sLinkReceiveTaskId].tCurrentBlock_End + 9 + dataSize > 0x1000)
         {
@@ -1227,11 +1563,40 @@ u8 MP_BattleLinkDeliverDirect(u8 who, const u8 *data, u16 size)
     return MP_BATTLE_DIRECT_TAKEN;
 }
 
+// MP: PS-122. What one call of the copy below did: nothing (empty, or the head waits), a
+// controller command (handed over or refused), or another message (an answer, a done).
+enum
+{
+    MP_COPY_NONE,
+    MP_COPY_COMMAND,
+    MP_COPY_OTHER,
+};
+
+static u8 MpCopyOneReceivedLinkMessage(u8 taskId);
+
+// MP: PS-122. In lockstep one message per frame, as always. With the host running the battle,
+// answers and dones are taken together, but at most one controller command per frame, which
+// ends the frame's batch: each controller sees its command for one CB1 before the done that
+// follows it can be applied.
 static void Task_HandleCopyReceivedLinkBuffersData(u8 taskId)
+{
+    u8 n;
+
+    for (n = 0; n < MP_HOST_RUN_BATCH; n++)
+    {
+        if (MpCopyOneReceivedLinkMessage(taskId) != MP_COPY_OTHER || !sMpHostRun.on)
+            break;
+    }
+}
+
+static u8 MpCopyOneReceivedLinkMessage(u8 taskId) // MP: PS-122, the original copy task body
 {
     u16 blockSize;
     u8 battler;
     u8 playerId;
+    u8 bufferId, mask; // MP: PS-122
+    bool8 otherWaitedFor; // MP: PS-122
+    u8 result = MP_COPY_OTHER; // MP: PS-122
     const char *problem; // MP: BUG-006
 
     #define BYTE_TO_RECEIVE(offset) \
@@ -1257,15 +1622,28 @@ static void Task_HandleCopyReceivedLinkBuffersData(u8 taskId)
         {
             MP_LinkRejectDataF("battle message with a bad battler %u or size %u (ring start %u)", (unsigned)battler, (unsigned)blockSize, (unsigned)gTasks[taskId].tCurrentBlock_Start); // MP: BUG-006 reason
             gTasks[taskId].tCurrentBlock_Start = gTasks[taskId].tCurrentBlock_End;
-            return;
+            return MP_COPY_NONE;
         }
 
-        switch (BYTE_TO_RECEIVE(0))
+        // MP: PS-122. With the host running the battle, the master's commands carry a mask of
+        // the battlers it had busy in the high nibble (0 in lockstep; the ring entry checks it).
+        bufferId = BYTE_TO_RECEIVE(LINK_BUFF_BUFFER_ID);
+        mask = 0;
+        if (sMpHostRun.on)
+        {
+            mask = bufferId >> 4;
+            bufferId &= 0xF;
+        }
+
+        switch (bufferId)
         {
         case B_COMM_TO_CONTROLLER:
             if (IS_BATTLE_CONTROLLER_ACTIVE_ON_LOCAL(battler))
-                return;
+                return MP_COPY_NONE;
+            if (MpHostRunSlaveMustWait(battler, mask)) // MP: PS-122 one command per controller, the master's concurrency
+                return MP_COPY_NONE;
 
+            result = MP_COPY_COMMAND; // MP: PS-122
             memcpy(gBattleBufferA[battler], &BYTE_TO_RECEIVE(LINK_BUFF_DATA), blockSize);
             if ((problem = MpLinkBattleMsgProblem(B_COMM_TO_CONTROLLER, gBattleBufferA[battler])) != NULL) // MP: PS-047, BUG-006
             {
@@ -1273,7 +1651,10 @@ static void Task_HandleCopyReceivedLinkBuffersData(u8 taskId)
                 gBattleBufferA[battler][0] = CONTROLLER_TERMINATOR_NOP;
                 break; // never handed to the controller
             }
+            otherWaitedFor = sMpHostRun.on && MP_HOST_RUN_MASTER()
+                          && IS_BATTLE_CONTROLLER_ACTIVE_FOR_PLAYER(battler, MpHostRunOtherPlayer()); // MP: PS-122
             MarkBattlerReceivedLinkData(battler);
+            MpHostRunOnHandOver(battler, otherWaitedFor); // MP: PS-122
 
             if (!(gBattleTypeFlags & BATTLE_TYPE_IS_MASTER))
             {
@@ -1291,6 +1672,14 @@ static void Task_HandleCopyReceivedLinkBuffersData(u8 taskId)
                 MP_LinkRejectData(problem);
                 gBattleBufferB[battler][0] = CONTROLLER_TERMINATOR_NOP;
             }
+            // MP: PS-122. The master checks the other player's answers against the question.
+            else if (sMpHostRun.on && MP_HOST_RUN_MASTER() && GetBattlerSide(battler) == B_SIDE_OPPONENT
+                  && gBattleBufferB[battler][0] != CONTROLLER_DATATRANSFER
+                  && (problem = MpHostRunAnswerProblem(battler, gBattleBufferB[battler])) != NULL)
+            {
+                MP_LinkRejectData(problem);
+                gBattleBufferB[battler][0] = CONTROLLER_TERMINATOR_NOP;
+            }
             break;
         case B_COMM_CONTROLLER_IS_DONE:
             playerId = BYTE_TO_RECEIVE(LINK_BUFF_DATA);
@@ -1300,12 +1689,22 @@ static void Task_HandleCopyReceivedLinkBuffersData(u8 taskId)
                 MP_LinkRejectDataF("battle controller-done for a bad player id %u", (unsigned)playerId); // MP: BUG-006 reason
                 break;
             }
+            // MP: PS-122. The other player's dones are counted on the master.
+            if (sMpHostRun.on && MP_HOST_RUN_MASTER() && playerId != GetMultiplayerId())
+            {
+                if (!MpHostRunOnOtherDone(battler, BYTE_TO_RECEIVE(LINK_BUFF_DATA + 1)))
+                    MP_LinkRejectDataF("host-run: controller-done %u for battler %u, but %u commands were sent",
+                                       (unsigned)BYTE_TO_RECEIVE(LINK_BUFF_DATA + 1), (unsigned)battler, (unsigned)sMpHostRun.handed[battler]);
+                break;
+            }
             MARK_BATTLE_CONTROLLER_IDLE_FOR_PLAYER(battler, playerId);
             break;
         }
 
         gTasks[taskId].tCurrentBlock_Start = gTasks[taskId].tCurrentBlock_Start + blockSize + LINK_BUFF_DATA;
+        return result; // MP: PS-122
     }
+    return MP_COPY_NONE; // MP: PS-122
 
     #undef BYTE_TO_RECEIVE
 }
@@ -1358,6 +1757,8 @@ u32 MP_BattleLinkSelftestState(u8 *buf, u32 cap, bool8 load)
         MP_BATTLE_VAR(gBattleBufferA), MP_BATTLE_VAR(gBattleBufferB), MP_BATTLE_VAR(gActiveBattler),
         MP_BATTLE_VAR(gBattlerAttacker), MP_BATTLE_VAR(gBattlerTarget), MP_BATTLE_VAR(gAbsentBattlerFlags),
         MP_BATTLE_VAR(gEffectBattler),
+        MP_BATTLE_VAR(sMpHostRun), MP_BATTLE_VAR(gBattlerPositions), MP_BATTLE_VAR(gBattlersCount), // MP: PS-122
+        MP_BATTLE_VAR(gBattlerPartyIndexes), MP_BATTLE_VAR(gPlayerParty), MP_BATTLE_VAR(gEnemyParty),
 #undef MP_BATTLE_VAR
     };
     u32 i, pos, total = 0;
