@@ -3926,7 +3926,7 @@ static void RunHostRunBattle(bool8 hostIsMember, bool8 hostRun, u8 net, u32 seed
         L_CHECK(sHr.badReads == 0, "PS-122: the engine only read answers to its questions");
         L_CHECK(res->a.behind == 0, "PS-122: every command acknowledged at the end");
         L_CHECK(res->a.on == hostRun && res->b.on == hostRun, "PS-122: the mode stayed as set");
-        if (hostRun)
+        if (hostRun && res->turns >= 3) // a forfeit in the first turn streams little
             L_CHECK(res->a.streamed > res->a.waited, "PS-122: most commands streamed without waiting for the other player");
         else
             L_CHECK(res->a.streamed == 0 && res->b.gateWaits == 0, "PS-122: lockstep: nothing streamed, no gate");
@@ -4193,7 +4193,7 @@ static void ScenarioHostRunBattle(void)
     {
         for (net = NET_CLEAN; net <= NET_LAG; net++)
         {
-            for (i = 0; i < 4; i++)
+            for (i = 0; i < 6; i++)
             {
                 u32 seed = 0x50C0u + h * 1000 + net * 100 + i;
 
