@@ -9,6 +9,8 @@
 //  2. battle_controllers.c TryReceiveLinkBattleData + the copy task on a test ring
 //     (MP_BattleLinkSelftest*): block sizes (R3), battler index / size (R4), the controller
 //     command filter (DMA3 / raw mon data / indices), engine replies, controller-done ids.
+//     PS-123: the engine's own reads of reply bytes (move slot, chosen party slot and cancel,
+//     multi party order) and TrySetCantSelectMoveBattleScript.
 //  3. MP_LinkValidateMon / MP_SanitizeBattleMon (R5), trainer card, mail, text buffers, and the
 //     host bus pre-filter (MpLink_IsCmdAllowed).
 // Every out-of-bounds case must be refused AND counted by MP_LinkRejectData; every legit case
@@ -18,6 +20,8 @@
 #include "battle.h"
 #include "battle_controllers.h"
 #include "battle_message.h"
+#include "battle_scripts.h" // PS-123
+#include "battle_util.h" // PS-123: TrySetCantSelectMoveBattleScript
 #include "data.h"
 #include "decompress.h"
 #include "link.h"
@@ -37,6 +41,7 @@
 #include "constants/characters.h"
 #include "constants/items.h"
 #include "constants/moves.h"
+#include "constants/party_menu.h" // PS-123: PARTY_ACTION_*
 #include "constants/songs.h"
 #include "constants/species.h"
 #include "constants/trainers.h" // PS-116: TRAINER_BACK_PIC_LEAF
@@ -559,6 +564,158 @@ static void TestBattle(void)
     memcpy(gBattleBufferB, sSavedBufB, sizeof(sSavedBufB));
 }
 
+// PS-123: the engine's reads of reply bytes (every link battle mode, lockstep included). The
+// receive filter cannot tell which question a reply answers, so the engine checks the move slot
+// (TrySetCantSelectMoveBattleScript), the chosen party slot (switchhandleorder /
+// getswitchedmondata) and the multi party order where it reads them, with these helpers.
+static struct BattleStruct sFakeBattleStruct;
+static struct BattlePokemon sSavedBattleMons[MAX_BATTLERS_COUNT];
+static struct DisableStruct sSavedDisableStructs[MAX_BATTLERS_COUNT];
+
+static void TestBattleReplyReads(void)
+{
+    static const u16 sMoves[MAX_MON_MOVES] = {MOVE_TACKLE, MOVE_GROWL, MOVE_EMBER, MOVE_WATER_GUN};
+    static const u8 sPp[MAX_MON_MOVES] = {10, 0, 10, 0}; // slots 1 and 3: no PP left
+    u32 failuresBefore = sFail;
+    u32 rejects, slot, i, bad;
+    u8 limitations[MAX_MON_MOVES];
+    u16 savedLastMoves[MAX_BATTLERS_COUNT];
+    const u8 *savedSelection[MAX_BATTLERS_COUNT];
+    struct BattleScripting savedScripting = gBattleScripting;
+    struct BattleStruct *savedBattleStruct = gBattleStruct;
+    u32 savedTypeFlags = gBattleTypeFlags;
+    u16 savedCurrentMove = gCurrentMove, savedLastUsedItem = gLastUsedItem;
+    u8 savedActive = gActiveBattler, savedCount = gBattlersCount, savedPotential = gPotentialItemEffectBattler;
+
+    memcpy(sSavedBattleMons, gBattleMons, sizeof(sSavedBattleMons));
+    memcpy(sSavedDisableStructs, gDisableStructs, sizeof(sSavedDisableStructs));
+    memcpy(savedLastMoves, gLastMoves, sizeof(savedLastMoves));
+    memcpy(savedSelection, gSelectionBattleScripts, sizeof(savedSelection));
+    memcpy(sSavedBufB, gBattleBufferB, sizeof(sSavedBufB));
+
+    // Gap 1: the move slot of a CHOOSEMOVE answer.
+    rejects = MP_LinkGetRejectCount();
+    for (slot = 0; slot < MAX_MON_MOVES; slot++)
+        H_CHECK(MP_BattleCheckMoveSlot(1, slot), "move slots 0..3 are accepted");
+    H_CHECK(MP_LinkGetRejectCount() == rejects, "move slots 0..3 are not counted as errors");
+    bad = 0;
+    for (slot = MAX_MON_MOVES; slot < 256; slot++)
+    {
+        if (MP_BattleCheckMoveSlot(1, slot))
+            bad++;
+    }
+    H_CHECK(bad == 0 && MP_LinkGetRejectCount() == rejects + (256 - MAX_MON_MOVES), "move slots 4..255 are refused, each a link error");
+
+    // TrySetCantSelectMoveBattleScript itself (defense in depth): it reads moves[] and pp[] only
+    // inside the mon, and an honest 0-PP move still gets "no PP left".
+    memset(&sFakeBattleStruct, 0, sizeof(sFakeBattleStruct));
+    gBattleStruct = &sFakeBattleStruct;
+    gBattleTypeFlags = BATTLE_TYPE_LINK | BATTLE_TYPE_TRAINER | BATTLE_TYPE_IS_MASTER;
+    gBattlersCount = 0; // no Imprison look-up
+    gActiveBattler = 1;
+    memset(&gBattleMons[1], 0, sizeof(gBattleMons[1]));
+    memset(&gDisableStructs[1], 0, sizeof(gDisableStructs[1]));
+    gLastMoves[1] = MOVE_NONE;
+    for (i = 0; i < MAX_MON_MOVES; i++)
+    {
+        gBattleMons[1].moves[i] = sMoves[i];
+        gBattleMons[1].pp[i] = sPp[i];
+    }
+    gBattleMons[1].species = SPECIES_PIKACHU;
+    gBattleMons[1].item = ITEM_NONE;
+    for (slot = 0; slot < MAX_MON_MOVES; slot++)
+    {
+        gSelectionBattleScripts[1] = NULL;
+        gBattleBufferB[1][0] = CONTROLLER_TWORETURNVALUES;
+        gBattleBufferB[1][1] = B_ACTION_EXEC_SCRIPT;
+        gBattleBufferB[1][2] = slot;
+        gBattleBufferB[1][3] = 0;
+        limitations[slot] = TrySetCantSelectMoveBattleScript();
+        if (sPp[slot] == 0)
+            H_CHECK(limitations[slot] != 0 && gSelectionBattleScripts[1] == BattleScript_SelectingMoveWithNoPP, "an honest 0-PP move still gets \"no PP left\"");
+        else
+            H_CHECK(limitations[slot] == 0, "an honest move with PP is selectable");
+    }
+    bad = 0;
+    for (slot = MAX_MON_MOVES; slot < 256; slot++)
+    {
+        gBattleBufferB[1][2] = slot;
+        if (TrySetCantSelectMoveBattleScript() != limitations[slot % MAX_MON_MOVES])
+            bad++;
+    }
+    H_CHECK(bad == 0, "TrySetCantSelectMoveBattleScript keeps slots 4..255 inside moves[] and pp[]");
+
+    // Gap 2: the chosen party slot. A cancel (PARTY_SIZE) only where the menu allowed one.
+    rejects = MP_LinkGetRejectCount();
+    MP_BattleNoteChoosePokemon(1, PARTY_ACTION_SEND_OUT);
+    for (slot = 0; slot < PARTY_SIZE; slot++)
+        H_CHECK(MP_BattleCheckChosenMon(1, slot), "party slots 0..5 are accepted for a send-out");
+    H_CHECK(MP_LinkGetRejectCount() == rejects, "party slots 0..5 are not counted as errors");
+    H_CHECK(!MP_BattleCheckChosenMon(1, PARTY_SIZE), "a cancel (party slot 6) of a send-out is refused");
+    bad = 0;
+    for (slot = PARTY_SIZE + 1; slot < 256; slot++)
+    {
+        if (MP_BattleCheckChosenMon(1, slot))
+            bad++;
+    }
+    H_CHECK(bad == 0 && MP_LinkGetRejectCount() == rejects + (256 - PARTY_SIZE), "party slots 6..255 of a send-out are refused, each a link error");
+    rejects = MP_LinkGetRejectCount();
+    MP_BattleNoteChoosePokemon(1, PARTY_ACTION_CHOOSE_MON);
+    H_CHECK(MP_BattleCheckChosenMon(1, PARTY_SIZE), "a real cancel of a switch is accepted");
+    MP_BattleNoteChoosePokemon(1, PARTY_ACTION_CANT_SWITCH);
+    H_CHECK(MP_BattleCheckChosenMon(1, PARTY_SIZE), "the cancel after \"can't switch\" is accepted");
+    MP_BattleNoteChoosePokemon(1, (2 << 4) | PARTY_ACTION_ABILITY_PREVENTS);
+    H_CHECK(MP_BattleCheckChosenMon(1, PARTY_SIZE), "the cancel after \"ability prevents\" is accepted (battler in the high nibble)");
+    H_CHECK(MP_LinkGetRejectCount() == rejects, "real cancels are not counted as errors");
+    bad = 0;
+    for (slot = PARTY_SIZE + 1; slot < 256; slot++)
+    {
+        if (MP_BattleCheckChosenMon(1, slot))
+            bad++;
+    }
+    H_CHECK(bad == 0 && MP_LinkGetRejectCount() == rejects + (256 - PARTY_SIZE - 1), "party slots 7..255 are refused even where a cancel is allowed");
+    // Per battler: the last question decides.
+    rejects = MP_LinkGetRejectCount();
+    MP_BattleNoteChoosePokemon(1, PARTY_ACTION_CHOOSE_MON);
+    MP_BattleNoteChoosePokemon(3, PARTY_ACTION_SEND_OUT);
+    H_CHECK(MP_BattleCheckChosenMon(1, PARTY_SIZE) && !MP_BattleCheckChosenMon(3, PARTY_SIZE), "the cancel rule follows each battler's own question");
+    MP_BattleNoteChoosePokemon(1, PARTY_ACTION_SEND_OUT);
+    H_CHECK(!MP_BattleCheckChosenMon(1, PARTY_SIZE), "a send-out after a cancellable switch is not cancellable");
+    H_CHECK(!MP_BattleCheckChosenMon(MAX_BATTLERS_COUNT, PARTY_SIZE) && MP_BattleCheckChosenMon(MAX_BATTLERS_COUNT, 0), "a battler id >= 4 cannot cancel (and indexes nothing)");
+    MP_BattleNoteChoosePokemon(200, PARTY_ACTION_CHOOSE_MON); // ignored
+    H_CHECK(MP_LinkGetRejectCount() == rejects + 3, "each refused cancel is a link error");
+    for (i = 0; i < MAX_BATTLERS_COUNT; i++)
+        MP_BattleNoteChoosePokemon(i, PARTY_ACTION_SEND_OUT); // the boot state
+
+    // Link multi party order bytes (two party slots per byte).
+    bad = 0;
+    for (i = 0; i < 256; i++)
+    {
+        u8 out = MP_BattleClampPartyOrderByte(i);
+
+        if ((out & 0xF) >= PARTY_SIZE || (out >> 4) >= PARTY_SIZE)
+            bad++;
+        if ((i & 0xF) < PARTY_SIZE && (i >> 4) < PARTY_SIZE && out != i)
+            bad++;
+    }
+    H_CHECK(bad == 0, "party order nibbles >= 6 are cleared, valid bytes unchanged");
+
+    memcpy(gBattleMons, sSavedBattleMons, sizeof(sSavedBattleMons));
+    memcpy(gDisableStructs, sSavedDisableStructs, sizeof(sSavedDisableStructs));
+    memcpy(gLastMoves, savedLastMoves, sizeof(savedLastMoves));
+    memcpy(gSelectionBattleScripts, savedSelection, sizeof(savedSelection));
+    memcpy(gBattleBufferB, sSavedBufB, sizeof(sSavedBufB));
+    gBattleScripting = savedScripting;
+    gBattleStruct = savedBattleStruct;
+    gBattleTypeFlags = savedTypeFlags;
+    gCurrentMove = savedCurrentMove;
+    gLastUsedItem = savedLastUsedItem;
+    gActiveBattler = savedActive;
+    gBattlersCount = savedCount;
+    gPotentialItemEffectBattler = savedPotential;
+    Report("PS-123 engine reply reads (move slot, chosen party slot / cancel, multi party order)", failuresBefore);
+}
+
 // ===========================================================================
 // 3. Received structures
 // ===========================================================================
@@ -967,6 +1124,7 @@ u32 MpSelftest_LinkHardening(void)
     TestLinkPlayer();
     TestRecvFuzz();
     TestBattle();
+    TestBattleReplyReads(); // PS-123
     TestHonestBattleReplay(); // BUG-006
     TestMon();
     TestCardMailText();

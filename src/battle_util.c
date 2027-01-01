@@ -983,7 +983,8 @@ void BattleScriptPop(void)
 u8 TrySetCantSelectMoveBattleScript(void)
 {
     u8 limitations = 0;
-    u16 move = gBattleMons[gActiveBattler].moves[gBattleBufferB[gActiveBattler][2]];
+    u8 moveSlot = gBattleBufferB[gActiveBattler][2] % MAX_MON_MOVES; // MP: PS-123, a peer byte over a link (the caller refuses >= 4 first)
+    u16 move = gBattleMons[gActiveBattler].moves[moveSlot];
     u8 holdEffect;
     u16 *choicedMove = &gBattleStruct->choicedMove[gActiveBattler];
 
@@ -1070,7 +1071,7 @@ u8 TrySetCantSelectMoveBattleScript(void)
         }
     }
 
-    if (gBattleMons[gActiveBattler].pp[gBattleBufferB[gActiveBattler][2]] == 0)
+    if (gBattleMons[gActiveBattler].pp[moveSlot] == 0) // MP: PS-123
     {
         if (gBattleTypeFlags & BATTLE_TYPE_PALACE)
         {

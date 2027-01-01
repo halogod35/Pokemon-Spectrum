@@ -13,10 +13,12 @@
 #include "pokemon.h"
 #include "trainer_card.h"
 #include "constants/abilities.h"
+#include "constants/battle.h" // PS-123: MAX_BATTLERS_COUNT
 #include "constants/characters.h"
 #include "constants/contest.h"
 #include "constants/items.h"
 #include "constants/moves.h"
+#include "constants/party_menu.h" // PS-123: PARTY_ACTION_*
 #include "constants/pokemon.h"
 #include "constants/species.h"
 #include "mp/mp.h"
@@ -247,3 +249,55 @@ bool8 MP_SanitizeMail(struct Mail *mail)
 }
 
 #undef MP_CLAMP_FIELD
+
+// ---------------------------------------------------------------------------
+// PS-123: the engine's reads of battle replies (every link battle mode, lockstep included)
+// ---------------------------------------------------------------------------
+//
+// The battle receive filter (battle_controllers.c, MpLinkBattleMsgProblem) sees a reply without
+// the question it answers, and a later reply can overwrite gBattleBufferB[battler] after the
+// filter passed the first one. So the engine checks the reply bytes that index something where
+// it reads them (battle_main.c, battle_script_commands.c), with these helpers. A refusal is a
+// PS-047 refusal: MP_LinkRejectData, the normal link error (PS-054).
+
+// The kind (PARTY_ACTION_*) of the last CHOOSEPOKEMON question per battler. Until a battler is
+// asked, a cancel is not allowed.
+static u8 sMpChoosePokemonKind[MAX_BATTLERS_COUNT] = {PARTY_ACTION_SEND_OUT, PARTY_ACTION_SEND_OUT, PARTY_ACTION_SEND_OUT, PARTY_ACTION_SEND_OUT};
+
+void MP_BattleNoteChoosePokemon(u8 battler, u8 caseId)
+{
+    if (battler < MAX_BATTLERS_COUNT)
+        sMpChoosePokemonKind[battler] = caseId & 0xF; // the high nibble is the battler preventing a switch
+}
+
+bool8 MP_BattleCheckChosenMon(u8 battler, u8 partyId)
+{
+    if (partyId < PARTY_SIZE)
+        return TRUE;
+    // A cancel (PARTY_SIZE): the party menu allows it for every question but a send-out
+    // (HandleChooseMonCancel: PARTY_ACTION_SEND_OUT only plays the failure sound).
+    if (partyId == PARTY_SIZE && battler < MAX_BATTLERS_COUNT && sMpChoosePokemonKind[battler] != PARTY_ACTION_SEND_OUT)
+        return TRUE;
+    MP_LinkRejectDataF("battle: party slot %u chosen by battler %u (%s, question kind %u)", (unsigned)partyId, (unsigned)battler,
+                       (partyId == PARTY_SIZE) ? "a cancel the menu does not allow" : "out of range",
+                       (unsigned)((battler < MAX_BATTLERS_COUNT) ? sMpChoosePokemonKind[battler] : 0xFF));
+    return FALSE;
+}
+
+bool8 MP_BattleCheckMoveSlot(u8 battler, u8 slot)
+{
+    if (slot < MAX_MON_MOVES)
+        return TRUE; // a 0-PP or empty slot is the engine's business ("no PP left")
+    MP_LinkRejectDataF("battle: move slot %u chosen by battler %u, limit %u", (unsigned)slot, (unsigned)battler, (unsigned)MAX_MON_MOVES);
+    return FALSE;
+}
+
+u8 MP_BattleClampPartyOrderByte(u8 orderByte)
+{
+    // Silently, like the receive filter: honest games send garbage order bytes with a cancel.
+    if ((orderByte & 0xF) >= PARTY_SIZE)
+        orderByte &= 0xF0;
+    if ((orderByte >> 4) >= PARTY_SIZE)
+        orderByte &= 0x0F;
+    return orderByte;
+}

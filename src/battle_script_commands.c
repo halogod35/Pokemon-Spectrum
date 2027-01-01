@@ -4648,7 +4648,13 @@ static void Cmd_getswitchedmondata(void)
 
     gActiveBattler = GetBattlerForBattleScript(gBattlescriptCurrInstr[1]);
 
-    gBattlerPartyIndexes[gActiveBattler] = *(gBattleStruct->monToSwitchIntoId + gActiveBattler);
+    // MP: PS-123. monToSwitchIntoId can come from the peer's reply over a link (switchhandleorder);
+    // gBattlerPartyIndexes indexes the 6-slot party everywhere, so a slot >= PARTY_SIZE is never
+    // stored (refused, the mon already out stays). switchhandleorder refuses it first.
+    if (*(gBattleStruct->monToSwitchIntoId + gActiveBattler) >= PARTY_SIZE)
+        MP_LinkRejectDataF("battle: switch-in party slot %u for battler %u", (unsigned)*(gBattleStruct->monToSwitchIntoId + gActiveBattler), (unsigned)gActiveBattler);
+    else
+        gBattlerPartyIndexes[gActiveBattler] = *(gBattleStruct->monToSwitchIntoId + gActiveBattler);
 
     BtlController_EmitGetMonData(B_COMM_TO_CONTROLLER, REQUEST_ALL_BATTLE, gBitTable[gBattlerPartyIndexes[gActiveBattler]]);
     MarkBattlerForControllerExec(gActiveBattler);
@@ -4902,6 +4908,7 @@ static void ChooseMonToSendOut(u8 slotId)
     gBattleStruct->field_93 &= ~(gBitTable[gActiveBattler]);
 
     BtlController_EmitChoosePokemon(B_COMM_TO_CONTROLLER, PARTY_ACTION_SEND_OUT, slotId, ABILITY_NONE, gBattleStruct->battlerPartyOrders[gActiveBattler]);
+    MP_BattleNoteChoosePokemon(gActiveBattler, PARTY_ACTION_SEND_OUT); // MP: PS-123, a send-out cannot be cancelled
     MarkBattlerForControllerExec(gActiveBattler);
 }
 
@@ -5161,6 +5168,7 @@ static void Cmd_openpartyscreen(void)
             gBattleStruct->field_93 &= ~(gBitTable[gActiveBattler]);
 
             BtlController_EmitChoosePokemon(B_COMM_TO_CONTROLLER, hitmarkerFaintBits, *(gBattleStruct->monToSwitchIntoId + BATTLE_PARTNER(gActiveBattler)), ABILITY_NONE, gBattleStruct->battlerPartyOrders[gActiveBattler]);
+            MP_BattleNoteChoosePokemon(gActiveBattler, hitmarkerFaintBits); // MP: PS-123, CHOOSE_MON (PARTY_SCREEN_OPTIONAL) can be cancelled, SEND_OUT cannot
             MarkBattlerForControllerExec(gActiveBattler);
 
             gBattlescriptCurrInstr += DSIZE8BIT + DSIZE8BIT + DSIZEPTR;
@@ -5199,6 +5207,23 @@ static void Cmd_switchhandleorder(void)
         return;
 
     gActiveBattler = GetBattlerForBattleScript(gBattlescriptCurrInstr[1]);
+
+    // MP: PS-123. Cases 2 and 3 store the reply's party slot (the peer's byte over a link) into
+    // monToSwitchIntoId, which getswitchedmondata puts into gBattlerPartyIndexes. The receive
+    // filter lets PARTY_SIZE through as "cancel" without knowing the question: a cancel is only
+    // legal where the menu allowed one (not a send-out). Refused (link error) and replaced by the
+    // mon already out, so no later read leaves the party. Case 0 only copies (a stale cancel is honest).
+    if (gBattlescriptCurrInstr[2] == 2 || gBattlescriptCurrInstr[2] == 3)
+    {
+        if (!MP_BattleCheckChosenMon(gActiveBattler, gBattleBufferB[gActiveBattler][1]))
+            gBattleBufferB[gActiveBattler][1] = gBattlerPartyIndexes[gActiveBattler];
+        // MP: PS-123. Link multi: the party order nibbles are party slots (also the partner's).
+        if (gBattleTypeFlags & BATTLE_TYPE_LINK && gBattleTypeFlags & BATTLE_TYPE_MULTI)
+        {
+            gBattleBufferB[gActiveBattler][2] = MP_BattleClampPartyOrderByte(gBattleBufferB[gActiveBattler][2]);
+            gBattleBufferB[gActiveBattler][3] = MP_BattleClampPartyOrderByte(gBattleBufferB[gActiveBattler][3]);
+        }
+    }
 
     switch (gBattlescriptCurrInstr[2])
     {

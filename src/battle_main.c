@@ -4331,6 +4331,7 @@ static void HandleTurnActionSelectionState(void)
                         else
                             BtlController_EmitChoosePokemon(B_COMM_TO_CONTROLLER, PARTY_ACTION_CHOOSE_MON, PARTY_SIZE, ABILITY_NONE, gBattleStruct->battlerPartyOrders[gActiveBattler]);
                     }
+                    MP_BattleNoteChoosePokemon(gActiveBattler, PARTY_ACTION_CHOOSE_MON); // MP: PS-123, all three menus above can be cancelled
                     MarkBattlerForControllerExec(gActiveBattler);
                     break;
                 case B_ACTION_SAFARI_BALL:
@@ -4443,6 +4444,14 @@ static void HandleTurnActionSelectionState(void)
                     default:
                         RecordedBattle_CheckMovesetChanges(B_RECORD_MODE_PLAYBACK);
                         if ((gBattleBufferB[gActiveBattler][2] | (gBattleBufferB[gActiveBattler][3] << 8)) == 0xFFFF)
+                        {
+                            gBattleCommunication[gActiveBattler] = STATE_BEFORE_ACTION_CHOSEN;
+                            RecordedBattle_ClearBattlerAction(gActiveBattler, 1);
+                        }
+                        // MP: PS-123. The move slot indexes moves[] and pp[] (TrySetCantSelectMoveBattleScript);
+                        // over a link it is the peer's byte. Refused (link error) and asked again, like a cancel.
+                        // Other battles keep the clamp inside TrySetCantSelectMoveBattleScript.
+                        else if ((gBattleTypeFlags & BATTLE_TYPE_LINK) && !MP_BattleCheckMoveSlot(gActiveBattler, gBattleBufferB[gActiveBattler][2]))
                         {
                             gBattleCommunication[gActiveBattler] = STATE_BEFORE_ACTION_CHOSEN;
                             RecordedBattle_ClearBattlerAction(gActiveBattler, 1);
@@ -4650,6 +4659,11 @@ static void UpdateBattlerPartyOrdersOnSwitch(void)
 
     if (gBattleTypeFlags & BATTLE_TYPE_LINK && gBattleTypeFlags & BATTLE_TYPE_MULTI)
     {
+        // MP: PS-123. The party order nibbles are party slots (gBattlePartyCurrentOrder, also the
+        // partner's); the receive filter clamps them only in CHOSENMONRETURNVALUE, not in this
+        // TWORETURNVALUES path (action 15).
+        gBattleBufferB[gActiveBattler][2] = MP_BattleClampPartyOrderByte(gBattleBufferB[gActiveBattler][2]);
+        gBattleBufferB[gActiveBattler][3] = MP_BattleClampPartyOrderByte(gBattleBufferB[gActiveBattler][3]);
         *(gActiveBattler * 3 + (u8 *)(gBattleStruct->battlerPartyOrders) + 0) &= 0xF;
         *(gActiveBattler * 3 + (u8 *)(gBattleStruct->battlerPartyOrders) + 0) |= (gBattleBufferB[gActiveBattler][2] & 0xF0);
         *(gActiveBattler * 3 + (u8 *)(gBattleStruct->battlerPartyOrders) + 1) = gBattleBufferB[gActiveBattler][3];

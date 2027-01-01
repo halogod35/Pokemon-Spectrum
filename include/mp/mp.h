@@ -956,4 +956,19 @@ bool8 MP_SanitizeMail(struct Mail *mail);
 // A language byte from the peer: 1..NUM_LANGUAGES, else LANGUAGE_ENGLISH.
 u8 MP_SanitizeLanguage(u8 language);
 
+// PS-123: the battle engine's reads of reply bytes that index something (every link battle
+// mode, lockstep included). The receive filter cannot see which question a reply answers, and a
+// later reply can overwrite gBattleBufferB after the filter, so the engine checks them where it
+// reads them. A FALSE return has already called MP_LinkRejectData (the link error); the caller
+// keeps a safe value.
+// The engine asked `battler` a CHOOSEPOKEMON question (caseId: PARTY_ACTION_* in the low nibble).
+void MP_BattleNoteChoosePokemon(u8 battler, u8 caseId);
+// A party slot chosen by `battler`: 0..5, or PARTY_SIZE (cancel) unless the last question was a
+// send-out (the party menu cannot be cancelled there).
+bool8 MP_BattleCheckChosenMon(u8 battler, u8 partyId);
+// A move slot from a CHOOSEMOVE answer: 0..3 (a 0-PP move is legal; the engine says "no PP left").
+bool8 MP_BattleCheckMoveSlot(u8 battler, u8 slot);
+// A party-order byte from a reply (link multi): each nibble >= PARTY_SIZE becomes 0 (silently).
+u8 MP_BattleClampPartyOrderByte(u8 orderByte);
+
 #endif // GUARD_MP_MP_H
